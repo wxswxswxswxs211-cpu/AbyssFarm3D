@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>余烬农场 3D · 资产审核图册</title>
+<style>
+:root{
+  --bg:#161715; --panel:#1e201d; --panel2:#262824; --line:#4b4d45;
+  --hi:#cc8833; --text:#d6d1b5; --dim:#918f82;
+  --good:#76b35c; --bad:#c73829; --pend:#d69a2e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:"SimSun","NSimSun","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;}
+header{position:sticky;top:0;z-index:20;background:#111210;border-bottom:2px solid var(--line);
+  padding:14px 20px 12px;}
+h1{margin:0 0 4px;font-size:20px;letter-spacing:1px;}
+.sub{color:var(--dim);font-size:13px;line-height:1.6;}
+.bar{height:10px;background:#0b0c0a;border:1px solid var(--line);margin:10px 0 8px;}
+.bar > i{display:block;height:100%;background:var(--hi);width:0;}
+.stats{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;align-items:center;}
+.stats b{font-weight:normal;}
+.pill{display:inline-block;padding:2px 8px;border:1px solid var(--line);background:var(--panel);}
+.pill.g{border-color:var(--good);color:var(--good);}
+.pill.b{border-color:var(--bad);color:var(--bad);}
+.pill.p{border-color:var(--pend);color:var(--pend);}
+.tools{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;}
+button{font-family:inherit;font-size:13px;background:var(--panel2);color:var(--text);
+  border:1px solid var(--line);padding:5px 12px;cursor:pointer;}
+button:hover{border-color:var(--hi);color:#fff;}
+main{padding:18px 20px 60px;max-width:1480px;margin:0 auto;}
+section{margin-bottom:30px;}
+h2{font-size:16px;color:var(--hi);border-left:4px solid var(--hi);padding-left:10px;margin:0 0 12px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));gap:14px;}
+.card{background:var(--panel);border:1px solid var(--line);padding:10px 12px 12px;}
+.card.ok{border-color:var(--good);}
+.card.no{border-color:var(--bad);}
+.card.wait{border-color:var(--pend);}
+.card .top{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;}
+.card .name{font-size:15px;}
+.card .id{color:var(--dim);font-size:12px;}
+.card .state{margin-left:auto;font-size:12px;color:var(--dim);}
+.imgs{display:flex;gap:8px;}
+.imgs figure{margin:0;flex:1;min-width:0;}
+.imgs img{width:100%;display:block;border:1px solid #000;background:#000;cursor:zoom-in;}
+.imgs figcaption{color:var(--dim);font-size:12px;margin-top:3px;}
+.acts{display:flex;gap:6px;margin-top:10px;}
+.acts button{flex:1;}
+.acts button.on[data-v="ok"]{background:#21301b;border-color:var(--good);color:#dff5d2;}
+.acts button.on[data-v="no"]{background:#331a17;border-color:var(--bad);color:#ffd9d3;}
+.acts button.on[data-v="wait"]{background:#332a17;border-color:var(--pend);color:#ffe9c4;}
+.note{width:100%;margin-top:8px;background:#0f100e;color:var(--text);border:1px solid var(--line);
+  padding:6px 8px;font-family:inherit;font-size:13px;resize:vertical;min-height:34px;}
+.filter{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0;}
+.filter button.on{border-color:var(--hi);color:#fff;}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;z-index:99;
+  align-items:center;justify-content:center;cursor:zoom-out;}
+#lightbox img{max-width:96vw;max-height:96vh;image-rendering:pixelated;}
+footer{color:var(--dim);font-size:12px;padding:0 20px 30px;max-width:1480px;margin:0 auto;line-height:1.7;}
+</style>
+</head>
+<body>
+<header>
+  <h1>余烬农场 3D · 资产审核图册</h1>
+  <div class="sub" id="meta"></div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="stats">
+    <span class="pill g">通过 <b id="c-ok">0</b></span>
+    <span class="pill b">返工 <b id="c-no">0</b></span>
+    <span class="pill p">待定 <b id="c-wait">0</b></span>
+    <span class="pill">未审 <b id="c-none">0</b></span>
+    <div class="tools">
+      <button id="btn-copy">复制审核结果</button>
+      <button id="btn-dl">下载结果 JSON</button>
+      <button id="btn-markall">全部标记通过</button>
+      <button id="btn-clear">清空标记</button>
+    </div>
+  </div>
+  <div class="filter" id="filter"></div>
+</header>
+
+<main id="app"></main>
+
+<footer>
+  说明：每项资产为独立摄影棚内渲染，左为正面 3/4 视角，右为背面 3/4 视角（部分资产为单张）。<br>
+  标记保存在本机浏览器（localStorage），刷新不会丢失；点击图片可放大查看原始像素。<br>
+  审核完成后点击「复制审核结果」或「下载结果 JSON」，把内容发回即可。
+</footer>
+
+<div id="lightbox"><img id="lightbox-img" alt=""></div>
+
+<script>
+const MANIFEST = {"generated":"2026-12-14T13:59:27","items":[{"group":"角色","id":"char_survivor","images":["assets/char_survivor_a.jpg","assets/char_survivor_b.jpg"],"name":"幸存者（玩家第三人称）"},{"group":"角色","id":"char_companion","images":["assets/char_companion_a.jpg","assets/char_companion_b.jpg"],"name":"同伴"},{"group":"角色","id":"char_walker","images":["assets/char_walker_a.jpg","assets/char_walker_b.jpg"],"name":"丧尸·蹒跚者"},{"group":"角色","id":"char_runner","images":["assets/char_runner_a.jpg","assets/char_runner_b.jpg"],"name":"丧尸·疾行者"},{"group":"角色","id":"char_fat","images":["assets/char_fat_a.jpg","assets/char_fat_b.jpg"],"name":"丧尸·臃肿者"},{"group":"角色","id":"char_vomiter","images":["assets/char_vomiter_a.jpg","assets/char_vomiter_b.jpg"],"name":"丧尸·呕吐者"},{"group":"角色","id":"char_climber","images":["assets/char_climber_a.jpg","assets/char_climber_b.jpg"],"name":"丧尸·攀爬者"},{"group":"角色","id":"char_brute","images":["assets/char_brute_a.jpg","assets/char_brute_b.jpg"],"name":"丧尸·巨汉"},{"group":"角色","id":"char_screamer","images":["assets/char_screamer_a.jpg","assets/char_screamer_b.jpg"],"name":"丧尸·尖啸者"},{"group":"道具","id":"prop_wardrobe","images":["assets/prop_wardrobe_a.jpg","assets/prop_wardrobe_b.jpg"],"name":"苏式衣柜（搜刮点）"},{"group":"道具","id":"prop_fridge","images":["assets/prop_fridge_a.jpg","assets/prop_fridge_b.jpg"],"name":"老冰箱（搜刮点）"},{"group":"道具","id":"prop_sideboard","images":["assets/prop_sideboard_a.jpg","assets/prop_sideboard_b.jpg"],"name":"厨柜（搜刮点）"},{"group":"道具","id":"prop_crate","images":["assets/prop_crate_a.jpg","assets/prop_crate_b.jpg"],"name":"补给箱（搜刮点）"},{"group":"道具","id":"prop_lootcar","images":["assets/prop_lootcar_a.jpg","assets/prop_lootcar_b.jpg"],"name":"报废轿车（搜刮点）"},{"group":"道具","id":"prop_ammo","images":["assets/prop_ammo_a.jpg","assets/prop_ammo_b.jpg"],"name":"军绿弹药盒（拾取物）"},{"group":"道具","id":"prop_bed","images":["assets/prop_bed_a.jpg","assets/prop_bed_b.jpg"],"name":"苏式铁架床"},{"group":"道具","id":"prop_radio","images":["assets/prop_radio_a.jpg","assets/prop_radio_b.jpg"],"name":"军用电台"},{"group":"载具","id":"vehicle_car","images":["assets/vehicle_car_a.jpg","assets/vehicle_car_b.jpg"],"name":"拼装车辆"},{"group":"建筑部件","id":"build_wall","images":["assets/build_wall_a.jpg","assets/build_wall_b.jpg"],"name":"木墙"},{"group":"建筑部件","id":"build_door","images":["assets/build_door_a.jpg","assets/build_door_b.jpg"],"name":"木门"},{"group":"建筑部件","id":"build_window","images":["assets/build_window_a.jpg","assets/build_window_b.jpg"],"name":"窗户"},{"group":"建筑部件","id":"build_floor","images":["assets/build_floor_a.jpg","assets/build_floor_b.jpg"],"name":"木地板"},{"group":"建筑部件","id":"build_roof","images":["assets/build_roof_a.jpg","assets/build_roof_b.jpg"],"name":"屋顶"},{"group":"建筑部件","id":"build_barricade","images":["assets/build_barricade_a.jpg","assets/build_barricade_b.jpg"],"name":"木路障"},{"group":"建筑部件","id":"build_spike","images":["assets/build_spike_a.jpg","assets/build_spike_b.jpg"],"name":"尖刺陷阱"},{"group":"建筑部件","id":"build_storage","images":["assets/build_storage_a.jpg","assets/build_storage_b.jpg"],"name":"储物箱"},{"group":"建筑部件","id":"build_garage","images":["assets/build_garage_a.jpg","assets/build_garage_b.jpg"],"name":"车库拼装台"},{"group":"耕地与作物","id":"farm_wild","images":["assets/farm_wild_a.jpg","assets/farm_wild_b.jpg"],"name":"耕地·荒地"},{"group":"耕地与作物","id":"farm_tilled","images":["assets/farm_tilled_a.jpg","assets/farm_tilled_b.jpg"],"name":"耕地·已耕"},{"group":"耕地与作物","id":"farm_pea","images":["assets/farm_pea_a.jpg","assets/farm_pea_b.jpg"],"name":"作物·豌豆（成熟）"},{"group":"耕地与作物","id":"farm_potato","images":["assets/farm_potato_a.jpg","assets/farm_potato_b.jpg"],"name":"作物·土豆（成熟）"},{"group":"耕地与作物","id":"farm_tomato","images":["assets/farm_tomato_a.jpg","assets/farm_tomato_b.jpg"],"name":"作物·番茄（成熟）"},{"group":"耕地与作物","id":"farm_sunflower","images":["assets/farm_sunflower_a.jpg","assets/farm_sunflower_b.jpg"],"name":"作物·向日葵（成熟）"},{"group":"耕地与作物","id":"farm_pumpkin","images":["assets/farm_pumpkin_a.jpg","assets/farm_pumpkin_b.jpg"],"name":"作物·南瓜（成熟）"},{"group":"耕地与作物","id":"farm_moonmushroom","images":["assets/farm_moonmushroom_a.jpg","assets/farm_moonmushroom_b.jpg"],"name":"作物·月光菇（成熟）"},{"group":"场景构件","id":"env_dead_tree","images":["assets/env_dead_tree_a.jpg","assets/env_dead_tree_b.jpg"],"name":"枯树"},{"group":"场景构件","id":"env_pine_tree","images":["assets/env_pine_tree_a.jpg","assets/env_pine_tree_b.jpg"],"name":"松树（带积雪）"},{"group":"场景构件","id":"env_rock","images":["assets/env_rock_a.jpg","assets/env_rock_b.jpg"],"name":"岩石"},{"group":"场景构件","id":"env_ruin_wall","images":["assets/env_ruin_wall_a.jpg","assets/env_ruin_wall_b.jpg"],"name":"断墙残垣"},{"group":"场景构件","id":"env_power_pole","images":["assets/env_power_pole_a.jpg","assets/env_power_pole_b.jpg"],"name":"电线杆与电线"},{"group":"场景构件","id":"env_fence_run","images":["assets/env_fence_run_a.jpg","assets/env_fence_run_b.jpg"],"name":"木栅栏"},{"group":"场景构件","id":"env_picket_fence","images":["assets/env_picket_fence_a.jpg","assets/env_picket_fence_b.jpg"],"name":"尖桩栅栏"},{"group":"场景构件","id":"env_sandbags","images":["assets/env_sandbags_a.jpg","assets/env_sandbags_b.jpg"],"name":"沙袋掩体"},{"group":"场景构件","id":"env_barrel","images":["assets/env_barrel_a.jpg","assets/env_barrel_b.jpg"],"name":"油桶"},{"group":"场景构件","id":"env_tire_stack","images":["assets/env_tire_stack_a.jpg","assets/env_tire_stack_b.jpg"],"name":"轮胎堆"},{"group":"场景构件","id":"env_jersey_barrier","images":["assets/env_jersey_barrier_a.jpg","assets/env_jersey_barrier_b.jpg"],"name":"混凝土路障"},{"group":"场景构件","id":"env_road_sign","images":["assets/env_road_sign_a.jpg","assets/env_road_sign_b.jpg"],"name":"路牌"},{"group":"场景构件","id":"env_bus_stop","images":["assets/env_bus_stop_a.jpg","assets/env_bus_stop_b.jpg"],"name":"公交站"},{"group":"场景构件","id":"env_radar_dish","images":["assets/env_radar_dish_a.jpg","assets/env_radar_dish_b.jpg"],"name":"雷达天线"},{"group":"场景构件","id":"env_snow_bank","images":["assets/env_snow_bank_a.jpg","assets/env_snow_bank_b.jpg"],"name":"路边雪堆"},{"group":"场景构件","id":"env_wreck_car","images":["assets/env_wreck_car_a.jpg","assets/env_wreck_car_b.jpg"],"name":"车辆残骸（装饰）"},{"group":"场景构件","id":"env_rubble","images":["assets/env_rubble_a.jpg","assets/env_rubble_b.jpg"],"name":"瓦砾堆"},{"group":"场景构件","id":"env_panel_block","images":["assets/env_panel_block_a.jpg","assets/env_panel_block_b.jpg"],"name":"面板楼（赫鲁晓夫卡）"},{"group":"场景构件","id":"env_house_wood","images":["assets/env_house_wood_a.jpg","assets/env_house_wood_b.jpg"],"name":"俄式木屋"},{"group":"场景构件","id":"env_house_brick","images":["assets/env_house_brick_a.jpg","assets/env_house_brick_b.jpg"],"name":"两层砖楼"},{"group":"场景构件","id":"scene_greenhouse","images":["assets/scene_greenhouse_a.jpg","assets/scene_greenhouse_b.jpg"],"name":"温室"},{"group":"场景构件","id":"scene_tractor","images":["assets/scene_tractor_a.jpg","assets/scene_tractor_b.jpg"],"name":"拖拉机"},{"group":"场景构件","id":"scene_well","images":["assets/scene_well_a.jpg","assets/scene_well_b.jpg"],"name":"水井"},{"group":"场景构件","id":"scene_scarecrow","images":["assets/scene_scarecrow_a.jpg","assets/scene_scarecrow_b.jpg"],"name":"稻草人"},{"group":"场景构件","id":"scene_hay_bales","images":["assets/scene_hay_bales_a.jpg","assets/scene_hay_bales_b.jpg"],"name":"草垛"},{"group":"场景构件","id":"scene_woodpile","images":["assets/scene_woodpile_a.jpg","assets/scene_woodpile_b.jpg"],"name":"柴堆"},{"group":"场景构件","id":"scene_tool_shed","images":["assets/scene_tool_shed_a.jpg","assets/scene_tool_shed_b.jpg"],"name":"工具棚"},{"group":"场景构件","id":"scene_porch","images":["assets/scene_porch_a.jpg","assets/scene_porch_b.jpg"],"name":"门廊"},{"group":"场景构件","id":"scene_trough","images":["assets/scene_trough_a.jpg","assets/scene_trough_b.jpg"],"name":"水槽"},{"group":"场景构件","id":"scene_bus","images":["assets/scene_bus_a.jpg","assets/scene_bus_b.jpg"],"name":"公交车残骸"},{"group":"场景构件","id":"scene_truck","images":["assets/scene_truck_a.jpg","assets/scene_truck_b.jpg"],"name":"卡车"},{"group":"场景构件","id":"scene_radio_tower","images":["assets/scene_radio_tower_a.jpg","assets/scene_radio_tower_b.jpg"],"name":"无线电塔"},{"group":"场景构件","id":"scene_guardrail","images":["assets/scene_guardrail_a.jpg","assets/scene_guardrail_b.jpg"],"name":"护栏"},{"group":"场景构件","id":"scene_lamp_post","images":["assets/scene_lamp_post_a.jpg","assets/scene_lamp_post_b.jpg"],"name":"路灯"},{"group":"材质","id":"mat_wall","images":["assets/mat_wall_a.jpg","assets/mat_wall_b.jpg"],"name":"材质样本墙（全部表面材质）"},{"group":"第一人称","id":"fp_arms","images":["assets/fp_arms.jpg"],"name":"第一人称手枪与双臂"},{"group":"UI","id":"ui_hud","images":["assets/ui_hud.jpg"],"name":"HUD（生存/弹药/快捷栏/罗盘/目标）"},{"group":"UI","id":"ui_inventory","images":["assets/ui_inventory.jpg"],"name":"背包与制作界面"},{"group":"UI","id":"ui_storage","images":["assets/ui_storage.jpg"],"name":"储物箱界面"},{"group":"UI","id":"ui_garage","images":["assets/ui_garage.jpg"],"name":"车库拼装台界面"},{"group":"UI","id":"ui_perk","images":["assets/ui_perk.jpg"],"name":"遗物三选一界面"},{"group":"贴图与图标","id":"sheet_textures","images":["assets/sheet_textures.jpg"],"name":"程序化像素贴图库（32×32，统一纹素密度 32/m）"},{"group":"贴图与图标","id":"sheet_icons","images":["assets/sheet_icons.jpg"],"name":"12px 像素图标库"}]};
+const KEY = "abyssfarm3d_asset_review_v1";
+const items = (MANIFEST && MANIFEST.items) ? MANIFEST.items : [];
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { store = {}; }
+let filter = "all";
+
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function counts(){
+  const c = {ok:0, no:0, wait:0, none:0};
+  for (const it of items){
+    const v = (store[it.id] && store[it.id].v) || "";
+    if (c[v] !== undefined) c[v]++; else c.none++;
+  }
+  return c;
+}
+
+function refresh(){
+  const c = counts();
+  document.getElementById("c-ok").textContent = c.ok;
+  document.getElementById("c-no").textContent = c.no;
+  document.getElementById("c-wait").textContent = c.wait;
+  document.getElementById("c-none").textContent = c.none;
+  const done = c.ok + c.no + c.wait;
+  document.getElementById("prog").style.width = items.length ? (done / items.length * 100) + "%" : "0%";
+}
+
+function buildFilter(){
+  const el = document.getElementById("filter");
+  const opts = [["all","全部"],["none","未审"],["ok","通过"],["no","返工"],["wait","待定"]];
+  el.innerHTML = "";
+  for (const [k, label] of opts){
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.className = (k === filter) ? "on" : "";
+    b.onclick = () => { filter = k; buildFilter(); render(); };
+    el.appendChild(b);
+  }
+}
+
+function pass(it){
+  const v = (store[it.id] && store[it.id].v) || "";
+  if (filter === "all") return true;
+  if (filter === "none") return v === "";
+  return v === filter;
+}
+
+function render(){
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  const groups = [];
+  const map = {};
+  for (const it of items){
+    if (!pass(it)) continue;
+    if (!map[it.group]){ map[it.group] = []; groups.push(it.group); }
+    map[it.group].push(it);
+  }
+  for (const g of groups){
+    const sec = document.createElement("section");
+    const h = document.createElement("h2");
+    h.textContent = g + "（" + map[g].length + "）";
+    sec.appendChild(h);
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    for (const it of map[g]) grid.appendChild(card(it));
+    sec.appendChild(grid);
+    app.appendChild(sec);
+  }
+  if (!groups.length){
+    app.innerHTML = '<p style="color:#918f82">当前筛选条件下没有资产。</p>';
+  }
+  refresh();
+}
+
+function card(it){
+  const rec = store[it.id] || {v:"", note:""};
+  const el = document.createElement("div");
+  el.className = "card" + (rec.v ? " " + rec.v : "");
+  const caps = ["正面 3/4", "背面 3/4"];
+  let imgs = "";
+  (it.images || []).forEach((src, i) => {
+    const cap = (it.images.length === 1) ? "单视角" : caps[i] || ("视角 " + (i + 1));
+    imgs += '<figure><img loading="lazy" src="' + esc(src) + '" alt="' + esc(it.name) + '"><figcaption>' + cap + '</figcaption></figure>';
+  });
+  el.innerHTML =
+    '<div class="top"><span class="name">' + esc(it.name) + '</span>' +
+    '<span class="id">' + esc(it.id) + '</span>' +
+    '<span class="state"></span></div>' +
+    '<div class="imgs">' + imgs + '</div>' +
+    '<div class="acts">' +
+      '<button data-v="ok">通过</button>' +
+      '<button data-v="no">返工</button>' +
+      '<button data-v="wait">待定</button>' +
+    '</div>' +
+    '<textarea class="note" placeholder="返工意见 / 备注（可选）"></textarea>';
+
+  const stateEl = el.querySelector(".state");
+  const noteEl = el.querySelector(".note");
+  const btns = el.querySelectorAll(".acts button");
+  noteEl.value = rec.note || "";
+  const label = {ok:"已通过", no:"需返工", wait:"待定"};
+  function sync(){
+    const v = (store[it.id] && store[it.id].v) || "";
+    el.className = "card" + (v ? " " + v : "");
+    stateEl.textContent = label[v] || "未审核";
+    btns.forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  }
+  btns.forEach(b => {
+    b.onclick = () => {
+      const cur = (store[it.id] && store[it.id].v) || "";
+      const nv = (cur === b.dataset.v) ? "" : b.dataset.v;
+      store[it.id] = {v: nv, note: noteEl.value};
+      save(); sync(); refresh();
+    };
+  });
+  noteEl.oninput = () => {
+    const cur = (store[it.id] && store[it.id].v) || "";
+    store[it.id] = {v: cur, note: noteEl.value};
+    save();
+  };
+  sync();
+
+  el.querySelectorAll("img").forEach(img => {
+    img.onclick = () => {
+      document.getElementById("lightbox-img").src = img.src;
+      document.getElementById("lightbox").style.display = "flex";
+    };
+  });
+  return el;
+}
+
+function resultText(){
+  const lines = [];
+  lines.push("【余烬农场 3D · 资产审核结果】");
+  lines.push("生成时间：" + ((MANIFEST && MANIFEST.generated) || ""));
+  const c = counts();
+  lines.push("合计 " + items.length + " 项：通过 " + c.ok + " / 返工 " + c.no + " / 待定 " + c.wait + " / 未审 " + c.none);
+  lines.push("");
+  const byGroup = {};
+  for (const it of items){
+    const rec = store[it.id] || {v:"", note:""};
+    const tag = {ok:"通过", no:"返工", wait:"待定"}[rec.v] || "未审";
+    (byGroup[it.group] = byGroup[it.group] || []).push(
+      "  [" + tag + "] " + it.name + "（" + it.id + "）" + (rec.note ? " —— " + rec.note : ""));
+  }
+  for (const g in byGroup){
+    lines.push("■ " + g);
+    lines.push(...byGroup[g]);
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+function resultJSON(){
+  const out = {
+    generated: (MANIFEST && MANIFEST.generated) || "",
+    reviewed_at: new Date().toISOString(),
+    counts: counts(),
+    items: items.map(it => {
+      const rec = store[it.id] || {v:"", note:""};
+      return {id: it.id, name: it.name, group: it.group, verdict: rec.v || "", note: rec.note || ""};
+    })
+  };
+  return JSON.stringify(out, null, 2);
+}
+
+document.getElementById("btn-copy").onclick = async () => {
+  const text = resultText();
+  try { await navigator.clipboard.writeText(text); alert("已复制到剪贴板，请粘贴发回。"); }
+  catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    alert("已复制到剪贴板，请粘贴发回。");
+  }
+};
+document.getElementById("btn-dl").onclick = () => {
+  const blob = new Blob([resultJSON()], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "asset_review_result.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById("btn-markall").onclick = () => {
+  if (!confirm("把全部「未审核」的资产标记为通过？（已标记的不会改变）")) return;
+  for (const it of items){
+    const rec = store[it.id] || {v:"", note:""};
+    if (!rec.v) store[it.id] = {v: "ok", note: rec.note || ""};
+  }
+  save(); render();
+};
+document.getElementById("btn-clear").onclick = () => {
+  if (!confirm("清空全部审核标记与备注？")) return;
+  store = {}; save(); render();
+};
+document.getElementById("lightbox").onclick = () => {
+  document.getElementById("lightbox").style.display = "none";
+};
+
+document.getElementById("meta").innerHTML =
+  "共 " + items.length + " 项资产 · 生成时间 " + esc((MANIFEST && MANIFEST.generated) || "") +
+  " · 渲染方式：独立摄影棚（中性灰地面与围墙，fov 30°，固定 3/4 主光）" +
+  " · 环境光能量为 1.0（游戏内白天约 0.68），仅为看清暗部造型，材质本身未做任何改动";
+
+buildFilter();
+render();
+</script>
+</body>
+</html>

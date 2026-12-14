@@ -1,0 +1,700 @@
+{
+  "count": 78,
+  "generated": "2026-12-14T13:59:27",
+  "items": [
+    {
+      "group": "角色",
+      "id": "char_survivor",
+      "images": [
+        "assets/char_survivor_a.jpg",
+        "assets/char_survivor_b.jpg"
+      ],
+      "name": "幸存者（玩家第三人称）"
+    },
+    {
+      "group": "角色",
+      "id": "char_companion",
+      "images": [
+        "assets/char_companion_a.jpg",
+        "assets/char_companion_b.jpg"
+      ],
+      "name": "同伴"
+    },
+    {
+      "group": "角色",
+      "id": "char_walker",
+      "images": [
+        "assets/char_walker_a.jpg",
+        "assets/char_walker_b.jpg"
+      ],
+      "name": "丧尸·蹒跚者"
+    },
+    {
+      "group": "角色",
+      "id": "char_runner",
+      "images": [
+        "assets/char_runner_a.jpg",
+        "assets/char_runner_b.jpg"
+      ],
+      "name": "丧尸·疾行者"
+    },
+    {
+      "group": "角色",
+      "id": "char_fat",
+      "images": [
+        "assets/char_fat_a.jpg",
+        "assets/char_fat_b.jpg"
+      ],
+      "name": "丧尸·臃肿者"
+    },
+    {
+      "group": "角色",
+      "id": "char_vomiter",
+      "images": [
+        "assets/char_vomiter_a.jpg",
+        "assets/char_vomiter_b.jpg"
+      ],
+      "name": "丧尸·呕吐者"
+    },
+    {
+      "group": "角色",
+      "id": "char_climber",
+      "images": [
+        "assets/char_climber_a.jpg",
+        "assets/char_climber_b.jpg"
+      ],
+      "name": "丧尸·攀爬者"
+    },
+    {
+      "group": "角色",
+      "id": "char_brute",
+      "images": [
+        "assets/char_brute_a.jpg",
+        "assets/char_brute_b.jpg"
+      ],
+      "name": "丧尸·巨汉"
+    },
+    {
+      "group": "角色",
+      "id": "char_screamer",
+      "images": [
+        "assets/char_screamer_a.jpg",
+        "assets/char_screamer_b.jpg"
+      ],
+      "name": "丧尸·尖啸者"
+    },
+    {
+      "group": "道具",
+      "id": "prop_wardrobe",
+      "images": [
+        "assets/prop_wardrobe_a.jpg",
+        "assets/prop_wardrobe_b.jpg"
+      ],
+      "name": "苏式衣柜（搜刮点）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_fridge",
+      "images": [
+        "assets/prop_fridge_a.jpg",
+        "assets/prop_fridge_b.jpg"
+      ],
+      "name": "老冰箱（搜刮点）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_sideboard",
+      "images": [
+        "assets/prop_sideboard_a.jpg",
+        "assets/prop_sideboard_b.jpg"
+      ],
+      "name": "厨柜（搜刮点）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_crate",
+      "images": [
+        "assets/prop_crate_a.jpg",
+        "assets/prop_crate_b.jpg"
+      ],
+      "name": "补给箱（搜刮点）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_lootcar",
+      "images": [
+        "assets/prop_lootcar_a.jpg",
+        "assets/prop_lootcar_b.jpg"
+      ],
+      "name": "报废轿车（搜刮点）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_ammo",
+      "images": [
+        "assets/prop_ammo_a.jpg",
+        "assets/prop_ammo_b.jpg"
+      ],
+      "name": "军绿弹药盒（拾取物）"
+    },
+    {
+      "group": "道具",
+      "id": "prop_bed",
+      "images": [
+        "assets/prop_bed_a.jpg",
+        "assets/prop_bed_b.jpg"
+      ],
+      "name": "苏式铁架床"
+    },
+    {
+      "group": "道具",
+      "id": "prop_radio",
+      "images": [
+        "assets/prop_radio_a.jpg",
+        "assets/prop_radio_b.jpg"
+      ],
+      "name": "军用电台"
+    },
+    {
+      "group": "载具",
+      "id": "vehicle_car",
+      "images": [
+        "assets/vehicle_car_a.jpg",
+        "assets/vehicle_car_b.jpg"
+      ],
+      "name": "拼装车辆"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_wall",
+      "images": [
+        "assets/build_wall_a.jpg",
+        "assets/build_wall_b.jpg"
+      ],
+      "name": "木墙"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_door",
+      "images": [
+        "assets/build_door_a.jpg",
+        "assets/build_door_b.jpg"
+      ],
+      "name": "木门"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_window",
+      "images": [
+        "assets/build_window_a.jpg",
+        "assets/build_window_b.jpg"
+      ],
+      "name": "窗户"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_floor",
+      "images": [
+        "assets/build_floor_a.jpg",
+        "assets/build_floor_b.jpg"
+      ],
+      "name": "木地板"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_roof",
+      "images": [
+        "assets/build_roof_a.jpg",
+        "assets/build_roof_b.jpg"
+      ],
+      "name": "屋顶"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_barricade",
+      "images": [
+        "assets/build_barricade_a.jpg",
+        "assets/build_barricade_b.jpg"
+      ],
+      "name": "木路障"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_spike",
+      "images": [
+        "assets/build_spike_a.jpg",
+        "assets/build_spike_b.jpg"
+      ],
+      "name": "尖刺陷阱"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_storage",
+      "images": [
+        "assets/build_storage_a.jpg",
+        "assets/build_storage_b.jpg"
+      ],
+      "name": "储物箱"
+    },
+    {
+      "group": "建筑部件",
+      "id": "build_garage",
+      "images": [
+        "assets/build_garage_a.jpg",
+        "assets/build_garage_b.jpg"
+      ],
+      "name": "车库拼装台"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_wild",
+      "images": [
+        "assets/farm_wild_a.jpg",
+        "assets/farm_wild_b.jpg"
+      ],
+      "name": "耕地·荒地"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_tilled",
+      "images": [
+        "assets/farm_tilled_a.jpg",
+        "assets/farm_tilled_b.jpg"
+      ],
+      "name": "耕地·已耕"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_pea",
+      "images": [
+        "assets/farm_pea_a.jpg",
+        "assets/farm_pea_b.jpg"
+      ],
+      "name": "作物·豌豆（成熟）"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_potato",
+      "images": [
+        "assets/farm_potato_a.jpg",
+        "assets/farm_potato_b.jpg"
+      ],
+      "name": "作物·土豆（成熟）"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_tomato",
+      "images": [
+        "assets/farm_tomato_a.jpg",
+        "assets/farm_tomato_b.jpg"
+      ],
+      "name": "作物·番茄（成熟）"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_sunflower",
+      "images": [
+        "assets/farm_sunflower_a.jpg",
+        "assets/farm_sunflower_b.jpg"
+      ],
+      "name": "作物·向日葵（成熟）"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_pumpkin",
+      "images": [
+        "assets/farm_pumpkin_a.jpg",
+        "assets/farm_pumpkin_b.jpg"
+      ],
+      "name": "作物·南瓜（成熟）"
+    },
+    {
+      "group": "耕地与作物",
+      "id": "farm_moonmushroom",
+      "images": [
+        "assets/farm_moonmushroom_a.jpg",
+        "assets/farm_moonmushroom_b.jpg"
+      ],
+      "name": "作物·月光菇（成熟）"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_dead_tree",
+      "images": [
+        "assets/env_dead_tree_a.jpg",
+        "assets/env_dead_tree_b.jpg"
+      ],
+      "name": "枯树"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_pine_tree",
+      "images": [
+        "assets/env_pine_tree_a.jpg",
+        "assets/env_pine_tree_b.jpg"
+      ],
+      "name": "松树（带积雪）"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_rock",
+      "images": [
+        "assets/env_rock_a.jpg",
+        "assets/env_rock_b.jpg"
+      ],
+      "name": "岩石"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_ruin_wall",
+      "images": [
+        "assets/env_ruin_wall_a.jpg",
+        "assets/env_ruin_wall_b.jpg"
+      ],
+      "name": "断墙残垣"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_power_pole",
+      "images": [
+        "assets/env_power_pole_a.jpg",
+        "assets/env_power_pole_b.jpg"
+      ],
+      "name": "电线杆与电线"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_fence_run",
+      "images": [
+        "assets/env_fence_run_a.jpg",
+        "assets/env_fence_run_b.jpg"
+      ],
+      "name": "木栅栏"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_picket_fence",
+      "images": [
+        "assets/env_picket_fence_a.jpg",
+        "assets/env_picket_fence_b.jpg"
+      ],
+      "name": "尖桩栅栏"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_sandbags",
+      "images": [
+        "assets/env_sandbags_a.jpg",
+        "assets/env_sandbags_b.jpg"
+      ],
+      "name": "沙袋掩体"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_barrel",
+      "images": [
+        "assets/env_barrel_a.jpg",
+        "assets/env_barrel_b.jpg"
+      ],
+      "name": "油桶"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_tire_stack",
+      "images": [
+        "assets/env_tire_stack_a.jpg",
+        "assets/env_tire_stack_b.jpg"
+      ],
+      "name": "轮胎堆"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_jersey_barrier",
+      "images": [
+        "assets/env_jersey_barrier_a.jpg",
+        "assets/env_jersey_barrier_b.jpg"
+      ],
+      "name": "混凝土路障"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_road_sign",
+      "images": [
+        "assets/env_road_sign_a.jpg",
+        "assets/env_road_sign_b.jpg"
+      ],
+      "name": "路牌"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_bus_stop",
+      "images": [
+        "assets/env_bus_stop_a.jpg",
+        "assets/env_bus_stop_b.jpg"
+      ],
+      "name": "公交站"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_radar_dish",
+      "images": [
+        "assets/env_radar_dish_a.jpg",
+        "assets/env_radar_dish_b.jpg"
+      ],
+      "name": "雷达天线"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_snow_bank",
+      "images": [
+        "assets/env_snow_bank_a.jpg",
+        "assets/env_snow_bank_b.jpg"
+      ],
+      "name": "路边雪堆"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_wreck_car",
+      "images": [
+        "assets/env_wreck_car_a.jpg",
+        "assets/env_wreck_car_b.jpg"
+      ],
+      "name": "车辆残骸（装饰）"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_rubble",
+      "images": [
+        "assets/env_rubble_a.jpg",
+        "assets/env_rubble_b.jpg"
+      ],
+      "name": "瓦砾堆"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_panel_block",
+      "images": [
+        "assets/env_panel_block_a.jpg",
+        "assets/env_panel_block_b.jpg"
+      ],
+      "name": "面板楼（赫鲁晓夫卡）"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_house_wood",
+      "images": [
+        "assets/env_house_wood_a.jpg",
+        "assets/env_house_wood_b.jpg"
+      ],
+      "name": "俄式木屋"
+    },
+    {
+      "group": "场景构件",
+      "id": "env_house_brick",
+      "images": [
+        "assets/env_house_brick_a.jpg",
+        "assets/env_house_brick_b.jpg"
+      ],
+      "name": "两层砖楼"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_greenhouse",
+      "images": [
+        "assets/scene_greenhouse_a.jpg",
+        "assets/scene_greenhouse_b.jpg"
+      ],
+      "name": "温室"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_tractor",
+      "images": [
+        "assets/scene_tractor_a.jpg",
+        "assets/scene_tractor_b.jpg"
+      ],
+      "name": "拖拉机"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_well",
+      "images": [
+        "assets/scene_well_a.jpg",
+        "assets/scene_well_b.jpg"
+      ],
+      "name": "水井"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_scarecrow",
+      "images": [
+        "assets/scene_scarecrow_a.jpg",
+        "assets/scene_scarecrow_b.jpg"
+      ],
+      "name": "稻草人"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_hay_bales",
+      "images": [
+        "assets/scene_hay_bales_a.jpg",
+        "assets/scene_hay_bales_b.jpg"
+      ],
+      "name": "草垛"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_woodpile",
+      "images": [
+        "assets/scene_woodpile_a.jpg",
+        "assets/scene_woodpile_b.jpg"
+      ],
+      "name": "柴堆"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_tool_shed",
+      "images": [
+        "assets/scene_tool_shed_a.jpg",
+        "assets/scene_tool_shed_b.jpg"
+      ],
+      "name": "工具棚"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_porch",
+      "images": [
+        "assets/scene_porch_a.jpg",
+        "assets/scene_porch_b.jpg"
+      ],
+      "name": "门廊"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_trough",
+      "images": [
+        "assets/scene_trough_a.jpg",
+        "assets/scene_trough_b.jpg"
+      ],
+      "name": "水槽"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_bus",
+      "images": [
+        "assets/scene_bus_a.jpg",
+        "assets/scene_bus_b.jpg"
+      ],
+      "name": "公交车残骸"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_truck",
+      "images": [
+        "assets/scene_truck_a.jpg",
+        "assets/scene_truck_b.jpg"
+      ],
+      "name": "卡车"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_radio_tower",
+      "images": [
+        "assets/scene_radio_tower_a.jpg",
+        "assets/scene_radio_tower_b.jpg"
+      ],
+      "name": "无线电塔"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_guardrail",
+      "images": [
+        "assets/scene_guardrail_a.jpg",
+        "assets/scene_guardrail_b.jpg"
+      ],
+      "name": "护栏"
+    },
+    {
+      "group": "场景构件",
+      "id": "scene_lamp_post",
+      "images": [
+        "assets/scene_lamp_post_a.jpg",
+        "assets/scene_lamp_post_b.jpg"
+      ],
+      "name": "路灯"
+    },
+    {
+      "group": "材质",
+      "id": "mat_wall",
+      "images": [
+        "assets/mat_wall_a.jpg",
+        "assets/mat_wall_b.jpg"
+      ],
+      "name": "材质样本墙（全部表面材质）"
+    },
+    {
+      "group": "第一人称",
+      "id": "fp_arms",
+      "images": [
+        "assets/fp_arms.jpg"
+      ],
+      "name": "第一人称手枪与双臂"
+    },
+    {
+      "group": "UI",
+      "id": "ui_hud",
+      "images": [
+        "assets/ui_hud.jpg"
+      ],
+      "name": "HUD（生存/弹药/快捷栏/罗盘/目标）"
+    },
+    {
+      "group": "UI",
+      "id": "ui_inventory",
+      "images": [
+        "assets/ui_inventory.jpg"
+      ],
+      "name": "背包与制作界面"
+    },
+    {
+      "group": "UI",
+      "id": "ui_storage",
+      "images": [
+        "assets/ui_storage.jpg"
+      ],
+      "name": "储物箱界面"
+    },
+    {
+      "group": "UI",
+      "id": "ui_garage",
+      "images": [
+        "assets/ui_garage.jpg"
+      ],
+      "name": "车库拼装台界面"
+    },
+    {
+      "group": "UI",
+      "id": "ui_perk",
+      "images": [
+        "assets/ui_perk.jpg"
+      ],
+      "name": "遗物三选一界面"
+    },
+    {
+      "group": "贴图与图标",
+      "id": "sheet_textures",
+      "images": [
+        "assets/sheet_textures.jpg"
+      ],
+      "name": "程序化像素贴图库（32×32，统一纹素密度 32/m）"
+    },
+    {
+      "group": "贴图与图标",
+      "id": "sheet_icons",
+      "images": [
+        "assets/sheet_icons.jpg"
+      ],
+      "name": "12px 像素图标库"
+    }
+  ]
+}

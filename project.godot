@@ -1,0 +1,41 @@
+; AbyssFarm3D - Ember Farm
+config_version=5
+
+[application]
+config/name="余烬农场 3D Demo"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="AbyssFarm3D"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "Forward +")
+config/quit_on_go_back=false
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.08,0.09,0.10,1)
+
+[physics]
+common/physics_ticks_per_second=60
+
+[autoload]
+ArtKit="*res://scripts/art/art_kit.gd"
+AudioKit="*res://scripts/audio_kit.gd"
+FXKit="*res://scripts/fx/fx_kit.gd"
+ItemDB="*res://scripts/item_db.gd"
+Inventory="*res://scripts/inventory.gd"
+Survival="*res://scripts/survival.gd"
+FarmManager="*res://scripts/farm_manager.gd"
+TimeManager="*res://scripts/time_manager.gd"
+BuildManager="*res://scripts/build_manager.gd"
+VehicleManager="*res://scripts/vehicle_manager.gd"
+PerkManager="*res://scripts/perk_manager.gd"
+LevelManager="*res://scripts/level_manager.gd"
+SaveManager="*res://scripts/save_manager.gd"

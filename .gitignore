@@ -1,0 +1,32 @@
+# Godot 缓存
+.godot/
+
+# 工具二进制（体积大，不纳入版本库；新环境从 2D 工程的 .tools 复制）
+.tools/*.exe
+.tools/*.zip
+
+# 日志
+*.log
+
+# 临时截图
+tests/screenshot.png
+
+# 导出产物（保留交付目录中的说明，二进制不版本化）
+builds/*.exe
+builds/*.pck
+builds/AbyssFarm3D_Demo_v0.1/*.exe
+builds/AbyssFarm3D_Demo_v0.1/*.pck
+builds/AbyssFarm3D_Demo_v0.2/*.exe
+builds/AbyssFarm3D_Demo_v0.2/*.pck
+builds/AbyssFarm3D_Demo_v0.3/*.exe
+builds/AbyssFarm3D_Demo_v0.3/*.pck
+builds/AbyssFarm3D_Demo_v0.4/*.exe
+builds/AbyssFarm3D_Demo_v0.4/*.pck
+builds/AbyssFarm3D_Demo_v0.5/*.exe
+builds/AbyssFarm3D_Demo_v0.5/*.pck
+builds/AbyssFarm3D_Demo_v0.6/*.exe
+builds/AbyssFarm3D_Demo_v0.6/*.pck
+builds/AbyssFarm3D_Demo_v0.7/*.exe
+builds/AbyssFarm3D_Demo_v0.7/*.pck
+tests/*.png
+tests/*.png.import
