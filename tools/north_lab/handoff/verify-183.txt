@@ -1,0 +1,187 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+LOAD 102 bounds [P: (-0.648394, -0.00044, -0.451092), S: (1.296787, 1.857098, 0.578497)] animation ["brace", "carry_long", "climb", "crawl", "drink", "duck", "eat", "fill", "guard", "idle", "jump", "low", "open_can", "present", "prone", "punch", "reach", "run", "snack", "swing", "take", "walk"]
+PASS  native pixel typeface loaded
+PASS  pixel glyphs: CJK, Latin, digits, Cyrillic and marks
+PASS  UI uses whole pixel font sizes
+PASS  street geometry, including repeated scenery
+PASS  clear upper HUD and hidden empty quick slots
+PASS  player centered and north ahead
+PASS  compass rotates with yaw
+PASS  indoor map and tracking
+PASS  outdoor map and live meters
+PASS  model bank
+PASS  audio
+PASS  metre scale
+PASS  false idle
+PASS  false walk
+PASS  false run
+PASS  false jump
+PASS  false reach
+PASS  false take
+PASS  false eat
+PASS  false drink
+PASS  false open_can
+PASS  false fill
+PASS  false present
+PASS  false snack
+PASS  false low
+PASS  false duck
+PASS  false crawl
+PASS  false prone
+PASS  false guard
+PASS  false punch
+PASS  false brace
+PASS  false swing
+PASS  false carry_long
+PASS  false climb
+PASS  true idle
+PASS  true walk
+PASS  true run
+PASS  true jump
+PASS  true reach
+PASS  true take
+PASS  true eat
+PASS  true drink
+PASS  true open_can
+PASS  true fill
+PASS  true present
+PASS  true snack
+PASS  true low
+PASS  true duck
+PASS  true crawl
+PASS  true prone
+PASS  true guard
+PASS  true punch
+PASS  true brace
+PASS  true swing
+PASS  true carry_long
+PASS  true climb
+PASS  select door exterior
+PASS  closed door collision
+PASS  open action
+PASS  open passage
+PASS  walk through entrance
+PASS  operate interior side
+PASS  door obstruction
+PASS  close from inside
+PASS  both visible within reach
+PASS  wrong equipment rejected
+PASS  single pickup
+PASS  leave other can
+PASS  gloves slot
+PASS  bind hotbar
+PASS  sealed food needs opener
+PASS  closed cupboard hides supplies
+PASS  expose shelf
+PASS  drag opener
+PASS  drag flask
+PASS  wear cap
+PASS  hold in hand
+PASS  stow from hand
+PASS  tasks page
+PASS  drag to quick slot
+PASS  cancel opening
+PASS  open only once
+PASS  interrupt
+PASS  consume once through view change
+PASS  pump prompt
+PASS  begin fill
+PASS  pumping stream
+PASS  cancel before filled
+PASS  one fill and cannot overfill
+PASS  abort drink
+PASS  drink and retain flask
+PASS  refill pet
+PASS  refill glass
+PASS  inspect opener
+PASS  inspect pet
+PASS  inspect glass
+PASS  inspect flask
+PASS  inspect cap
+PASS  inspect glove
+PASS  inspect shirt
+PASS  inspect trousers
+PASS  inspect shoes
+PASS  footstep set counts
+PASS  animal clips
+PASS  body morphs
+PASS  wardrobe and profile
+PASS  offline hair growth
+PASS  haircut
+PASS  preview never consumes
+PASS  medical supply
+PASS  tree and ground fruit
+PASS  rotten and dried
+PASS  fruit consumed
+PASS  fruit regrows
+PASS  split long branch
+PASS  stack sticks
+PASS  no ignition without supply
+PASS  kindling
+PASS  stoke and burn
+PASS  lighter
+PASS  save round trip
+PASS  state restored
+PASS  outdoor save round trip
+PASS  burnout
+PASS  isolation
+PASS  live bag
+PASS  bag numeric vitals replace radar
+PASS  rotate mannequin
+PASS  close inventory
+PASS  pause menu
+PASS  reject duplicate slots
+PASS  v3 hand link migration
+PASS  nine hearths for ten interiors
+PASS  no phantom capacity
+PASS  map denied before pickup
+PASS  map reachable
+PASS  map on
+PASS  backpack changes capacity
+PASS  clothing on floor
+PASS  full bag refusal is atomic
+PASS  rehoming on unequip
+PASS  knife reachable
+PASS  back props reachable
+PASS  both back attachments
+PASS  no visible duplicate of held gear
+PASS  drag recipe bound to actual item
+PASS  single craft replaces link
+PASS  mitt wearable
+PASS  wrap wearable
+PASS  wrap distance wear
+PASS  shoe durability
+PASS  damp
+PASS  wet
+PASS  soaked cooling
+PASS  shoes not wringable
+PASS  shop roof
+PASS  wring off body
+PASS  shop stove reachable
+PASS  kindling alone insufficient
+PASS  stove lit
+PASS  heat dries shoes
+PASS  long stick crafting
+PASS  unarmed block
+PASS  right hand strike
+PASS  single hit event
+PASS  long prop guard
+PASS  one meat drop
+PASS  skewer consumes meat once
+PASS  leaving heat cancels roast
+PASS  cooked
+PASS  short click does not eat
+PASS  hold to eat
+PASS  meal returns utensil
+PASS  survival state persisted
+PASS  hearth burnout
+PASS  crouch
+PASS  prone
+PASS  longer sprint
+PASS  animated climb
+PASS  cancel returns safely
+PASS  mount completes
+PASS  crow altitude
+PASS  crow lands
+RESULT 183 checks, 0 failures

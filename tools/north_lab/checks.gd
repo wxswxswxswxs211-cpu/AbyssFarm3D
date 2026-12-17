@@ -30,7 +30,7 @@ func drag(source,dest):
 	mouse.position=motion.position;mouse.pressed=false
 	g.ui._input(mouse)
 func finish():
-	g.zone.stop_sounds()
+	g.zone.stop_sounds();g.life.bite.stop();g.life.bite.stream=null
 	await g.get_tree().create_timer(.21).timeout
 	g.get_tree().quit(1 if errors else 0)
 func run(owner):
@@ -91,11 +91,12 @@ func run(owner):
 		await snap("loot")
 		await g.bag_preview()
 		await snap("bag")
-		g.ui.spin=.723;g.ui.mannequin.rotation.y=.723
+		g.ui.spin=PI;g.ui.mannequin.rotation.y=PI
 		await snap("spin")
+		g.ui.spin=PI*.5;g.ui.mannequin.rotation.y=g.ui.spin;await snap("hat")
 		g.ui.show_tasks(true);await snap("tasks");g.ui.show_tasks(false)
 		g.toggle_bag();g.ui.hud.hide()
-		g.slots.glass="world";g.slots.cap="world";g.refresh()
+		g.active="";g.slots.glass="world";g.slots.cap="world";g.refresh()
 		g.opened.can_a=true;g.eat("can_a");g.elapsed=.96;g.camera_tick(.1)
 		await snap("hand")
 		g.cancel();g.first=false;g.slots.can_b="p2";g.slots.opener="p1";g.eat("can_b")
@@ -130,6 +131,22 @@ func run(owner):
 		g.female=false;g.looks.profiles[0].trim=112000.;g.actor_change()
 		head(Vector3(1.7,0.,8.227),0,-.077)
 		await snap("beard")
+		g.portrait=false;g.first=false;g.active="";g.slots.cap="head";g.refresh()
+		head(Vector3(2.,0.,9.6),0.,-.145)
+		g.play.map_toggle();g.ui.status();await snap("atlas");g.play.map_toggle()
+		g.ui.hud.hide()
+		for clip in ["low","prone","run","guard","climb","brace"]:
+			if clip=="brace":g.kit.select("axe")
+			g.anim.play(clip,0.);g.anim.seek(.29 if clip=="run" else .493,true);g.anim.pause()
+			aim(Vector3(4.51,1.19,8.17),Vector3(2.,.85,9.6))
+			await snap(clip)
+		g.active="";g.refresh();g.first=true;g.play.guarding=true;g.camera_tick(.1);await snap("block")
+		g.kit.select("axe");g.camera_tick(.1);await snap("handle")
+		g.play.clear();g.active="";g.refresh();head(Vector3(1.71,0,.92),-PI*.5,-.46)
+		g.wild.twigs=2
+		g.life.fire_action("tinder");g.wild.bark=1;g.life.fire_action("bark");g.life.fire_action("light")
+		await snap("stove")
+		g.first=true;head(Vector3(-4.04,.01,10.4),0,-.34);g.zone.life(.8,g.pawn.position);await snap("dog")
 		await finish()
 		return
 	check(g.zone.cache.size()>20,"model bank")
@@ -137,7 +154,7 @@ func run(owner):
 	check(g.skin.mesh.get_aabb().size.y>1.7 and g.skin.mesh.get_aabb().size.y<1.85,"metre scale")
 	for f in [false,true]:
 		g.female=f;g.actor_change()
-		for a in ["idle","walk","run","jump","reach","take","eat","drink","open_can","fill","present"]:
+		for a in ["idle","walk","run","jump","reach","take","eat","drink","open_can","fill","present","snack","low","duck","crawl","prone","guard","punch","brace","swing","carry_long","climb"]:
 			check(g.anim.has_animation(a) and g.anim.get_animation(a).length>.42,str(f)+" "+a)
 	head(Vector3(2,0,5.46),0,-.22)
 	await wait_frames(2)
@@ -177,7 +194,7 @@ func run(owner):
 	drag("near1","p3");check(g.slots.opener=="p3","drag opener")
 	drag("near1","p5");check(g.slots.flask=="p5","drag flask")
 	drag("near1","head");check(g.cap.visible and g.slots.cap=="head","wear cap")
-	drag("p5","grip");check(g.slots.flask=="grip" and is_instance_valid(g.hand_prop),"hold in hand")
+	drag("p5","grip");check(g.active=="flask" and g.slots.flask=="p5" and is_instance_valid(g.hand_prop),"hold in hand")
 	drag("grip","p5");check(g.slots.flask=="p5" and not is_instance_valid(g.hand_prop),"stow from hand")
 	g.ui.show_tasks(true);check(g.ui.objectives.visible and not g.ui.nearby.visible,"tasks page");g.ui.show_tasks(false)
 	drag("p5","q3");check(g.quick[3]=="flask","drag to quick slot")
@@ -268,5 +285,107 @@ func run(owner):
 	await wait_frames(2)
 	check(g.ui.pause.visible,"pause menu")
 	g.pause_action(KEY_ESCAPE);g.running_tests=true
+	await survival_checks()
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
+
+func survival_checks():
+	var kit=g.kit
+	var play=g.play
+	var life=g.life
+	var room=g.ui
+	var saved=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
+	var corrupt=saved.duplicate(true);corrupt.items.shirt="p12";corrupt.items.glove="p12"
+	check(not play.load_state(corrupt),"reject duplicate slots")
+	var legacy=saved.duplicate(true);legacy.version=3;legacy.items.flask="grip"
+	for id in kit.storage:legacy.items.erase(id)
+	check(play.load_state(legacy) and legacy.active=="flask" and legacy.items.flask.begins_with("p"),"v3 hand link migration")
+	check(life.stoves.size()==9 and life.homes.size()==9,"nine hearths for ten interiors")
+	check(kit.bins(2).is_empty(),"no phantom capacity")
+	play.map_toggle();check(not play.atlas,"map denied before pickup")
+	head(Vector3(1.48,0.,.91),0,-.49);await wait_frames(2)
+	check(g.take("paper"),"map reachable")
+	play.map_toggle();check(play.atlas and room.atlas.visible,"map on");play.map_toggle()
+	head(Vector3(-1.67,0.,1.32),0,-.91);await wait_frames(2)
+	check(g.take("ruck") and g.move_item("ruck","pack") and kit.bins(2).size()==18 and kit.back[0].visible,"backpack changes capacity")
+	check(g.take("cloth0") and g.take("cloth1") and g.take("cloth2"),"clothing on floor")
+	var prior=g.slots.duplicate()
+	for i in 24:g.slots["test"+str(i)]="p"+str(i)
+	g.slots["testFull"]="p24"
+	var full=g.slots.duplicate()
+	check(not g.move_item("ruck","p25") and g.slots==full,"full bag refusal is atomic")
+	g.slots=prior;g.move_item("cloth0","p24")
+	check(g.move_item("ruck","p21") and g.slots.cloth0!="p24" and kit.bins(2).size()==0,"rehoming on unequip")
+	g.move_item("ruck","pack")
+	head(Vector3(-.46,0.,.069),0,-.46);await wait_frames(2)
+	check(g.take("knife"),"knife reachable")
+	head(Vector3(-3.,0.,1.79),0,-.91);await wait_frames(2)
+	check(g.take("sling1") and g.take("sling2"),"back props reachable")
+	check(g.move_item("sling1","back1") and g.move_item("sling2","back2") and kit.back[1].visible and kit.back[2].visible,"both back attachments")
+	kit.select("sling1");check(not kit.back[1].visible and g.slots.sling1=="back1","no visible duplicate of held gear")
+	g.move_item("cloth0","q0");var cell=g.slots.cloth0
+	g.toggle_bag();drag(cell,"grip");drag(g.slots.knife,"grip")
+	check(g.active=="cloth0" and g.slots.cloth0==cell and room.cut_target=="cloth0","drag recipe bound to actual item")
+	check(kit.cut("cloth0","gauze") and g.active=="gauze0" and g.quick[0]=="gauze0" and g.owns("knife") and not kit.cut("cloth0","gauze"),"single craft replaces link")
+	for pair in [["cloth1","mitt","hands"],["cloth2","wrap","feet"]]:
+		kit.select(pair[0]);check(kit.cut(pair[0],pair[1]) and g.move_item(pair[1]+"0",pair[2]),pair[1]+" wearable")
+	g.toggle_bag()
+	kit.wear(250.);check(is_equal_approx(kit.soles.wrap0,90.),"wrap distance wear")
+	g.move_item("shoes","feet");kit.wear(250.);check(is_equal_approx(kit.soles.shoes,99.),"shoe durability")
+	head(Vector3(2.,0.,10.),0,-.28);await wait_frames(2)
+	kit.weather(true);kit.tick(4.);check(kit.stage("shirt")==1,"damp")
+	kit.tick(12.);check(kit.stage("shirt")==2,"wet")
+	kit.tick(14.);check(kit.stage("shirt")==3 and kit.temperature<36.5,"soaked cooling")
+	kit.select("shoes");check(not kit.wring(),"shoes not wringable");g.move_item("shoes","feet")
+	head(Vector3(1.76,0.,1.23),-PI*.5,-.49);await wait_frames(2)
+	kit.tick(1.);check(kit.shelter and not kit.outdoors,"shop roof")
+	kit.select("shirt");check(kit.wring() and kit.stage("shirt")==1,"wring off body");g.move_item("shirt","top")
+	check(life.nearby()==0,"shop stove reachable")
+	g.wild.twigs=2;life.fire_action("tinder");life.fire_action("light")
+	check(not life.warm(),"kindling alone insufficient")
+	g.wild.bark=1;life.fire_action("bark");life.fire_action("light")
+	check(life.warm() and life.stoves[0].light.visible,"stove lit")
+	kit.tick(18.);check(kit.stage("shoes")==0 and kit.temperature>36.5,"heat dries shoes")
+	kit.weather(false)
+	g.wild.gather("bush3")
+	kit.select(kit.first("pole"))
+	check(kit.combine("knife",g.active) and g.active=="spear0" and g.wild.long_wood==0,"long stick crafting")
+	var p=life.hounds[0][0].position
+	g.first=true;head(p+Vector3(0,0,1.2),0,-.76)
+	g.active="";g.refresh();play.click(false,true)
+	check(play.guarding and play.clip(false)=="guard","unarmed block")
+	play.click(false,false);play.click(true,true)
+	check(g.lock=="punch","right hand strike")
+	g.timeline(.31);g.timeline(.36)
+	check(not life.dead[0] and life.hounds[0][2]==1,"single hit event")
+	kit.select("spear0");play.click(false,true)
+	check(play.clip(false)=="brace","long prop guard")
+	play.click(false,false);play.click(true,true);g.timeline(.39);g.timeline(.49)
+	check(life.dead[0] and g.slots.meat0=="world","one meat drop")
+	head(p+Vector3(0,0,.51),0,-.9)
+	check(g.take("meat0") and kit.combine("meat0","spear0") and not g.owns("meat0"),"skewer consumes meat once")
+	head(Vector3(1.76,0.,1.23),-PI*.5,-.49);g.use(g.active);life.tick(2.)
+	head(g.START,0,-.12);life.tick(.1)
+	check(life.roast_id=="" and g.active=="spit0","leaving heat cancels roast")
+	head(Vector3(1.76,0.,1.23),-PI*.5,-.49);g.use(g.active);life.tick(6.2)
+	check(g.active=="supper0","cooked")
+	play.click(true,true);play.advance(.2);play.click(true,false)
+	check(g.lock=="" and g.active=="supper0","short click does not eat")
+	play.click(true,true);play.advance(.57);check(g.lock=="snack","hold to eat");g.timeline(1.55)
+	check(g.active=="spear0" and g.food==100,"meal returns utensil")
+	g.store_game();g.active="";life.dead[0]=false;g.restore()
+	check(g.active=="spear0" and life.dead[0] and life.stoves[0].on and g.owns("ruck"),"survival state persisted")
+	life.tick(80.);check(not life.stoves[0].on and not life.stoves[0].flame.visible,"hearth burnout")
+	head(g.START,0,-.12);play.posture(1);check(play.clip(true)=="duck" and g.eye().y<1.3,"crouch")
+	play.posture(2);check(play.clip(true)=="crawl" and g.eye().y<.59,"prone")
+	play.posture(2);g.energy=100.;play.pace(true,true,18.)
+	check(play.stance==0 and g.run and g.energy>42.,"longer sprint")
+	head(Vector3(-6.3,.003,11.41),0,-.11);await wait_frames(2)
+	g.pawn.velocity=Vector3.DOWN;g.pawn.move_and_slide()
+	var anchor=g.pawn.position
+	g.climb();g.timeline(.53);check(g.lock=="climb" and g.pawn.position.y>anchor.y,"animated climb")
+	g.cancel();check(g.pawn.position.is_equal_approx(anchor),"cancel returns safely")
+	g.climb();g.timeline(1.55);check(g.pawn.position.y>1.45 and g.lock=="","mount completes")
+	var bird=g.zone.crow.position
+	g.zone.life(.11,bird);g.zone.life(3.,bird);check(g.zone.crow.position.y>3.,"crow altitude")
+	g.zone.life(6.,bird);check(g.zone.crow.position.distance_to(bird)<.025,"crow lands")

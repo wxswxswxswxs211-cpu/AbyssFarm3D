@@ -1,0 +1,120 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+LOAD 102 bounds [P: (-0.648394, -0.00044, -0.451092), S: (1.296787, 1.857098, 0.578497)] animation ["brace", "carry_long", "climb", "crawl", "drink", "duck", "eat", "fill", "guard", "idle", "jump", "low", "open_can", "present", "prone", "punch", "reach", "run", "snack", "swing", "take", "walk"]
+PASS  native pixel typeface loaded
+PASS  pixel glyphs: CJK, Latin, digits, Cyrillic and marks
+PASS  UI uses whole pixel font sizes
+PASS  street geometry, including repeated scenery
+PASS  clear upper HUD and hidden empty quick slots
+PASS  player centered and north ahead
+PASS  compass rotates with yaw
+PASS  indoor map and tracking
+PASS  outdoor map and live meters
+PASS  model bank
+PASS  audio
+PASS  metre scale
+PASS  false idle
+PASS  false walk
+PASS  false run
+PASS  false jump
+PASS  false reach
+PASS  false take
+PASS  false eat
+PASS  false drink
+PASS  false open_can
+PASS  false fill
+PASS  false present
+PASS  true idle
+PASS  true walk
+PASS  true run
+PASS  true jump
+PASS  true reach
+PASS  true take
+PASS  true eat
+PASS  true drink
+PASS  true open_can
+PASS  true fill
+PASS  true present
+PASS  select door exterior
+PASS  closed door collision
+PASS  open action
+PASS  open passage
+PASS  walk through entrance
+PASS  operate interior side
+PASS  door obstruction
+PASS  close from inside
+PASS  both visible within reach
+PASS  wrong equipment rejected
+PASS  single pickup
+PASS  leave other can
+PASS  gloves slot
+PASS  bind hotbar
+PASS  sealed food needs opener
+PASS  closed cupboard hides supplies
+PASS  expose shelf
+PASS  drag opener
+PASS  drag flask
+PASS  wear cap
+PASS  hold in hand
+PASS  stow from hand
+PASS  tasks page
+PASS  drag to quick slot
+PASS  cancel opening
+PASS  open only once
+PASS  interrupt
+PASS  consume once through view change
+PASS  pump prompt
+PASS  begin fill
+PASS  pumping stream
+PASS  cancel before filled
+PASS  one fill and cannot overfill
+PASS  abort drink
+PASS  drink and retain flask
+PASS  refill pet
+PASS  refill glass
+PASS  inspect opener
+PASS  inspect pet
+PASS  inspect glass
+PASS  inspect flask
+PASS  inspect cap
+PASS  inspect glove
+PASS  inspect shirt
+PASS  inspect trousers
+PASS  inspect shoes
+PASS  footstep set counts
+PASS  animal clips
+PASS  body morphs
+PASS  wardrobe and profile
+PASS  offline hair growth
+PASS  haircut
+PASS  preview never consumes
+PASS  medical supply
+PASS  tree and ground fruit
+PASS  rotten and dried
+PASS  fruit consumed
+PASS  fruit regrows
+PASS  split long branch
+PASS  stack sticks
+PASS  no ignition without supply
+PASS  kindling
+PASS  stoke and burn
+PASS  lighter
+PASS  save round trip
+PASS  state restored
+PASS  outdoor save round trip
+PASS  burnout
+PASS  isolation
+PASS  live bag
+PASS  bag numeric vitals replace radar
+PASS  rotate mannequin
+PASS  close inventory
+PASS  pause menu
+RESULT 108 checks, 0 failures
+Leaked instance: OggPacketSequence:9223372180182536258 - Reference count: 3
+Leaked instance: AudioStreamOggVorbis:9223372180165759043 - Reference count: 1
+Leaked instance: AudioStreamPlaybackOggVorbis:9223372433484948135 - Reference count: 1
+Leaked instance: OggPacketSequencePlayback:9223372433501725352 - Reference count: 1
+Hint: Leaked instances typically happen when nodes are removed from the scene tree (with `remove_child()`) but not freed (with `free()` or `queue_free()`).
+Orphan StringName: Master (static: 0, total: 2)
+StringName: 1 unclaimed string names at exit.
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)

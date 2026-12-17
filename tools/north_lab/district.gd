@@ -167,10 +167,10 @@ func light(p:Vector3,power:float,r:float,c:String,shadow:=false)->OmniLight3D:
 	return l
 func daylight(dark:bool):
 	night=dark
-	sun.light_energy=.14 if dark else .57
+	sun.light_energy=.14 if dark else .441
 	sun.light_color=Color("a8c8e2" if dark else "ffead8")
 	env.ambient_light_color=Color("697e95" if dark else "bbc8d1")
-	env.ambient_light_energy=.34 if dark else .31
+	env.ambient_light_energy=.34 if dark else .245
 	env.background_color=Color("121c2a" if dark else "c1c9c9")
 	env.fog_light_color=Color("223445" if dark else "b2b9b9")
 	env.fog_density=.037 if dark else .013
@@ -230,15 +230,13 @@ func street():
 			for j in range(10):
 				var p=Vector3(x+j*1.467,5.38-.65*sin(j*.1*PI),7.68)
 				beam(p,Vector3(p.x+1.467,5.38-.65*sin((j+1)*.1*PI),7.68),.026,"272727")
-	for i in range(-2,3):
-		if i!=0:
-			put(["Building_1","Building_2","Building_5","Building_11"][i+2 if i<0 else i+1],i*12.7,-2,8.2,0.,0.,true)
-		put("Building_2" if i%2 else "Building_11",i*13.,24.5,8.3,0.,PI,true)
 	put("Cooling_tower",18,-28,19)
 	put("Pipes_arch",-22,-13,7)
 	put("Cargo_1_close",11,5.2,2.4,0.,.24,true)
 	put("car",-6.3,9.5,1.43,.041,-.12,true)
-	put("busstop_graffiti",-7.2,17.859,2.64,0.,PI,true)
+	put("busstop_graffiti",-7.2,17.859,2.64,0.,PI,false)
+	collide(self,Vector3(-7.2,2.55,17.859),Vector3(4.31,.16,1.73))
+	collide(self,Vector3(-7.2,1.235,18.61),Vector3(4.31,2.47,.104))
 	put("metaltrashcan_beaten_filled",-3.93,17.84,.97,0.,0.,true)
 	for i in 9:
 		var gate=put("metalfence_both_sides_topbar",0,0,1.83)
@@ -414,21 +412,26 @@ func life(dt,player):
 	sun.rotation_degrees.y=-28.+sin(time*.027)*27.
 	shutter=move_toward(shutter,1. if cabinet_open else 0.,dt*2.25)
 	cabinet.position.x=.342-.983*shutter
-	if player.distance_to(crow.position)<1.94 or flight>0.:
+	if flight<0.:flight=minf(0.,flight+dt)
+	elif player.distance_to(crow.position)<1.94 or flight>0.:
 		flight+=dt
-		act(animals[1],"Fly")
-		crow.position=Vector3(3.978+flight*1.56,.03+flight*1.66,6.32+flight*2.09)
-		if flight>12. and player.distance_to(Vector3(3.978,0,6.32))>5.:
-			flight=0.;crow.position=Vector3(3.978,.03,6.32);act(animals[1],"Peck")
-	if player.distance_to(dog.position)<3.6:
+		var t=clampf(flight/7.7,0.,1.)
+		var a=t*TAU
+		act(animals[1],"Takeoff" if flight<.39 else "Glide" if t>.34 and t<.76 else "Fly")
+		crow.position=Vector3(3.978+3.4*sin(a),.03+4.63*sin(t*PI),6.32+3.91*(1.-cos(a)))
+		crow.rotation=Vector3(.31*cos(t*PI),atan2(-3.4*cos(a),-3.91*sin(a)),.22*sin(t*PI))
+		if t>=1.:
+			flight=-4.;crow.rotation=Vector3(0,-.64,0);act(animals[1],"Peck")
+	if player.distance_to(dog.position)<9.:
 		act(animals[0],"Alert")
-		dog.rotation.y=lerp_angle(dog.rotation.y,atan2(player.x-dog.position.x,player.z-dog.position.z),minf(1.,dt*3))
+		dog.rotation.y=lerp_angle(dog.rotation.y,atan2(dog.position.x-player.x,dog.position.z-player.z),minf(1.,dt*3))
 	else:act(animals[0],"Idle")
 func camera_filter(camera):
 	var shader=Shader.new()
 	shader.code=FileAccess.get_file_as_string("res://art/camera.txt")
+	shader.code=shader.code.replace("ALBEDO = final_color;","vec2 off=SCREEN_UV-vec2(0.5); ALBEDO=mix(vec3(dot(final_color,vec3(.299,.587,.114))),final_color,.80)*vec3(.941,.978,.985)*(1.-.51*dot(off,off));")
 	var mat=ShaderMaterial.new();mat.shader=shader
-	var options={"enable_fog":false,"enable_noise":false,"color_levels":62,"dither_strength":.097}
+	var options={"enable_fog":false,"enable_noise":false,"color_levels":62,"enable_dithering":false,"dither_strength":0.}
 	for key in options:mat.set_shader_parameter(key,options[key])
 	post=MeshInstance3D.new();post.mesh=QuadMesh.new();post.mesh.size=Vector2(2,2)
 	post.material_override=mat;post.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

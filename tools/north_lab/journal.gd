@@ -47,6 +47,11 @@ var outfit=""
 var clothes=[]
 var help:Label
 var badge:Label
+var atlas=preload("res://atlas.gd").new()
+var cut_target=""
+var buttons={}
+var source=""
+var health:Label
 func rect(parent,x,y,w,h,c):
 	var r=ColorRect.new()
 	parent.add_child(r);r.position=Vector2(x,y);r.size=Vector2(w,h);r.color=Color(c)
@@ -101,6 +106,7 @@ func outline(l):
 	l.add_theme_constant_override("outline_size",2);l.add_theme_color_override("font_outline_color",Color("111518b0"))
 func setup(g):
 	game=g
+	add_child(atlas);atlas.game=g;atlas.size=Vector2(1366,768);atlas.hide();atlas.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hud=surface(self)
 	rect(hud,681,382,4,4,BONE)
 	radar=preload("res://radar.gd").new()
@@ -128,28 +134,33 @@ func setup(g):
 	task_button=bar(bag,"任 务",300,97,119)
 	nearby=surface(bag);objectives=surface(bag);objectives.hide()
 	blank=txt(rect(nearby,59,131,360,44,"17171985"),"附近没有可拿取的物品",0,0,360,44,Pixel.BODY,DIM,true)
-	for i in 10:add_cell(nearby,"near"+str(i),59,131+i*48,360,47,"")
+	for i in 7:add_cell(nearby,"near"+str(i),59,131+i*48,360,47,"")
 	rect(objectives,59,131,360,357,"1c1c1fc9")
 	for i in 7:flags.append(txt(objectives,"",80,146+i*36,323,36,Pixel.TITLE))
 	txt(objectives,"木柜在店内后墙。找空容器，到店外\n右侧的压水井取水。",80,405,320,66,Pixel.BODY,DIM)
 	title=txt(bag,"",490,469,386,36,Pixel.BODY,BONE,true);outline(title)
 	bar(bag,"手 持",499,519,368)
 	add_cell(bag,"grip",499,553,368,118,"拖入手中")
-	bar(bag,"装 备",925,97,378)
-	for j in 4:
-		var key=["head","face","hands","belt"][j]
-		add_cell(bag,key,925+j*95,131,93,89,["头部","面部","手套","照明"][j])
-		var stencil=picture(cells[key],tex("thumb_"+["cap","GasMask","mitts","Flashlight"][j]),18,5,56,53)
-		stencil.modulate=Color(.48,.49,.51,.39);overlays[key]=stencil
-	for i in 2:
-		var top=224+178*i
+	bar(bag,"装 备",925,24,378)
+	for j in 10:
+		var key=["head","face","hands","belt","feet","top","legs","pack","back1","back2"][j]
+		add_cell(bag,key,925+j%5*76,58+floori(j/5.)*73,74,72,["头部","面部","手套","照明","鞋子","上衣","裤子","背包","背枪 1","背枪 2"][j])
+		var stencil=picture(cells[key],tex("thumb_"+["knit","GasMask","mitts","Flashlight","sneakers","fold_red","fold_pants","ruck","sling1","sling2"][j]),16,4,42,42)
+		stencil.modulate=Color(.59,.59,.59,.37);overlays[key]=stencil
+	for i in 3:
+		var top=209+136*i
 		var section_bar=bar(bag,"",925,top,378,false)
 		captions.append(txt(section_bar,"",0,0,378,33,Pixel.TITLE,BONE,true))
 		var fold=txt(section_bar,"-",339,0,38,33,Pixel.TITLE,BONE,true)
 		var group=surface(bag);sections.append([section_bar,group,fold])
-		for j in 12:add_cell(group,"p"+str(i*12+j),925+(j%6)*63,top+34+floori(j/6.)*68,62,67,"")
-	badge=txt(rect(bag,925,581,378,38,"18191aa9"),"",0,0,378,38,Pixel.BODY,DIM,true)
-	txt(bag,"B  折枝      C  堆放       X  点燃 / 熄灭",926,621,376,31,Pixel.BODY,BONE,true)
+		for j in (18 if i==2 else 12):add_cell(group,"p"+str(i*12+j),925+(j%6)*63,top+34+floori(j/6.)*49,62,48,"")
+	badge=txt(rect(bag,925,665,378,32,"18191aa9"),"",0,0,378,32,Pixel.BODY,DIM,true)
+	health=txt(rect(bag,925,698,378,34,"18191aa9"),"",0,0,378,34,Pixel.BODY,BONE,true)
+	for data in [["gauze","白色绷带",0],["mitt","布手套",1],["wrap","裹脚布",2],["wring","拧干衣物",0],["tinder","放入短枝",3],["log","加木材",4],["bark","加树皮",5],["light","点燃 / 熄灭",6]]:
+		var col=data[2]
+		var b=rect(bag,59+((col-3)*91 if col>=3 else col*121),560 if col>=3 else 508,89 if col>=3 else 117,38,"534c3df2")
+		txt(b,data[1],0,0,b.size.x,38,Pixel.BODY,BONE,true)
+		buttons[data[0]]=b
 	tips=txt(bag,"",62,617,402,63,Pixel.BODY,BONE)
 	outline(tips)
 	# The lower strip remains in exactly the same place in and out of inventory.
@@ -170,10 +181,10 @@ func setup(g):
 	var sheet=popup(pause,333,145,700,478)
 	txt(sheet,"北 岸    /    暂 停",46,30,550,48,Pixel.TITLE)
 	var keymap = [
-		["移动","WASD"],["奔跑","Shift"],["跳跃","空格"],["交互","E"],["聚焦","右键"],
+		["移动","WASD"],["奔跑","Shift"],["跳跃","空格"],["交互","E"],["格挡","右键"],
 		["视角","V"],["背包","Tab"],["使用","R"],["手电","L"],["快捷栏","1-5"],
 		["人物","H"],["近看","O"],["发型","J"],["五官","6/7/8"],["换装","T"],
-		["修剪","K"],["昼夜","N"],["滤镜","P"],["折枝","B"],["堆放","C"],["点火","X"]
+		["修剪","K"],["昼夜","N"],["滤镜","P"],["折枝","B"],["蹲 / 趴","C / X"],["地图","M"]
 	]
 	for i in keymap.size():
 		var x=294 if i<10 else 497
@@ -204,7 +215,7 @@ func preview_stage():
 	turn=picture(bag,room.get_texture(),510,11,346,482)
 func avatar():
 	room.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	var key=str([game.female,game.slots,game.looks.profile()])
+	var key=str([game.female,game.slots,game.active,game.looks.profile()])
 	if mannequin and outfit==key:return
 	outfit=key
 	if mannequin:mannequin.free()
@@ -212,16 +223,16 @@ func avatar():
 	room.add_child(mannequin);mannequin.show()
 	mannequin.rotation.y=spin
 	var anim=mannequin.find_children("*","AnimationPlayer",true,false)[0]
-	anim.speed_scale=.62;anim.play("present" if game.slots.find_key("grip") else "idle",0.);anim.advance(0.)
+	anim.speed_scale=.62;anim.play("carry_long" if game.play.long_item() else "present" if game.active else "idle",0.);anim.advance(0.)
 func add_cell(parent,slot,x,y,w,h,caption):
 	var c=rect(parent,x,y,w,h,"20232696")
 	var bg=picture(c,section("Cropped_Inventory",Rect2(128,34,145,16)),0,0,w,h,true);bg.modulate.a=.27
 	cells[slot]=c
 	c.clip_contents=true
 	var near_slot=slot.begins_with("near")
-	var equip=slot in ["head","face","hands","belt"]
+	var equip=slot in game.kit.WORN
 	var size_=minf(w,h)-4
-	if equip:size_=56
+	if equip:size_=42
 	var icon=picture(c,null,12 if near_slot else w*.5-size_*.5,4,size_,size_)
 	thumbs[slot]=icon
 	var prefix=txt(c,caption,0,h-29,w,25,Pixel.BODY,DIM,true)
@@ -234,6 +245,7 @@ func add_cell(parent,slot,x,y,w,h,caption):
 	if slot=="grip":body.position=Vector2(125,0);body.size=Vector2(239,h)
 	labels[slot]=[prefix,body]
 func uid(slot):
+	if slot=="grip":return game.active
 	if slot.begins_with("near"):
 		var around=[]
 		for id in game.WORLD:
@@ -252,14 +264,14 @@ func show_tasks(on):
 	task_button.get_child(1).add_theme_color_override("font_color",Color("131518" if on else BONE))
 func redraw_bag():
 	show_tasks(task_on)
-	var counts=[0,0]
+	var counts=[0,0,0]
 	var visible_items=0
 	for key in cells:
 		var id=uid(key)
 		var label=game.label(id) if id else ""
 		var nearby_cell=key.begins_with("near")
 		var filled=id!=""
-		if key.begins_with("p") and filled:counts[0 if int(key.substr(1))<12 else 1]+=1
+		if key.begins_with("p") and key!="pack" and filled:counts[mini(2,int(key.substr(1))/12)]+=1
 		if nearby_cell:
 			cells[key].visible=filled
 			if filled:visible_items+=1
@@ -274,11 +286,24 @@ func redraw_bag():
 		flags[i].add_theme_color_override("font_color",Color(SEA if game.goals[i] else BONE))
 	title.text=("米拉" if game.female else "伊利亚")+"   /   拖动人物旋转"
 	badge.text="长树枝   "+str(game.wild.long_wood)+"      短枝   "+str(game.wild.twigs)+"      树皮   "+str(game.wild.bark)
-	for i in 2:captions[i].text=("短袖上衣" if i==0 else "短裤")+"    [ "+str(counts[i])+" / 12 ]"
-	tips.text="拖放物品     双击使用     右键查看握持\nTab  返回游戏      R  使用手持物"
+	for i in 3:
+		var id=game.kit.equipped(game.kit.GROUPS[i])
+		sections[i][0].visible=id!=""
+		sections[i][1].visible=id!="" and sections[i][2].text=="-"
+		if id:captions[i].text=game.label(id)+"  [ "+str(counts[i])+" / "+str(game.kit.bins(i).size())+" ]"
+	badge.text+="      木材   "+str(game.kit.count("log"))
+	var shoe=game.kit.equipped("feet")
+	health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.kit.temperature,game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
+	if cut_target!=game.active:cut_target=""
+	for k in buttons:
+		if k in ["gauze","mitt","wrap"]:buttons[k].visible=cut_target!=""
+		elif k=="wring":buttons[k].visible=cut_target=="" and game.active in game.kit.wet and game.kit.stage(game.active)>0
+		else:buttons[k].visible=game.life.nearby()>=0 or game.wild.near_camp() or game.wild.twigs>=2
+	tips.text="拖放物品  ·  双击使用  ·  1 到 5 切换手持\nB 折枝    G 堆放    Y 点火    R 使用手持物"
+	if cut_target:tips.text="选择一件制品，制作将消耗手持衣物"
 	if game.inspection:avatar()
 func status():
-	hud.visible=not game.inspection and not game.frozen
+	hud.visible=not game.play.atlas and not game.inspection and not game.frozen
 	pause.visible=game.frozen
 	pause_msg.text=game.note if game.note_time>0 else "12 号商店    /    站前街"
 	help.visible=game.frames<440 and not game.portrait
@@ -289,6 +314,7 @@ func status():
 	for i in 5:
 		plates[i].visible=show_quick
 		quick[i].texture=icon_for(game.quick[i])
+		plates[i].color=Color("a28a57ad" if game.active and game.quick[i]==game.active else "1b1d2088")
 	msg.text=game.note if game.note_time>0 else ""
 	prompt.text=game.prompts
 func at(point):
@@ -323,7 +349,7 @@ func _input(e):
 			if hover!="":
 				cells[hover].color=Color("818a8ac0")
 				var id=uid(hover)
-				if id:tips.text=game.label(id)+"\n拖动分配  ·  双击使用  ·  右键查看"
+				if id:tips.text=game.label(id)+("   "+game.kit.STATES[game.kit.stage(id)] if id in game.kit.wet else "")+"\n拖动分配  ·  双击使用  ·  右键查看"
 	if e is InputEventKey and e.keycode==KEY_ESCAPE and dragging:
 		clear_drag();redraw_bag();get_viewport().set_input_as_handled()
 	if not e is InputEventMouseButton:return
@@ -334,6 +360,13 @@ func _input(e):
 	if not left:return
 	var to=at(e.position)
 	if e.pressed:
+		for k in buttons:
+			if buttons[k].visible and buttons[k].get_global_rect().has_point(e.position):
+				if k=="wring":game.kit.wring()
+				elif k in ["gauze","mitt","wrap"]:game.kit.cut(cut_target,k)
+				else:
+					game.life.fire_action(k);redraw_bag();tips.text=game.note
+				return
 		if near_button.get_global_rect().has_point(e.position):show_tasks(false);return
 		if task_button.get_global_rect().has_point(e.position):show_tasks(true);return
 		for group in sections:
@@ -343,9 +376,12 @@ func _input(e):
 		if to=="" or uid(to)=="":return
 		if e.double_click:
 			clear_drag();game.use(uid(to));return
-		dragging=uid(to);ghost.text=game.label(dragging);start_at=e.position
+		source=to;dragging=uid(to);ghost.text=game.label(dragging);start_at=e.position
 	else:
 		rotating=false
 		if dragging:
 			var id=dragging;clear_drag();redraw_bag()
-			if e.position.distance_to(start_at)>5 and not game.move_item(id,to):tips.text="当前位置无法放置，物品保留在原处。"
+			if e.position.distance_to(start_at)<=5:return
+			if to!="" and game.kit.combine(id,uid(to)):return
+			if not game.move_item(id,to):tips.text="容量不足或位置不合适，物品保留在原处。"
+			elif source=="grip" and to!="grip" and not to.begins_with("q"):game.active="";game.refresh()

@@ -107,24 +107,31 @@ func gather(which):
 	if which=="bark":
 		bark+=1;g.notify("收集树皮  × "+str(bark))
 	else:
-		var i=int(which.substr(4));found[i]=80.;long_wood+=1
+		var id=g.kit.free_of("pole")
+		var where=g.bag_slot()
+		if not id or not where:g.notify("请先腾出物品格");return
+		var i=int(which.substr(4))
+		if found[i]>0:return
+		found[i]=80.;long_wood+=1;g.slots[id]=where;g.refresh()
 		g.notify("长树枝  × "+str(long_wood)+"     B  折成两段")
 func split():
 	if long_wood<1:g.notify("靠近灌木，按 E 收集长树枝");return
+	var id=g.active if g.active.begins_with("pole") else g.kit.first("pole")
+	if id:g.consume(id)
 	long_wood-=1;twigs+=2
-	g.notify("短树枝  × "+str(twigs)+"     C  堆放或添柴")
+	g.notify("短树枝  × "+str(twigs)+"     G  堆放或添柴")
 func stack():
 	if twigs<1:g.notify("需要短树枝，先在灌木旁收集长枝");return
 	if fuel==0.:
 		if twigs<2:g.notify("建立火堆需要两根短树枝");return
 		var site=g.pawn.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*1.266
-		if g.inside() or absf(site.y)>.12 or (absf(site.x)<4.49 and absf(site.z)<4.43) or not g.cast(g.eye(),site+Vector3.UP*.2).is_empty():
+		if g.inside() or g.life.enclosed() or absf(site.y)>.12 or (absf(site.x)<4.49 and absf(site.z)<4.43) or not g.cast(g.eye(),site+Vector3.UP*.2).is_empty():
 			g.notify("请在户外平坦空地堆放");return
 		site.y=.052;camp.position=site
 	elif not near_camp():g.notify("请回到已有火堆添柴");return
 	var amount=mini(twigs,2)
 	fuel+=amount*45.;twigs-=amount;refresh_camp()
-	g.notify("火堆   "+str(ceili(fuel))+" 秒    X  点燃或熄灭")
+	g.notify("火堆   "+str(ceili(fuel))+" 秒    Y  点燃或熄灭")
 func spark():
 	if not near_camp():g.notify("先在身前堆放树枝，或走近已有火堆");return
 	if not burning and not (g.owns("flip") or g.owns("lighter")):
