@@ -2,10 +2,10 @@
 config_version=5
 
 [application]
-config/name="余烬农场 3D Demo"
+config/name="余烬农场 · 北岸   v0.8"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="AbyssFarm3D"
-run/main_scene="res://scenes/main.tscn"
+config/custom_user_dir_name="AbyssFarm3D_North"
+run/main_scene="res://scenes/north.tscn"
 config/features=PackedStringArray("4.8", "Forward +")
 config/quit_on_go_back=false
 

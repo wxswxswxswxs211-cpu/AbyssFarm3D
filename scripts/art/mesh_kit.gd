@@ -113,9 +113,41 @@ static func _cap(st: SurfaceTool, ring: Array, center: Vector3, dir: float) -> v
 		var pb: Vector3 = ring[k2]
 		_tri(st, center, pa, pb, out)
 
-## 方块（与 BoxMesh 等价，但同样走折面缓存）
+## 斜切四角，顶底各收一道倒角。极细的条材保留平面，避免退化三角形。
 static func box(size: Vector3) -> ArrayMesh:
-	return frustum(Vector2(size.x, size.z), Vector2(size.x, size.z), size.y, -size.y * 0.5)
+	var h := size * 0.5
+	var r := minf(0.038, minf(h.x, h.z) * 0.19)
+	var bevel := minf(r * 0.48, h.y * 0.22)
+	if bevel < 0.0015:
+		return frustum(Vector2(size.x, size.z), Vector2(size.x, size.z), size.y, -h.y)
+	var key := "edge|" + str(size)
+	if _cache.has(key):
+		return _cache[key]
+	var st := _begin()
+	var prev: Array[Vector3] = []
+	for layer in range(4):
+		var inset := bevel if layer == 0 or layer == 3 else 0.0
+		var y := (h.y - bevel + inset) * (-1.0 if layer < 2 else 1.0)
+		var ring: Array[Vector3] = []
+		for s: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+			var x_side := Vector3(s.x * (h.x - inset), y, s.y * (h.z - r))
+			var z_side := Vector3(s.x * (h.x - r), y, s.y * (h.z - inset))
+			if s.x * s.y > 0:
+				ring.append(x_side)
+				ring.append(z_side)
+			else:
+				ring.append(z_side)
+				ring.append(x_side)
+		if layer > 0:
+			for i in range(8):
+				var j := (i + 1) % 8
+				_quad(st, prev[i], prev[j], ring[j], ring[i], prev[i] + ring[j])
+		if layer == 0 or layer == 3:
+			_cap(st, ring, Vector3(0,y,0), signf(y))
+		prev = ring
+	var mesh := st.commit()
+	_cache[key] = mesh
+	return mesh
 
 ## 多棱柱 / 棱台：sides 边，底半径 rb、顶半径 rt，squash 可压扁成椭圆截面
 static func prism(rb: float, rt: float, height: float, sides: int = 8, y0: float = 0.0,

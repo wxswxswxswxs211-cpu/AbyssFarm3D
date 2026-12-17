@@ -15,7 +15,7 @@ uniform float patch_scale = 0.03;
 uniform float tex_scale = 1.0;
 uniform sampler2D ground_tex : source_color, repeat_enable, filter_nearest_mipmap;
 uniform sampler2D snow_tex : source_color, repeat_enable, filter_nearest_mipmap;
-uniform sampler2D patch_tex : repeat_enable, filter_nearest;
+uniform sampler2D patch_tex : repeat_enable, filter_linear_mipmap;
 
 varying vec3 w_pos;
 
@@ -25,32 +25,24 @@ void vertex() {
 
 void fragment() {
 	vec2 p = w_pos.xz;
-	// 斑块遮罩吸附到 0.25 米方格，边界呈像素阶梯
-	vec2 q = floor(p * 4.0) / 4.0;
+	// 冻土从雪面下露出。低频决定风积雪的深浅，高频切出不规则雪缘。
+	vec2 q = floor(p * 32.0) / 32.0;
 	float a = texture(patch_tex, q * patch_scale).r;
-	float b = texture(patch_tex, q * patch_scale * 2.7 + vec2(0.37, 0.11)).r;
-	float mixv = a * 0.6 + b * 0.4;
-	// 雪为底，裸露泥土/枯草/泥泞按遮罩透出；snow_amount 即"泥土裸露阈值"
-	float bare = smoothstep(snow_amount - 0.03, snow_amount + 0.03, mixv);
-	float grass = smoothstep(0.30, 0.26, mixv);
-	float mud = smoothstep(0.22, 0.18, mixv);
-
-	vec3 gt = texture(ground_tex, p * tex_scale).rgb;
-	vec3 soil = mix(dirt_color, grass_color, grass);
-	soil = mix(soil, mud_color, mud * 0.85);
-	soil *= gt.r * 2.0;
-
-	vec3 sn = texture(snow_tex, p * tex_scale).rgb;
-	// 雪面：像素颗粒 + 大尺度明暗起伏（吸附到 1 米方格）
-	float macro = texture(patch_tex, floor(p) * 0.021 + vec2(0.13, 0.71)).r;
-	vec3 snow = snow_color * (0.48 + 0.34 * sn.r) * mix(0.84, 1.08, macro);
-	vec3 col = mix(snow, soil, bare);
-
-	float puddle = smoothstep(0.70, 0.80, texture(patch_tex, p * 0.11 + vec2(0.5, 0.2)).r) * wetness;
-	col = mix(col, col * 0.5, wetness * 0.6);
-	col = mix(col, vec3(0.045, 0.05, 0.055), puddle * 0.85);
-
-	ALBEDO = col;
-	ROUGHNESS = mix(mix(roughness, 0.55, wetness * 0.7), 0.08, puddle);
+	float b = texture(patch_tex, q * .17 + vec2(.37,.11)).r;
+	float c = texture(patch_tex, q * .92).r;
+	float f = texture(ground_tex,p * tex_scale).r;
+	float mixv = .42*a + .33*b + .25*c + (f-.24)*.38;
+	float strip = 1.0-smoothstep(.11,.39,abs(abs(p.x)-1.04+b*.22));
+	strip *= smoothstep(0.,6.,-p.y);
+	float bare = smoothstep(snow_amount-.068,snow_amount+.002,mixv + strip*.095);
+	vec3 soil = mix(dirt_color,grass_color,b) * (.46+f*3.8);
+	soil = mix(soil,mud_color, smoothstep(.49,.75,c));
+	float flakes = texture(snow_tex,p*tex_scale).r;
+	vec3 snow = snow_color * (.72 + .22*flakes + .28*b + .15*a);
+	snow *= 1.0 - smoothstep(.47,.66,mixv+strip*.095)*.51;
+	vec3 col = mix(snow,soil,bare);
+	float puddle = smoothstep(.56,.70,a*.6+b*.4) * wetness;
+	ALBEDO = mix(col*(1.0-.33*wetness),vec3(.047,.052,.057),puddle*.82);
+	ROUGHNESS = mix(roughness,.12,puddle);
 	METALLIC = 0.0;
 }

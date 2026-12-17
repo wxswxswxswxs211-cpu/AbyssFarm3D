@@ -69,7 +69,22 @@ func _body(group_name: String) -> StaticBody3D:
 
 # ---------------------------------------------------------------- 几何
 
+func sculpt(g:String, mat:String, xf:Transform3D, mesh:Mesh) -> void:
+	var st := _st(g,mat)
+	var a := mesh.surface_get_arrays(0)
+	var idx = a[Mesh.ARRAY_INDEX]
+	var vertices:PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var normals:PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var nm := xf.basis.inverse().transposed()
+	for k in range(idx.size() if idx != null else vertices.size()):
+		var i:int = idx[k] if idx != null else k
+		st.set_normal((nm*normals[i]).normalized())
+		st.add_vertex(xf*vertices[i])
+
 func box_b(group_name: String, mat: String, xform: Transform3D, size: Vector3) -> void:
+	if minf(size.x,minf(size.y,size.z)) >= .12 and maxf(size.x,maxf(size.y,size.z)) < 5.0 and mat not in ["panel","plaster","brick","tile","concrete","concrete_dark","plaster_dirty"]:
+		sculpt(group_name,mat,xform,ArtKit.box_mesh(size))
+		return
 	var st := _st(group_name, mat)
 	var h := size * 0.5
 	var b := xform.basis
@@ -78,8 +93,8 @@ func box_b(group_name: String, mat: String, xform: Transform3D, size: Vector3) -
 		var u: Vector3 = f[1]
 		var v: Vector3 = f[2]
 		var c := Vector3(n.x * h.x, n.y * h.y, n.z * h.z)
-		var hu := Vector3(absf(u.x) * h.x, absf(u.y) * h.y, absf(u.z) * h.z)
-		var hv := Vector3(absf(v.x) * h.x, absf(v.y) * h.y, absf(v.z) * h.z)
+		var hu := u * h
+		var hv := v * h
 		var p0 := c - hu - hv
 		var p1 := c + hu - hv
 		var p2 := c + hu + hv
@@ -111,20 +126,18 @@ func cyl(group_name: String, mat: String, base: Vector3, radius: float, height: 
 		var b1 := xf * (d1 * radius)
 		var t0 := xf * (d0 * rt + Vector3(0.0, height, 0.0))
 		var t1 := xf * (d1 * rt + Vector3(0.0, height, 0.0))
-		var n0 := (basis * d0).normalized()
-		var n1 := (basis * d1).normalized()
-		st.set_normal(n0)
-		st.add_vertex(b0)
-		st.set_normal(n1)
-		st.add_vertex(t1)
-		st.set_normal(n1)
-		st.add_vertex(b1)
-		st.set_normal(n0)
-		st.add_vertex(b0)
-		st.set_normal(n0)
-		st.add_vertex(t0)
-		st.set_normal(n1)
-		st.add_vertex(t1)
+		# Godot 正面顺时针。锥台沿斜面取法线，锥尖只生成一个有效三角形。
+		var normal := (basis * ((d0 + d1).normalized() * height +
+			Vector3.UP * (radius - rt) * cos(PI / float(sides)))).normalized()
+		st.set_normal(normal)
+		if radius > 0.001:
+			st.add_vertex(b0)
+			st.add_vertex(b1)
+			st.add_vertex(t1)
+		if rt > 0.001:
+			st.add_vertex(b0)
+			st.add_vertex(t1)
+			st.add_vertex(t0)
 		if radius > 0.001:
 			var cb := xf * Vector3.ZERO
 			st.set_normal(-up)
@@ -153,7 +166,9 @@ func beam(group_name: String, mat: String, a: Vector3, b: Vector3, radius: float
 
 func tri_out(group_name: String, mat: String, a: Vector3, b: Vector3, c: Vector3, hint: Vector3) -> void:
 	var st := _st(group_name, mat)
-	var n := (b - a).cross(c - a).normalized()
+	var n := (c - a).cross(b - a).normalized()
+	if n.is_zero_approx():
+		return
 	if n.dot(hint) < 0.0:
 		var tmp := b
 		b = c
@@ -161,9 +176,7 @@ func tri_out(group_name: String, mat: String, a: Vector3, b: Vector3, c: Vector3
 		n = -n
 	st.set_normal(n)
 	st.add_vertex(a)
-	st.set_normal(n)
 	st.add_vertex(b)
-	st.set_normal(n)
 	st.add_vertex(c)
 
 func quad_out(group_name: String, mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
@@ -314,6 +327,9 @@ func house(group_name: String, center: Vector3, w: float, d: float, h: float, o:
 					"t": length * 0.5 + float(o.get("door_offset", 0.0)), "w": 1.15,
 					"y0": 0.0, "y1": 2.1, "kind": "door", "closed": not enterable,
 				})
+				if length > 5.7 and absf(float(o.get("door_offset",0.0))) < .55:
+					for frac in [.18,.82]:
+						ops.append({"t":length*frac,"w":1.14,"y0":.89,"y1":2.10,"kind":"window","boarded":rng.randf()<.18})
 			else:
 				var count := 1 if length < 6.2 else 2
 				for i in range(count):
@@ -426,37 +442,47 @@ func rubble(group_name: String, center: Vector3, radius: float, count: int, mats
 		var size := Vector3(rng.randf_range(0.12, 0.5), rng.randf_range(0.06, 0.25), rng.randf_range(0.12, 0.45))
 		var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.4, 0.4))
 		var pos := center + Vector3(cos(ang) * dist, size.y * 0.4, sin(ang) * dist)
-		box_rot(group_name, String(mats[rng.randi() % mats.size()]), pos, size, basis)
+		sculpt(group_name,String(mats[rng.randi() % mats.size()]),Transform3D(basis,pos),ArtKit.blob_mesh(size*.59,3,5))
 
 func plank(group_name: String, center: Vector3, length: float, yaw: float) -> void:
 	box_rot(group_name, "wood_old", center + Vector3(0, 0.03, 0), Vector3(length, 0.04, 0.16),
 		Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)))
 
-func dead_tree(group_name: String, base: Vector3, height: float, radius: float) -> void:
-	var top := base + Vector3(rng.randf_range(-0.25, 0.25), height, rng.randf_range(-0.25, 0.25))
-	beam(group_name, "bark", base, top, radius, 7, radius * 0.35)
-	var branches := 3 + rng.randi() % 3
-	for i in range(branches):
-		var u := rng.randf_range(0.35, 0.9)
-		var from := base.lerp(top, u)
-		var yaw := rng.randf() * TAU
-		var tilt := rng.randf_range(0.6, 1.2)
-		var dir := Vector3(cos(yaw) * sin(tilt), cos(tilt), sin(yaw) * sin(tilt))
-		var length := rng.randf_range(0.9, 2.4) * (1.15 - u * 0.5)
-		var to := from + dir * length
-		beam(group_name, "bark", from, to, radius * 0.35 * (1.1 - u * 0.5), 5, radius * 0.12)
-		if rng.randf() < 0.7:
-			var dir2 := (dir + Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(0.0, 0.5), rng.randf_range(-0.6, 0.6))).normalized()
-			beam(group_name, "bark", to, to + dir2 * length * 0.6, radius * 0.12, 4, radius * 0.04)
+func dead_tree(g:String, base:Vector3, height:float, radius:float) -> void:
+	var p := base
+	var skew := Vector3(rng.randf_range(-.095,.095),1,rng.randf_range(-.08,.08))
+	for i in 7:
+		var t := float(i)/7
+		var q := p + (skew + Vector3(rng.randf_range(-.18,.18),0,rng.randf_range(-.15,.15))) * height/7
+		beam(g,"bark",p,q,radius*(1.07-t),6,radius*(.94-t))
+		if i>0:
+			for k in 3:
+				var a := rng.randf()*1.4+k*2.09+i*2.4
+				var l := height*(.30-t*.13)*rng.randf_range(.69,1.22)
+				var v := Vector3(cos(a),.35+t+rng.randf_range(-.4,.45),sin(a)).normalized()*l
+				_bough(g,p.lerp(q,rng.randf()),v,radius*.37*(1.1-t*.6),3)
+		p=q
 
-func rock(group_name: String, center: Vector3, size: float) -> void:
-	var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
-	box_rot(group_name, "stone", center + Vector3(0, size * 0.3, 0),
-		Vector3(size, size * rng.randf_range(0.5, 0.8), size * rng.randf_range(0.6, 1.0)), basis)
-	box_rot(group_name, "stone", center + Vector3(size * 0.4, size * 0.15, size * 0.2),
-		Vector3(size * 0.5, size * 0.4, size * 0.5), basis * Basis(Vector3.UP, 0.8))
+func _bough(g:String,p:Vector3,v:Vector3,r:float,depth:int) -> void:
+	var q := p+v
+	if depth>=2:
+		beam(g,"bark",p,q,r,4,r*.58)
+	else:
+		for d in [Vector3.RIGHT,Vector3.BACK]:
+			var off:Vector3=d*maxf(.005,r)
+			tri_out(g,"bark",p-off,p+off,q,d.cross(v))
+			tri_out(g,"bark",p-off,p+off,q,v.cross(d))
+	if depth>0:
+		for side:float in [-1.,1.]:
+			var vec := v.rotated(Vector3.UP,side*rng.randf_range(.3,1.13))*rng.randf_range(.43,.76)
+			vec.y += rng.randf_range(-.08,.31)*v.length()
+			_bough(g,q.lerp(p,rng.randf_range(0,.22)),vec,r*.55,depth-1)
 
-## 断墙残垣：L 形或直墙
+func rock(g:String, center:Vector3, size:float) -> void:
+	var basis := Basis(Vector3.UP,rng.randf()*TAU)*Basis(Vector3.RIGHT,rng.randf_range(-.35,.35))
+	sculpt(g,"stone",Transform3D(basis,center+Vector3.UP*size*.12),ArtKit.blob_mesh(Vector3(.60,.39,.43)*size,4,7))
+	sculpt(g,"stone",Transform3D(basis,center+Vector3(size*.45,.06*size,.2*size)),ArtKit.blob_mesh(Vector3(.31,.23,.27)*size,3,5))
+
 func ruin_wall(group_name: String, base: Vector3, length: float, height: float, yaw: float, mat: String) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, yaw), base)
 	var seg := 4
@@ -507,6 +533,13 @@ func wreck_car(group_name: String, center: Vector3, yaw: float, paint: String) -
 				continue
 			cyl(group_name, "rubber", xf * Vector3(sx - 0.12, 0.34, sz), 0.34, 0.24, 10, -1.0,
 				xf.basis * wheel_basis)
+			cyl(group_name,"rust",xf*Vector3(sx-.13,.34,sz),.19,.26,10,-1.,xf.basis*wheel_basis)
+	for s:float in [-1.,1.]:
+		box_b(group_name,paint,xf*T(Vector3(.848*s,1.11,.25)),Vector3(.035,.46,.09))
+		box_b(group_name,"paint_red",xf*T(Vector3(.68*s,.64,2.11)),Vector3(.30,.16,.045))
+		box_b(group_name,"metal",xf*T(Vector3(.68*s,.64,-2.11)),Vector3(.30,.16,.045))
+	for k in 5:
+		box_b(group_name,"rubber",xf*T(Vector3(0,.53+.048*k,-2.12)),Vector3(.89,.034,.035))
 	# 掀开的引擎盖
 	box_b(group_name, paint, xf * Transform3D(Basis(Vector3.RIGHT, -0.9), Vector3(0, 1.18, -1.55)),
 		Vector3(1.6, 0.05, 1.1))
@@ -542,8 +575,10 @@ func sandbags(group_name: String, a: Vector3, b: Vector3, rows: int = 3) -> void
 			var p := a + dir * (step * (float(i) + 0.5) + shift)
 			if p.distance_to(a) > length + 0.1:
 				continue
-			box_rot(group_name, "sandbag", p + Vector3(0, 0.11 + 0.21 * float(r), 0),
-				Vector3(step * 0.96, 0.22, 0.34), Basis(Vector3.UP, yaw + rng.randf_range(-0.06, 0.06)))
+			var bx:=Basis(Vector3.UP,yaw + rng.randf_range(-.1,.1))
+			var pc:=p + Vector3(0,.10+.21*float(r),0)
+			sculpt(group_name,"sandbag",Transform3D(bx,pc),ArtKit.blob_mesh(Vector3(step*.61,.15,.235),5,9))
+			beam(group_name,"khaki",pc-bx.x*.45*step+bx.z*.185,pc+bx.x*.45*step+bx.z*.185,.013,4)
 	collider(group_name, (a + b) * 0.5 + Vector3(0, 0.11 * float(rows), 0),
 		Vector3(length, 0.22 * float(rows), 0.36), yaw)
 
@@ -557,9 +592,17 @@ func barrel(group_name: String, base: Vector3, mat: String = "rust", lying: bool
 		cyl(group_name, "metal_dark", base + Vector3(0, 0.58, 0), 0.30, 0.03, 10)
 
 func tire_stack(group_name: String, base: Vector3, count: int) -> void:
+	var tube:=TorusMesh.new()
+	tube.inner_radius=.18
+	tube.outer_radius=.395
+	tube.rings=16
+	tube.ring_segments=8
 	for i in range(count):
-		cyl(group_name, "rubber", base + Vector3(rng.randf_range(-0.05, 0.05), 0.12 + 0.22 * float(i),
-			rng.randf_range(-0.05, 0.05)), 0.36, 0.2, 10)
+		var p:=base+Vector3(rng.randf_range(-.056,.056),.106+.21*i,rng.randf_range(-.05,.05))
+		sculpt(group_name,"rubber",T(p),tube)
+		for j in 22:
+			var ax:=Basis(Vector3.UP,j*TAU/22)
+			box_rot(group_name,"rubber",p+ax.z*.382,Vector3(.078,.128,.03),ax*Basis(Vector3.BACK,.29))
 
 func jersey_barrier(group_name: String, center: Vector3, yaw: float) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, yaw), center)
@@ -595,22 +638,30 @@ func skyline(group_name: String, base: Vector3, yaw: float) -> void:
 # ---------------------------------------------------------------- 第 7 周新增构件
 
 ## 松树：树干 + 多层锥形树冠，枝叶上压着残雪
-func pine_tree(group_name: String, base: Vector3, height: float) -> void:
-	var trunk_h := height * 0.26
-	cyl(group_name, "bark", base, height * 0.045, trunk_h + 0.5, 6, height * 0.03)
-	var layers := 4
-	var y := base.y + trunk_h
-	var seg := (height - trunk_h) / float(layers)
-	for i in range(layers):
-		var u := float(i) / float(layers)
-		var radius := lerpf(height * 0.27, height * 0.09, u)
-		var yaw := rng.randf() * TAU
-		cyl(group_name, "pine", Vector3(base.x, y, base.z), radius, seg * 1.75, 7, 0.0, Basis(Vector3.UP, yaw))
-		cyl(group_name, "snow", Vector3(base.x, y + seg * 0.78, base.z), radius * 0.52, seg * 0.82, 7, 0.0,
-			Basis(Vector3.UP, yaw + 0.4))
-		y += seg * 0.70
+func pine_tree(g:String, base:Vector3, height:float) -> void:
+	cyl(g,"bark",base,height*.018,height,7,.015)
+	for i in 13:
+		var t := float(i)/13
+		var c := base + Vector3.UP*(.23+.75*t)*height
+		for k in 8:
+			var ang := k*TAU/8+i*1.92+rng.randf_range(-.25,.25)
+			var length := height*(.23-.205*t)*rng.randf_range(.63,1.17)
+			var v := Vector3(cos(ang),-.33+t*.45,sin(ang))*length
+			var cross := Vector3(-v.z,0,v.x)
+			var top := c+Vector3.UP*height*.016
+			var tip := c+v
+			for side:float in [-1.,1.]:
+				var edge := c+v*.54+cross*.141*side-Vector3.UP*length*.115
+				tri_out(g,"pine",top,edge,tip,Vector3.UP)
+				tri_out(g,"pine",top,edge,tip,Vector3.DOWN)
+				for j in 5:
+					var left := top.lerp(tip,.12+j*.16)
+					var tail := left+cross*side*rng.randf_range(.09,.243)+v*rng.randf_range(.12,.245)-Vector3.UP*length*rng.randf_range(.076,.25)
+					tri_out(g,"pine",left,tail,left.lerp(tip,.35),Vector3.DOWN)
+					tri_out(g,"pine",left,tail,left.lerp(tip,.35),Vector3.UP)
+				if rng.randf()<.32:
+					tri_out(g,"snow",top+Vector3.UP*.015,edge.lerp(top,.24)+Vector3.UP*.015,tip.lerp(top,.25)+Vector3.UP*.015,Vector3.UP)
 
-## 尖桩栅栏（苏联乡间别墅样式），missing 为缺桩概率
 func picket_fence(group_name: String, a: Vector3, b: Vector3, missing: float = 0.2) -> void:
 	var d := b - a
 	var length := d.length()
@@ -721,14 +772,36 @@ func balcony(group_name: String, xf: Transform3D, y: float) -> void:
 	box_b(group_name, "snow", xf * T(Vector3(0, y + 0.1, 0.5)), Vector3(2.2, 0.08, 0.8))
 
 ## 雷达天线（远景地标）：抛物面 + 支架
-func radar_dish(group_name: String, c: Vector3, radius: float, yaw: float, tilt: float) -> void:
-	var xf := Transform3D(Basis(Vector3.UP, yaw), c)
-	beam(group_name, "metal_dark", c, c + Vector3(0, radius * 1.4, 0), radius * 0.12, 6)
-	var basis := xf.basis * Basis(Vector3.RIGHT, tilt)
-	cyl(group_name, "paint_white", c + Vector3(0, radius * 1.4, 0), radius * 0.18, radius * 0.42, 10, radius, basis)
-	cyl(group_name, "metal_dark", c + Vector3(0, radius * 1.4, 0), radius * 0.05, radius * 0.9, 5, 0.0, basis)
+func radar_dish(g:String, c:Vector3, radius:float, yaw:float, tilt:float) -> void:
+	var hub:=c+Vector3.UP*1.4*radius
+	var b:=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,tilt)
+	cyl(g,"concrete",c,radius*.34,radius*.29,12,radius*.28)
+	cyl(g,"metal_dark",c+Vector3.UP*.27*radius,radius*.18,radius*1.13,12,radius*.107)
+	for k in 8:
+		var x:=Vector3(cos(k*PI/4),0,sin(k*PI/4))*radius
+		beam(g,"rust",c+x*.28+Vector3.UP*.28*radius,hub+x*.08,radius*.02,5)
+	for k in 32:
+		var a:=float(k)*TAU/32
+		var d0:=b*Vector3(cos(a),0,sin(a))
+		var d1:=b*Vector3(cos(a+TAU/32),0,sin(a+TAU/32))
+		for j in 7:
+			var u:=float(j)/7
+			var v:=float(j+1)/7
+			var p0:=hub+(d0*u+b.y*u*u*.36)*radius
+			var p1:=hub+(d1*u+b.y*u*u*.36)*radius
+			var p2:=hub+(d1*v+b.y*v*v*.36)*radius
+			var p3:=hub+(d0*v+b.y*v*v*.36)*radius
+			for s in [-1.,1.]:
+				var m:="paint_white" if s>0 else "metal"
+				if j>0: tri_out(g,m,p0,p1,p2,b.y*s)
+				tri_out(g,m,p0,p2,p3,b.y*s)
+			beam(g,"metal_dark",p2,p3,radius*(.008 if j in [2,6] else .003),4)
+			beam(g,"metal_dark",p0,p3,radius*.004,4)
+		if k%8==0:
+			beam(g,"metal_dark",hub+(d0*.64+b.y*.146)*radius,hub+b.y*.81*radius,.014*radius,6)
+	beam(g,"metal",hub,hub+b.y*.74*radius,radius*.092,12,.032*radius)
+	box_rot(g,"metal_dark",hub+b.y*.81*radius,Vector3(.125,.14,.125)*radius,b)
 
-## 路边雪堆
 func snow_bank(group_name: String, a: Vector3, b: Vector3, width: float = 0.9) -> void:
 	var d := b - a
 	var length := d.length()
@@ -738,5 +811,4 @@ func snow_bank(group_name: String, a: Vector3, b: Vector3, width: float = 0.9) -
 	for i in range(count):
 		var p := a + d / length * (step * (float(i) + 0.5))
 		var w := width * rng.randf_range(0.7, 1.3)
-		box_rot(group_name, "snow", p + Vector3(0, 0.08, 0),
-			Vector3(step * 1.05, rng.randf_range(0.16, 0.34), w), Basis(Vector3.UP, yaw + rng.randf_range(-0.1, 0.1)))
+		sculpt(group_name,"snow",Transform3D(Basis(Vector3.UP,yaw+rng.randf_range(-.1,.1)),p),ArtKit.blob_mesh(Vector3(step*.76,rng.randf_range(.18,.37),w*.64),4,9))

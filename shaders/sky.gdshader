@@ -33,17 +33,23 @@ void sky() {
 
 	if (h > 0.0) {
 		vec2 uv = EYEDIR.xz / (h + 0.14) * 0.07 + TIME * vec2(cloud_speed, cloud_speed * 0.4);
-		float c = texture(cloud_tex, uv).r * 0.65 + texture(cloud_tex, uv * 2.7 + vec2(0.3, 0.7)).r * 0.35;
-		float m = smoothstep(1.0 - cloud_cover - 0.12, 1.0 - cloud_cover + 0.2, c);
-		vec3 cloud_col = mix(horizon_color * 1.15, top_color * 0.5, cloud_dark)
-			+ sun_color * pow(sd, 6.0) * 0.22 * sun_energy;
-		col = mix(col, cloud_col, m * smoothstep(0.0, 0.14, h));
+		float d = texture(cloud_tex,uv * 1.9).r;
+		float c = texture(cloud_tex, uv + .036*d).r * .57 + texture(cloud_tex, uv * 3.7 + vec2(.3,.7)).r * .29 + texture(cloud_tex,uv*9.).r*.14;
+		float m = smoothstep(.25,.72, c + (cloud_cover-.7)*.32);
+		vec3 cloud_col = mix(horizon_color * 1.4,top_color*.49,m) * (1.25-cloud_dark*.58);
+		cloud_col += sun_color * pow(sd,3.) * .22 * sun_energy * (1.-m);
+		col = mix(col, cloud_col, .88 * smoothstep(.0, .23, h));
 
 		if (star_amount > 0.01) {
-			vec3 cell = floor(EYEDIR * 190.0);
-			float s = hash31(cell);
-			float star = step(0.9978, s) * (0.5 + 0.5 * hash31(cell + 3.1));
-			col += vec3(0.85, 0.9, 1.0) * star * star_amount * (1.0 - m) * smoothstep(0.02, 0.3, h);
+			vec2 grid=vec2(atan(EYEDIR.x,-EYEDIR.z),asin(h))*151.;
+			vec3 cell=vec3(floor(grid),4.);
+			float a=hash31(cell);
+			vec2 shift=vec2(hash31(cell+17.),hash31(cell+39.))*.62+.19;
+			float dist=length(fract(grid)-shift);
+			float star=(1.-smoothstep(.012,.23,dist))*step(.964,a)*(.14+pow(a,84.)*1.1);
+			float band=exp(-abs(dot(EYEDIR,normalize(vec3(.89,.25,.32))))*13.);
+			col += vec3(.6,.72,.93)*(star+band*d*d*.14)*star_amount*(1.-.72*m)*smoothstep(.03,.23,h);
+			col += vec3(.95,.92,.81)*(1.-smoothstep(.00024,.00034,1.-md))*star_amount*1.8;
 		}
 	}
 	COLOR = col;

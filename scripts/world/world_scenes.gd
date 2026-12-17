@@ -184,13 +184,17 @@ func well(g: String, c: Vector3) -> void:
 func scarecrow(g: String, c: Vector3) -> void:
 	box(g, "wood_post", c + Vector3(0, 1.0, 0), Vector3(0.09, 2.0, 0.09))
 	box(g, "wood_post", c + Vector3(0, 1.45, 0), Vector3(1.5, 0.07, 0.07))
-	box(g, "khaki", c + Vector3(0, 1.2, 0), Vector3(0.55, 0.65, 0.26))
-	box(g, "khaki", c + Vector3(-0.5, 1.45, 0), Vector3(0.5, 0.16, 0.18))
-	box(g, "khaki", c + Vector3(0.5, 1.45, 0), Vector3(0.5, 0.16, 0.18))
-	box(g, "cloth", c + Vector3(0, 1.78, 0), Vector3(0.30, 0.30, 0.30))
-	box(g, "wood_dark", c + Vector3(0, 1.98, 0), Vector3(0.5, 0.05, 0.5))
-	box(g, "wood_dark", c + Vector3(0, 2.08, 0), Vector3(0.26, 0.18, 0.26))
-	box(g, "snow", c + Vector3(0, 2.19, 0), Vector3(0.28, 0.05, 0.28))
+	sculpt(g,"khaki",T(c+Vector3.UP*1.24),ArtKit.blob_mesh(Vector3(.31,.42,.19)))
+	for side:float in [-1.,1.]:
+		beam(g,"khaki",c+Vector3(.12*side,1.47,0),c+Vector3(.63*side,1.41,0),.14,7,.08)
+		beam(g,"cloth",c+Vector3(.55*side,1.41,0),c+Vector3(.58*side,1.41,0),.097)
+		sculpt(g,"rubber",T(c+Vector3(.056*side,1.82,-.155)),ArtKit.blob_mesh(Vector3(.027,.019,.017)))
+	sculpt(g,"cloth",T(c+Vector3.UP*1.78),ArtKit.blob_mesh(Vector3(.17,.21,.17)))
+	cyl(g,"paint_red",c+Vector3.UP*1.57,.16,.09,9)
+	beam(g,"paint_red",c+Vector3(.14,1.61,-.09),c+Vector3(.21,1.23,-.18),.05,4)
+	cyl(g,"wood_dark",c+Vector3.UP*1.916,.29,.036,12,.26)
+	cyl(g,"wood_dark",c+Vector3.UP*1.948,.162,.16,10,.119)
+	cyl(g,"snow",c+Vector3.UP*2.096,.127,.032,10,.098)
 
 func hay_bales(g: String, c: Vector3) -> void:
 	var lying := Basis(Quaternion(Vector3.UP, Vector3.RIGHT))
@@ -198,7 +202,11 @@ func hay_bales(g: String, c: Vector3) -> void:
 	cyl(g, "khaki", c + Vector3(-0.55, 0.55, 0.6), 0.55, 1.1, 10, -1.0, lying)
 	cyl(g, "khaki", c + Vector3(0.6, 0.55, 0.0), 0.55, 1.1, 10, -1.0, lying)
 	cyl(g, "khaki", c + Vector3(0.0, 1.5, 0.0), 0.55, 1.1, 10, -1.0, lying)
-	box(g, "snow", c + Vector3(0, 2.08, 0), Vector3(1.0, 0.08, 1.0))
+	for x:float in [.2,.83]:
+		cyl(g,"wood_old",c+Vector3(x,1.50,0),.558,.041,10,-1.,lying)
+		for z:float in [-.6,.6]:
+			cyl(g,"wood_old",c+Vector3(x-.55,.55,z),.558,.041,10,-1.,lying)
+	sculpt(g,"snow",T(c+Vector3(.53,2,0)),ArtKit.blob_mesh(Vector3(.61,.10,.34)))
 	collider(g, c + Vector3(0, 0.55, 0), Vector3(2.4, 1.1, 2.4))
 
 func greenhouse(g: String, c: Vector3) -> void:
@@ -312,6 +320,16 @@ func bus(g: String, c: Vector3, yaw: float) -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-3.0, 2.6]:
 			cyl(g, "rubber", xf * Vector3(sx * 1.15 - 0.14, 0.5, sz), 0.5, 0.28, 10, -1.0, wheel_basis)
+	for s:float in [-1.,1.]:
+		for j in 9:
+			box_b(g,"metal",xf*T(Vector3(s*1.283,1.95,j-4)),Vector3(.065,.87,.07))
+		box_b(g,"metal_dark",xf*T(Vector3(s*.84,.98,-4.54)),Vector3(.45,.24,.08))
+		box_b(g,"paint_white",xf*T(Vector3(s*.84,.99,-4.59)),Vector3(.35,.14,.04))
+		for z:float in [-3.,2.6]:
+			cyl(g,"rust",xf*Vector3(s*1.15-.16,.5,z),.295,.32,12,-1.,wheel_basis)
+	box_b(g,"metal",xf*T(Vector3(0,1.93,-4.55)),Vector3(.11,.97,.07))
+	for j in 6:
+		box_b(g,"metal_dark",xf*T(Vector3(0,.65+j*.08,-4.54)),Vector3(.97,.048,.084))
 	collider_b(g, xf * T(Vector3(0, 1.35, 0)), Vector3(2.5, 2.7, 9.0))
 
 func _lamp_light(pos: Vector3) -> void:
@@ -447,6 +465,18 @@ func truck(g: String, c: Vector3, yaw: float) -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-3.6, 0.6, 2.0]:
 			cyl(g, "rubber", xf * Vector3(sx * 1.05 - 0.16, 0.5, sz), 0.5, 0.32, 10, -1.0, wheel_basis)
+	for s:float in [-1.,1.]:
+		box_b(g,"glass_dark",xf*T(Vector3(1.1*s,1.75,-2.75)),Vector3(.052,.59,1.14))
+		box_b(g,"metal_dark",xf*T(Vector3(1.1*s,1.28,-2.31)),Vector3(.086,.055,.22))
+		box_b(g,"metal",xf*T(Vector3(.80*s,1.09,-4.66)),Vector3(.24,.24,.05))
+		for j in 6:
+			box_b(g,"cloth",xf*T(Vector3(s*1.155,1.83,-.89+j*.794)),Vector3(.07,1.55,.075))
+		for z:float in [-3.6,.6,2.]:
+			cyl(g,"metal_dark",xf*Vector3(s*1.05-.18,.5,z),.30,.36,12,-1.,wheel_basis)
+			cyl(g,"rust",xf*Vector3(s*1.05-.19,.5,z),.16,.38,10,-1.,wheel_basis)
+	for j in 11:
+		box_b(g,"metal_dark",xf*T(Vector3(-.49+j*.098,1.05,-4.68)),Vector3(.064,.58,.072))
+	box_b(g,"metal",xf*T(Vector3(0,.60,-4.68)),Vector3(2.26,.22,.18))
 	collider_b(g, xf * T(Vector3(0, 1.3, -0.6)), Vector3(2.4, 2.6, 7.4))
 
 func crate_prop(g: String, c: Vector3, yaw: float) -> void:

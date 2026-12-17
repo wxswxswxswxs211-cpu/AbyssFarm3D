@@ -32,8 +32,11 @@ instance uniform float flash = 0.0;
 instance uniform vec3 flash_color : source_color = vec3(0.9, 0.2, 0.15);
 instance uniform vec3 tint : source_color = vec3(1.0);
 
-// 像素贴图只做明暗调制（库内均值约 0.55），统一拉回 1.0 附近；高光截到 1.25
-const float TEX_GAIN = 1.75;
+uniform float gain = 1.0;
+uniform bool flaking = false;
+uniform bool snow = false;
+uniform bool fabric = false;
+uniform bool enamel = false;
 
 varying vec3 v_pos;
 varying vec3 v_nrm;
@@ -62,27 +65,38 @@ void fragment() {
 	}
 	vec3 raw = texture(tex, uv).rgb;
 	float lum = dot(raw, vec3(0.299, 0.587, 0.114));
-	vec3 c = clamp(raw * TEX_GAIN, 0.0, 1.25);
+	vec3 c = raw * gain;
 
-	// 像素化污渍：位置先吸附到统一纹素网格（每米 32 格），再按主轴投影取遮罩，
-	// 污渍边界呈像素阶梯，且不会出现跨面的斜向拖影
-	vec3 q = floor(v_pos * 32.0) / 32.0;
-	vec2 wuv;
-	if (an.x > an.y && an.x > an.z) {
-		wuv = q.zy * wear_scale + vec2(0.13, 0.57);
-	} else if (an.y > an.z) {
-		wuv = q.xz * wear_scale + vec2(0.41, 0.29);
-	} else {
-		wuv = q.xy * wear_scale + vec2(0.71, 0.83);
+	// 每米 32 格的污迹，同一轮廓叠加大块受潮、竖直水痕和点状剥落。
+	vec2 grid = floor(uv * 32.0) / 32.0;
+	vec2 seed = vec2(dot(floor(p * an), vec3(.17,.21,.13)), .37);
+	float field = texture(wear_tex, grid * .16 + seed).r;
+	float drip = texture(wear_tex, grid * vec2(.94,.17) + seed.yx).r;
+	float grain = texture(wear_tex, grid * 2.11 + seed).r;
+	float signal = field * .48 + drip * .24 + grain * .28;
+	float m = signal + (grain - .5) * .16;
+	float edge = 0.825 - wear_amount * .63;
+	float wear = smoothstep(edge, edge + .06, m) * step(.001,wear_amount);
+	vec3 col = c * albedo * clamp(.64 + grain * .56 + field * .18,.55,1.3);
+	if (flaking) {
+		float chips = smoothstep(edge - .027,edge,m) * (1.0 - wear);
+		col = mix(col,vec3(.46,.41,.32) * (.5 + grain),chips * .57);
+		col *= .76 + drip * .48;
 	}
-	float m = texture(wear_tex, wuv).r;
-	float wear = smoothstep(1.0 - wear_amount - 0.06, 1.0 - wear_amount + 0.06, m);
-
-	vec3 col = c * albedo;
-	col = mix(col, wear_color * (0.55 + lum), wear);
-
+	if (snow) {
+		wear = smoothstep(.61, .67, signal);
+		col = albedo * (.72 + .25*lum + .22*field);
+		col *= 1.0 - wear * .78;
+	} else {
+		col = mix(col, wear_color * (.52 + lum + grain*.47), wear * .87);
+	}
 	// 墙脚积灰（仅世界坐标的静态场景）
-	float low = world_space ? smoothstep(1.1, 0.0, v_pos.y) : 0.0;
+	if (enamel) {
+		float pits=smoothstep(.65,.78,field*.54+drip*.33+grain*.13);
+		col=mix(albedo*(.79+field*.21),col,.18+.56*pits);
+	}
+	if (fabric) col = mix(albedo*.74, col, .39);
+	float low = world_space ? 1.0 - smoothstep(.05, 1.1, v_pos.y) : 0.0;
 	col *= mix(1.0, 0.66, low * ground_grime);
 
 	// 纵向明暗（角色与道具的体积感）

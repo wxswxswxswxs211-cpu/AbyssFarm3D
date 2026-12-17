@@ -13,15 +13,12 @@ const TS := 32
 ## 全游戏统一纹素密度（每米纹素数）。所有材质一律使用 TEX_SCALE，不再有逐材质缩放。
 const TEXELS_PER_METER := 32.0
 const TEX_SCALE := TEXELS_PER_METER / float(TS)
-## 着色器内 TEX_GAIN 的倒数：场景类材质用它抵消增益，保持原有明度
-const GAIN_COMP := 1.0 / 1.75
-
 ## —— 配色（冷灰低饱和，点缀锈红、警示黄、毒绿与雪白）——
 const PALETTE := {
 	"dirt": Color(0.17, 0.15, 0.13),
 	"dead_grass": Color(0.21, 0.22, 0.15),
 	"mud": Color(0.10, 0.09, 0.08),
-	"snow": Color(0.60, 0.63, 0.67),
+	"snow": Color(0.81, 0.84, 0.85),
 	"snow_shadow": Color(0.40, 0.45, 0.54),
 	"concrete": Color(0.50, 0.50, 0.48),
 	"concrete_dark": Color(0.30, 0.30, 0.29),
@@ -74,7 +71,7 @@ const PALETTE := {
 ## —— 表面定义：tex 为像素贴图名，tint 为调色板键（缺省为白），scale 为每米重复次数 ——
 const SURFACES := {
 	"concrete": {"tex": "concrete", "wear": "concrete_dark", "wear_amount": 0.42, "rough": 0.95},
-	"concrete_dark": {"tex": "concrete", "tint": "concrete_dark", "wear": "mud", "wear_amount": 0.40, "rough": 0.95},
+	"concrete_dark": {"tex": "generic", "tint": "concrete_dark", "wear": "mud", "wear_amount": 0.40, "rough": 0.95},
 	"plaster": {"tex": "plaster", "wear": "plaster_dirty", "wear_amount": 0.45, "rough": 0.92},
 	"plaster_dirty": {"tex": "plaster", "tint": "plaster_dirty", "wear": "mud", "wear_amount": 0.50, "rough": 0.93},
 	"panel": {"tex": "panel", "wear": "concrete_dark", "wear_amount": 0.45, "rough": 0.93},
@@ -102,7 +99,7 @@ const SURFACES := {
 	"sandbag": {"tex": "cloth", "tint": "sandbag", "wear": "dirt", "wear_amount": 0.4, "rough": 0.95},
 	"bark": {"tex": "bark", "wear": "wood_dark", "wear_amount": 0.45, "rough": 0.95},
 	"pine": {"tex": "pine", "wear": "wood_dark", "wear_amount": 0.30, "rough": 0.95},
-	"stone": {"tex": "concrete", "tint": "stone", "wear": "mud", "wear_amount": 0.5, "rough": 0.95},
+	"stone": {"tex": "generic", "tint": "stone", "wear": "mud", "wear_amount": 0.5, "rough": 0.95},
 	"dirt": {"tex": "ground", "tint": "dirt", "wear": "mud", "wear_amount": 0.5, "rough": 0.97},
 	"soil": {"tex": "ground", "tint": "soil", "wear": "mud", "wear_amount": 0.45, "rough": 0.98},
 	"hazard": {"tex": "hazard", "wear": "metal_dark", "wear_amount": 0.5, "rough": 0.7, "metallic": 0.2},
@@ -224,7 +221,14 @@ func pixel(kind: String) -> Texture2D:
 	var img := Image.create(TS, TS, false, Image.FORMAT_RGBA8)
 	for y in range(TS):
 		for x in range(TS):
-			img.set_pixel(x, y, _pattern(kind, x, y, lo[y * TS + x], hi[y * TS + x]))
+			var index := y * TS + x
+			var painted := _pattern(kind,x,y,lo[index],hi[index])
+			var fiber := _hash2(x,y,kind.hash()%97)
+			var amplitude := .095 if kind in ["glass","snow","skin"] else .22
+			painted *= 1. + amplitude * ((fiber-.5)*1.28 + (hi[index]-.5)*.85)
+			painted.a = 1.
+			img.set_pixel(x,y,painted)
+	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
 	_pixels[kind] = tex
 	return tex
@@ -289,27 +293,30 @@ func _pattern(kind: String, x: int, y: int, lo: float, hi: float) -> Color:
 		"rug":
 			var ax := absf(float(x) - 15.5)
 			var ay := absf(float(y) - 15.5)
-			var d := ax + ay
-			var ring := fmod(d, 8.0)
-			var col := Color(0.42, 0.11, 0.09)
-			if ring < 1.5:
-				col = Color(0.72, 0.66, 0.50)
-			elif ring < 3.0:
-				col = Color(0.14, 0.17, 0.26)
-			elif ring < 4.5:
-				col = Color(0.52, 0.16, 0.11)
-			if ax < 1.5 or ay < 1.5:
-				col = Color(0.70, 0.62, 0.46)
-			return col * (0.84 + 0.28 * hi)
+			var diamond := ax + ay
+			var star := maxf(maxf(ax,ay),diamond*.71)
+			var petal := Vector2(ax-7,ay-7).length()
+			var ink := Color("36282a")
+			var gold := Color("c8a87c")
+			var yarn := Color("712f2b")
+			if star < 5 or diamond > 23:
+				yarn = ink
+			if int(star) in [2,5,12] or int(petal) in [1,4] or int(diamond) in [16,22]:
+				yarn = gold
+			if (x+y)%2 == 1 and (int(star)==10 or int(petal)==3):
+				yarn = Color("ddd4b0")
+			return yarn * (.68+.38*hi+.24*r)
 		"wood":
-			var plank := x >> 3
-			if x % 8 == 0:
-				return Color(0.42, 0.40, 0.38)
-			var grain := _hash2(x, 0, plank) * 0.22 + _hash2(x, y >> 2, plank) * 0.10
-			var wv := 0.62 - grain
-			if y % 16 == (plank * 5) % 16:
-				wv *= 0.72
-			return Color(wv, wv * 0.97, wv * 0.92)
+			var plank := y >> 3
+			var groove := y % 8
+			var knots := Vector2((x+plank*7)%32-16,(groove-4)*2).length()
+			var grain := .08*sin(knots*2.6+lo*5)+.14*(_hash2(0,y)-.5)
+			var v := .56 + grain + .14*(hi-.5) + .16*(lo-.5)
+			if groove == 0 or knots < 1.7:
+				v *= .59
+			if groove == 1:
+				v *= 1.2
+			return Color(v*1.025,v,v*.96)
 		"metal":
 			var mv := 0.56 * (0.90 + 0.18 * _hash2(0, y, 2)) * (0.92 + 0.14 * hi)
 			if (x % 16 == 2 or x % 16 == 13) and (y % 16 == 2 or y % 16 == 13):
@@ -485,10 +492,10 @@ func _pattern(kind: String, x: int, y: int, lo: float, hi: float) -> Color:
 			return Color(rg, rg * 0.95, rg * 0.88)
 		"rotten":
 			var rt := lo * 0.5 + hi * 0.5
-			var rtc := Color(0.42, 0.47, 0.35).lerp(Color(0.24, 0.22, 0.20), rt)
+			var rtc := Color(.5,.477,.43).lerp(Color(.252,.229,.213),rt)
 			if lo > 0.70:
 				rtc = rtc.darkened(0.35)
-			if r < 0.08:
+			if r < 0.026:
 				rtc = Color(0.26, 0.07, 0.06)
 			return rtc
 		_:
@@ -507,7 +514,16 @@ func _pixel_material(tex_kind: String, albedo_col: Color, wear_col: Color, wear_
 	mat.shader = PIXEL_SHADER
 	mat.set_shader_parameter("tex", pixel(tex_kind))
 	mat.set_shader_parameter("tex_scale", TEX_SCALE)
-	mat.set_shader_parameter("albedo", albedo_col)
+	# 底图分为本色和灰度调制两组，调制图在线性空间归一化。
+	var intrinsic := tex_kind in ["concrete","plaster","panel","brick","tile","wallpaper","rug","rust","bark","pine","hazard","camo","rotten"]
+	var gain := 1.18 if intrinsic else 3.65
+	if tex_kind in ["camo","rotten"] and vshade > 0.0:
+		gain = 6.8
+	mat.set_shader_parameter("enamel",tex_kind in ["paint","metal","corrugated"])
+	mat.set_shader_parameter("gain",gain)
+	mat.set_shader_parameter("albedo",albedo_col)
+	mat.set_shader_parameter("flaking",tex_kind in ["plaster","paint","metal","panel","tile","corrugated"])
+	mat.set_shader_parameter("snow",tex_kind == "snow")
 	mat.set_shader_parameter("wear_color", wear_col)
 	mat.set_shader_parameter("wear_amount", wear_amt)
 	mat.set_shader_parameter("roughness", rough)
@@ -527,7 +543,7 @@ func surface(key: String) -> ShaderMaterial:
 ## 会动物体（车辆、掉落物、门窗扇等）使用的局部坐标版本
 func surface_local(key: String) -> ShaderMaterial:
 	# 道具与载具体量小、贴近镜头，底色额外提亮一档，避免在雪地与雾里塌成黑色剪影
-	return _surface_impl(key + "|local", false, key, 1.45)
+	return _surface_impl(key + "|local", false, key, 1.07)
 
 func _surface_impl(cache_key: String, world_space: bool, def_key: String = "", bright: float = 1.0) -> ShaderMaterial:
 	if _surfaces.has(cache_key):
@@ -538,8 +554,8 @@ func _surface_impl(cache_key: String, world_space: bool, def_key: String = "", b
 		push_warning("ArtKit: 未知表面 '%s'，回退到 concrete" % key)
 		def = SURFACES["concrete"]
 	var tint := color(String(def.get("tint", ""))) if def.has("tint") else Color.WHITE
-	var mat := _pixel_material(String(def.get("tex", "generic")), tint * GAIN_COMP * bright,
-		color(String(def["wear"])), float(def.get("wear_amount", 0.3)) * 0.6,
+	var mat := _pixel_material(String(def.get("tex", "generic")), tint * bright,
+		color(String(def["wear"])), float(def.get("wear_amount", 0.3)) * 0.79,
 		float(def.get("rough", 0.9)), float(def.get("metallic", 0.0)), world_space)
 	_surfaces[cache_key] = mat
 	return mat
@@ -549,7 +565,7 @@ func flat(col: Color, rough: float = 0.9, metallic: float = 0.0) -> ShaderMateri
 	var cache_key := "%s|%.2f|%.2f" % [col.to_html(false), rough, metallic]
 	if _flat_mats.has(cache_key):
 		return _flat_mats[cache_key]
-	var mat := _pixel_material("generic", col * GAIN_COMP, col.darkened(0.45), 0.35, rough, metallic, true)
+	var mat := _pixel_material("generic", col, col.darkened(0.45), 0.35, rough, metallic, true)
 	_flat_mats[cache_key] = mat
 	return mat
 
@@ -558,7 +574,7 @@ func pixel_mat(kind: String, tint: Color = Color.WHITE, _scale: float = 1.0, loc
 	var cache_key := "px|%s|%s|%s" % [kind, tint.to_html(false), str(local)]
 	if _surfaces.has(cache_key):
 		return _surfaces[cache_key]
-	var mat := _pixel_material(kind, tint * GAIN_COMP, tint.darkened(0.5), 0.3, 0.9, 0.0, not local)
+	var mat := _pixel_material(kind, tint, tint.darkened(0.5), 0.3, 0.9, 0.0, not local)
 	_surfaces[cache_key] = mat
 	return mat
 
@@ -567,7 +583,8 @@ func char_mat(col: Color, rough: float = 0.85, rim: float = 0.0, tex: String = "
 	var cache_key := "%s|%.2f|%.2f|%s" % [col.to_html(false), rough, rim, tex]
 	if _char_mats.has(cache_key):
 		return _char_mats[cache_key]
-	var mat := _pixel_material(tex, col, col.darkened(0.55), 0.26, rough, 0.0, false, 1.0, rim)
+	var mat := _pixel_material(tex, col.lightened(0.075), col.darkened(0.4), 0.26, rough, 0.0, false, 1.0, rim * 0.14)
+	mat.set_shader_parameter("fabric",true)
 	_char_mats[cache_key] = mat
 	return mat
 
