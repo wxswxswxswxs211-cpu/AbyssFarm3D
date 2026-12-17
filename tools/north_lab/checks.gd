@@ -1,0 +1,272 @@
+extends RefCounted
+var count=0
+var errors=0
+var g
+func check(ok,label):
+	count+=1
+	if not ok:errors+=1
+	print("PASS  " if ok else "FAIL  ",label)
+func wait_frames(n):
+	for i in n:await g.get_tree().physics_frame
+func snap(name):
+	for j in 6:await g.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img=g.get_viewport().get_texture().get_image()
+	img.save_jpg(ProjectSettings.globalize_path("res://proof/"+name+".jpg"),.94)
+	print("PHOTO ",name)
+func aim(from,to):
+	g.cam.position=from;g.cam.look_at(to,Vector3.UP)
+func head(pos,heading,tilt):
+	g.pawn.position=pos;g.yaw=heading;g.pitch=tilt
+	g.pawn.rotation.y=heading;g.camera_tick(1.)
+func drag(source,dest):
+	var mouse=InputEventMouseButton.new()
+	mouse.button_index=MOUSE_BUTTON_LEFT;mouse.pressed=true
+	mouse.position=g.ui.cells[source].get_global_rect().get_center()
+	g.ui._input(mouse)
+	var motion=InputEventMouseMotion.new()
+	motion.position=g.ui.cells[dest].get_global_rect().get_center()
+	g.ui._input(motion)
+	mouse.position=motion.position;mouse.pressed=false
+	g.ui._input(mouse)
+func finish():
+	g.zone.stop_sounds()
+	await g.get_tree().create_timer(.21).timeout
+	g.get_tree().quit(1 if errors else 0)
+func run(owner):
+	g=owner
+	await wait_frames(4)
+	print("LOAD ",g.zone.cache.size()," bounds ",g.zone.bounds(g.actor)," animation ",g.anim.get_animation_list())
+	head(g.START,0,-.108);g.ui.status()
+	var face=g.ui.title.get_theme_font("font")
+	check(face is FontFile and face.data.size()>0 and face.antialiasing==TextServer.FONT_ANTIALIASING_NONE,"native pixel typeface loaded")
+	var missing=""
+	var supported=face.get_supported_chars()
+	for c in "急救包药瓶剪刀塑料打火机翻盖开罐器饮玻璃水壶毛线帽肉头蔬菜旅行防毒面罩寒手套旧电筒沿着门牌进店，找桌上的两食物收起了·满空密封。后墙木柜里可能有还没去已经腐烂按住双击丢弃这份果实当前生命选到商外右侧压井需要一个容子或站在杆地取品超出范围背再次使用即装喝完以吃掉饱腹爬废车移动下来被挡退步关集树皮长枝拿添柴点熄灭秒换人发型五官返回中查看断拾存档失败审核度保尚无不整恢复短齐肩束切雾蓝袖陶红苔绿裤颌眉眼鼻形先修和胡苹梨西梅李鲜干×折成段靠近灌堆放旁建立根请户平坦燃身走ПРОДУКТЫ与任务视角单附内持拖入备部照明北岸暂停奔跑跳跃格交互聚焦键快捷栏昼夜滤镜继续读●○补给戴边米拉伊利亚旋转衣握游戏号街体力分配位置法留原处ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-+/[]":
+		if supported.find(c)==-1:missing+=c
+	check(missing.is_empty(),"pixel glyphs: CJK, Latin, digits, Cyrillic and marks "+missing)
+	var grid_ok=true
+	for t in g.ui.find_children("*","Label",true,false):
+		if t.get_theme_font("font")!=face or t.get_theme_font_size("font_size") not in [12,24]:grid_ok=false
+	check(grid_ok,"UI uses whole pixel font sizes")
+	var radar=g.ui.radar
+	check(radar.blocks.size()==12 and radar.trees.size()>100,"street geometry, including repeated scenery")
+	var clear_corner=true
+	for text in g.ui.hud.find_children("*","Label",true,false):
+		if text.is_visible_in_tree() and text.position.y<150:clear_corner=false
+	check(clear_corner and not g.ui.plates[0].is_visible_in_tree(),"clear upper HUD and hidden empty quick slots")
+	check(radar.locate(radar.origin)==radar.HERE and radar.locate(radar.origin+Vector2.UP).y<radar.HERE.y,"player centered and north ahead")
+	g.yaw=PI*.5;g.ui.status()
+	check(radar.locate(radar.origin+Vector2.UP).x>radar.HERE.x,"compass rotates with yaw")
+	head(Vector3(1.7,0,1.35),0,-.44);g.ui.status()
+	check(radar.zoom==8. and radar.origin.is_equal_approx(Vector2(1.7,1.35)),"indoor map and tracking")
+	head(g.START,0,-.108);g.ui.status()
+	check(radar.zoom==4. and radar.values==[g.hp,int(g.energy),g.hydration,g.food],"outdoor map and live meters")
+	if OS.get_cmdline_user_args().has("--shots"):
+		await preload("res://icons.gd").new().bake(g)
+		g.frames=500;g.ui.status()
+		await snap("street")
+		head(Vector3(-3.4,0,12.05),-.84,-.124);g.ui.status()
+		await snap("turn")
+		head(g.START,0,-.108);g.ui.status()
+		g.frozen=true;g.ui.status();await snap("pause");g.frozen=false;g.ui.status()
+		g.ui.hud.hide()
+		g.pawn.position=Vector3(1.,0,6.64);g.pawn.rotation.y=PI-.49
+		aim(Vector3(1.69,1.33,9.54),Vector3(1.,.973,6.64))
+		await snap("ilya")
+		g.female=true;g.actor_change()
+		g.anim.play("run");g.anim.seek(.187,true);g.anim.pause()
+		await snap("mira")
+		g.zone.daylight(true)
+		g.zone.door_goal=true;g.zone.slide(1.,g.pawn.position)
+		aim(Vector3(4.7,1.43,10),Vector3(1.67,1.65,3.6))
+		await snap("night")
+		g.zone.daylight(false)
+		g.first=true
+		head(Vector3(1.7,0,2.76),.51,-.264)
+		await snap("inside")
+		head(Vector3(1.7,0,1.351),0,-.44)
+		g.ui.hud.show()
+		g.prompts="E    拿取    肉罐头";g.ui.status()
+		await snap("loot")
+		await g.bag_preview()
+		await snap("bag")
+		g.ui.spin=.723;g.ui.mannequin.rotation.y=.723
+		await snap("spin")
+		g.ui.show_tasks(true);await snap("tasks");g.ui.show_tasks(false)
+		g.toggle_bag();g.ui.hud.hide()
+		g.slots.glass="world";g.slots.cap="world";g.refresh()
+		g.opened.can_a=true;g.eat("can_a");g.elapsed=.96;g.camera_tick(.1)
+		await snap("hand")
+		g.cancel();g.first=false;g.slots.can_b="p2";g.slots.opener="p1";g.eat("can_b")
+		g.elapsed=1.47;g.pose(0);g.actor.show();g.hand_view.hide()
+		aim(Vector3(2.45,1.483,.51),Vector3(1.7,1.348,1.32))
+		await snap("opener")
+		g.first=true;g.camera_tick(1.)
+		await snap("hands")
+		g.cancel();g.first=false
+		head(g.zone.STAND,0,-.13);g.slots.pet="p13";g.chosen="pet";g.refill();g.timeline(1.56);g.pose(0)
+		aim(Vector3(6.871,1.12,5.488),Vector3(5.285,.881,6.397));g.actor.show();g.hand_view.hide()
+		await snap("well")
+		g.first=true;g.camera_tick(1.)
+		await snap("water")
+		g.timeline(1.852);g.use("pet");g.timeline(1.053);g.camera_tick(1.)
+		await snap("drink")
+		g.cancel();g.hand_view.hide();g.actor.hide()
+		aim(Vector3(-1.,1.524,7.84),Vector3(-6.,1.121,13.51))
+		await snap("stop")
+		g.zone.daylight(true);g.pawn.position=Vector3(3.3,0.,7.946)
+		g.yaw=0.;g.wild.twigs=6
+		for i in 3:g.wild.stack()
+		g.slots.flip="p6";g.wild.spark();g.wild.update(.43)
+		aim(Vector3(4.65,1.06,8.73),Vector3(3.24,.725,6.411))
+		await snap("fire")
+		g.zone.daylight(false);g.zone.cabinet_open=true;g.zone.life(.54,g.pawn.position)
+		g.refresh();aim(Vector3(.695,1.35,-1.767),Vector3(.341,1.056,-3.114))
+		await snap("cupboard")
+		g.first=false;g.portrait=true;head(Vector3(1.7,0.,8.227),0,-.041)
+		await snap("face")
+		g.looks.profile().trim=132000.;g.looks.profile().age=132000.
+		g.female=false;g.looks.profiles[0].trim=112000.;g.actor_change()
+		head(Vector3(1.7,0.,8.227),0,-.077)
+		await snap("beard")
+		await finish()
+		return
+	check(g.zone.cache.size()>20,"model bank")
+	check(g.zone.audio.size()==40 and g.zone.wind!=null and g.zone.score!=null,"audio")
+	check(g.skin.mesh.get_aabb().size.y>1.7 and g.skin.mesh.get_aabb().size.y<1.85,"metre scale")
+	for f in [false,true]:
+		g.female=f;g.actor_change()
+		for a in ["idle","walk","run","jump","reach","take","eat","drink","open_can","fill","present"]:
+			check(g.anim.has_animation(a) and g.anim.get_animation(a).length>.42,str(f)+" "+a)
+	head(Vector3(2,0,5.46),0,-.22)
+	await wait_frames(2)
+	check(g.focused()=="door","select door exterior")
+	check(not g.cast(Vector3(2,1,5.5),Vector3(2,1,3.2)).is_empty(),"closed door collision")
+	g.interact();g.timeline(.23);g.timeline(.63)
+	check(g.zone.door_goal,"open action")
+	g.zone.slide(1.,g.pawn.position)
+	await wait_frames(3)
+	check(g.cast(Vector3(2,1,5.5),Vector3(2,1,3.2)).is_empty(),"open passage")
+	for j in 60:
+		await g.get_tree().physics_frame
+		g.pawn.velocity=Vector3(0,-1,-2.8);g.pawn.move_and_slide()
+	check(g.inside(),"walk through entrance")
+	head(Vector3(2.25,0,3.04),PI,-.22)
+	await wait_frames(2)
+	check(g.focused()=="door","operate interior side")
+	g.zone.door_goal=false
+	check(not g.zone.slide(1.,Vector3(2,0,4.01)),"door obstruction")
+	g.zone.slide(1.,g.pawn.position)
+	await wait_frames(2)
+	check(g.zone.angle==0.,"close from inside")
+	head(Vector3(1.7,0,1.35),0,-.44)
+	check(g.near("can_a") and g.near("can_b"),"both visible within reach")
+	check(not g.move_item("can_a","hands"),"wrong equipment rejected")
+	check(g.take("can_a") and not g.take("can_a"),"single pickup")
+	check(g.drops.can_b.visible and not g.drops.can_a.visible,"leave other can")
+	check(g.take("glove") and g.move_item("glove","hands"),"gloves slot")
+	check(g.move_item("can_a","q2") and g.quick[2]=="can_a","bind hotbar")
+	g.eat("can_a");check(g.lock=="" and g.food==54,"sealed food needs opener")
+	head(Vector3(.397,0,-2.32),0,-.339);g.first=true;g.camera_tick(1.)
+	await wait_frames(2)
+	check(g.focused()=="cabinet" and not g.near("opener") and not g.drops.flask.visible,"closed cupboard hides supplies")
+	g.interact();g.timeline(.6);g.zone.life(.511,g.pawn.position);g.refresh()
+	check(g.near("opener") and g.drops.opener.visible,"expose shelf")
+	g.inspection=true;g.ui.bag.show();g.ui.redraw_bag()
+	drag("near1","p3");check(g.slots.opener=="p3","drag opener")
+	drag("near1","p5");check(g.slots.flask=="p5","drag flask")
+	drag("near1","head");check(g.cap.visible and g.slots.cap=="head","wear cap")
+	drag("p5","grip");check(g.slots.flask=="grip" and is_instance_valid(g.hand_prop),"hold in hand")
+	drag("grip","p5");check(g.slots.flask=="p5" and not is_instance_valid(g.hand_prop),"stow from hand")
+	g.ui.show_tasks(true);check(g.ui.objectives.visible and not g.ui.nearby.visible,"tasks page");g.ui.show_tasks(false)
+	drag("p5","q3");check(g.quick[3]=="flask","drag to quick slot")
+	g.inspection=false;g.ui.bag.hide()
+	g.eat("can_a");g.timeline(.9);g.camera_tick(.1);g.cancel()
+	check(not g.opened.can_a and g.held==null,"cancel opening")
+	g.eat("can_a");g.timeline(1.85);g.camera_tick(.1);g.cancel()
+	check(g.opened.can_a and g.slots.can_a=="p0" and g.food==54,"open only once")
+	g.eat("can_a");g.timeline(.7);g.cancel()
+	check(g.food==54 and g.slots.can_a=="p0","interrupt")
+	g.eat("can_a");g.timeline(.84);g.first=true;g.camera_tick(.1);g.timeline(.44)
+	g.first=false;g.camera_tick(.1);g.timeline(.32);g.timeline(.41)
+	check(g.food==80 and g.slots.can_a=="used" and not "can_a" in g.quick,"consume once through view change")
+	head(g.zone.STAND,0,-.28)
+	await wait_frames(3)
+	check(g.focused()=="well","pump prompt")
+	check(g.refill(),"begin fill");g.timeline(1.32);g.camera_tick(.01)
+	check(g.zone.water.visible and g.held!=null,"pumping stream")
+	g.cancel()
+	check(not g.loads.flask and not g.zone.water.visible,"cancel before filled")
+	g.refill();g.timeline(2.9);g.cancel()
+	check(g.loads.flask and not g.refill(),"one fill and cannot overfill")
+	g.use("flask");g.timeline(1.27);g.cancel()
+	check(g.loads.flask and g.hydration==41,"abort drink")
+	g.use("flask");g.timeline(1.45);g.camera_tick(.1);g.timeline(.76)
+	check(not g.loads.flask and g.hydration==73 and g.owns("flask"),"drink and retain flask")
+	for v in ["pet","glass"]:
+		g.slots[v]=g.bag_slot();g.use(v);g.refill();g.timeline(3.49)
+		check(g.loads[v],"refill "+v)
+	for id in g.WORLD:
+		if g.owns(id):
+			g.preview(id);g.camera_tick(.1);check(is_instance_valid(g.held) and g.carry==id,"inspect "+id);g.cancel()
+	check(g.zone.sets.Grass.size()==6 and g.zone.sets.Stone.size()==4,"footstep set counts")
+	check(g.zone.animals.size()==3 and g.zone.animals.all(func(a):return a.assigned_animation!=""),"animal clips")
+	check(g.skin.mesh.get_blend_shape_count()>=4,"body morphs")
+	var person=g.looks.profile()
+	g.looks.edit(KEY_J);g.looks.edit(KEY_T);g.looks.edit(KEY_7)
+	check(person.shirt==2 and person.hair==2 and person.face[1]==1.,"wardrobe and profile")
+	var appearance=g.looks.save_data()
+	appearance.at-=86000.;g.looks.restore(appearance);g.looks.grow(.2)
+	check(g.looks.profile().age>85999. and not g.looks.beard.visible,"offline hair growth")
+	g.slots.scissors=g.bag_slot();g.looks.edit(KEY_K)
+	check(g.looks.profile().age==0 and g.looks.profile().hair==0,"haircut")
+	g.slots.kit=g.bag_slot();g.preview("kit");g.timeline(1.4)
+	check(g.hp==80 and g.owns("kit"),"preview never consumes")
+	g.use("kit");g.timeline(1.45);check(g.hp==100 and not g.owns("kit"),"medical supply")
+	head(Vector3(7.62,0.,7.339),0,-.29);await wait_frames(2)
+	check(g.near("fruit00") and g.near("fruit01"),"tree and ground fruit")
+	check(g.wild.state("fruit11")==2 and g.wild.state("fruit21")==1,"rotten and dried")
+	if g.take("fruit00"):
+		g.use("fruit00");g.timeline(1.49)
+	check(g.slots.fruit00=="used" and g.food==91,"fruit consumed")
+	g.wild.update(156.)
+	check(g.slots.fruit00=="world" and g.drops.fruit00.visible,"fruit regrows")
+	g.wild.gather("bush1");g.wild.split()
+	check(g.wild.twigs==2 and g.wild.long_wood==0,"split long branch")
+	head(Vector3(2.,0.,11.),0,-.39);await wait_frames(2)
+	g.wild.stack()
+	check(g.wild.twigs==0 and g.wild.fuel==90. and not g.wild.burning,"stack sticks")
+	g.wild.spark();check(not g.wild.burning,"no ignition without supply")
+	g.wild.gather("bark");g.wild.gather("bush0");g.wild.split();g.wild.spark()
+	check(g.wild.burning and g.wild.twigs==1 and g.wild.bark==0,"kindling")
+	g.wild.update(19.);g.wild.stack()
+	check(is_equal_approx(g.wild.fuel,116.) and g.wild.fire.visible,"stoke and burn")
+	g.wild.spark();g.slots.lighter=g.bag_slot();g.use("lighter")
+	check(g.wild.burning,"lighter")
+	g.store_game();g.slots.can_a="world";g.food=2;g.zone.angle=1.
+	g.restore()
+	check(g.food==91 and g.zone.angle==0. and g.slots.can_a=="used" and g.drops.can_b.visible and g.slots.glove=="hands","save round trip")
+	check(g.loads.pet and g.loads.glass and g.hydration==73 and g.opened.can_a and g.zone.cabinet_open and g.cap.visible,"state restored")
+	check(g.wild.burning and g.wild.fuel==116. and g.wild.camp.visible and g.hp==100 and g.looks.profile().hair==0,"outdoor save round trip")
+	g.wild.update(122.)
+	check(not g.wild.camp.visible and not g.wild.burning,"burnout")
+	check(g.path_save()=="user://automated.json","isolation")
+	g.running_tests=false
+	var cmd=InputEventKey.new();cmd.keycode=KEY_TAB;cmd.pressed=true
+	g._unhandled_input(cmd)
+	await wait_frames(3);check(g.ui.bag.visible and g.inspection and g.ui.mannequin!=null,"live bag")
+	check(not radar.is_visible_in_tree() and g.ui.summary_panel.is_visible_in_tree() and g.ui.summary_panel.values[0]==g.hp,"bag numeric vitals replace radar")
+	var button=InputEventMouseButton.new();button.pressed=true;button.button_index=MOUSE_BUTTON_LEFT;button.position=Vector2(700,274)
+	g.ui._input(button)
+	var turn=InputEventMouseMotion.new();turn.relative=Vector2(60,0)
+	var prev=g.ui.spin;g.ui._input(turn);button.pressed=false;g.ui._input(button)
+	check(g.ui.spin>prev,"rotate mannequin")
+	g._unhandled_input(cmd);await wait_frames(4)
+	check(not g.inspection and not g.ui.bag.visible,"close inventory")
+	cmd.keycode=KEY_ESCAPE;g._unhandled_input(cmd)
+	await wait_frames(2)
+	check(g.ui.pause.visible,"pause menu")
+	g.pause_action(KEY_ESCAPE);g.running_tests=true
+	print("RESULT ",count," checks, ",errors," failures")
+	await finish()
