@@ -34,7 +34,7 @@ func _exit_tree():
 func sound(id):
 	var index=0
 	if id in g.wild.ages:index=int(id[5])
-	elif id.begins_with("can"):index=4 if id!="can_b" else 5
+	elif id.begins_with("can"):index=5 if g.WORLD[id][1]=="tin3" else 4
 	else:index=6
 	bite.stream=sounds[index];bite.pitch_scale=[1.07,.96,1.2,.94,.72,.86,.78][index]
 	bite.volume_db=-10.;bite.play(.013)
@@ -59,7 +59,7 @@ func cabin(p,s):
 	z.box(Vector3(0,2.955,0),Vector3(8.33,.13,7.48),"433635","wood",true,r)
 	for j in 10:
 		z.box(Vector3(0,3.+.135*j,0),Vector3(8.-.78*j,.14,7.19),tint,"wood",false,r)
-	z.box(Vector3(-.796,1.21,2.83),Vector3(.11,2.42,1.35),"604837","wood",true,r)
+	g.street.add_door(r)
 	z.fit("couch_green",r,Vector3(-2.28,0,-2.72),.95,0,true)
 	z.fit("desk1_weathered",r,Vector3(-2.36,0,.19),.82,0,true)
 	z.fit("armchair_red",r,Vector3(-2.46,0,1.72),.94,PI-.38,true)
@@ -157,6 +157,7 @@ func hit():
 			g.notify("附近有生肉")
 		return
 func tick(dt):
+	g.street.tick_doors(dt)
 	tempo+=dt
 	for i in 4:chopped[i]=maxf(0,chopped[i]-dt)
 	for s in stoves:

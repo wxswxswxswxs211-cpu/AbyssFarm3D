@@ -12,6 +12,10 @@ var wild=preload("res://outdoors.gd").new()
 var looks=preload("res://looks.gd").new()
 var kit=preload("res://tailor.gd").new()
 var life=preload("res://life.gd").new()
+var guns=preload("res://firearms.gd").new()
+var identity=preload("res://survivor.gd").new()
+var creator=preload("res://creator.gd").new()
+var street=preload("res://street_actions.gd").new()
 var play=preload("res://motion.gd").new()
 var active=""
 var hp=80
@@ -87,9 +91,11 @@ var flash=SpotLight3D.new()
 var frozen=false
 var prompts=""
 var running_tests=false
+var field_test=false
 var fixture=OS.get_cmdline_user_args().has("--bag")
 func _ready():
-	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots")
+	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
+	field_test=not running_tests and OS.get_cmdline_user_args().has("--range")
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
 	add_child(pawn);pawn.position=START
@@ -101,7 +107,10 @@ func _ready():
 	zone.camera_filter(cam)
 	cam.add_child(hand_view);cam.add_child(flash);flash.position=Vector3(.11,-.048,0.)
 	flash.spot_angle=26;flash.spot_range=14;flash.light_energy=7.2;flash.shadow_enabled=true;flash.visible=false
+	identity.setup(self)
+	street.setup(self)
 	kit.setup(self)
+	add_child(guns);guns.setup(self)
 	add_child(life);life.setup(self)
 	for id in WORLD:
 		var entry=WORLD[id]
@@ -112,11 +121,12 @@ func _ready():
 	play.setup(self)
 	actor_change()
 	add_child(ui);ui.setup(self)
+	ui.add_child(creator);creator.setup(self);guns.ui_setup()
 	if not OS.get_cmdline_user_args().has("--shots"):zone.ambience()
 	if not running_tests:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 		if fixture:call_deferred("bag_preview")
-		else:notify("沿着门牌 12 进店，找桌上的两罐食物",6)
+		else:call_deferred("start_life")
 	else:call_deferred("verify")
 func item(id,parent,p,h):
 	if WORLD[id][1]!="mitts":return zone.fit(WORLD[id][1],parent,p,h)
@@ -134,13 +144,14 @@ func actor_change():
 		pawn.remove_child(actor);actor.free()
 	actor=zone.make_asset("mira" if female else "ilya")
 	pawn.add_child(actor)
-	actor.scale=Vector3.ONE*(.963 if female else 1.)
+	actor.scale=Vector3.ONE*identity.factor()
 	actor.rotation.y=PI
 	skin=actor.find_children("*","MeshInstance3D",true,false)[0]
 	anim=actor.find_children("*","AnimationPlayer",true,false)[0]
 	rig=actor.find_children("*","Skeleton3D",true,false)[0]
 	for a in ["idle","walk","run","present","low","prone","duck","crawl","guard","brace","carry_long"]:anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR
 	anim.play("idle");anim.advance(0.)
+	preload("res://grip.gd").new().bind(self,rig,false)
 	sock=BoneAttachment3D.new();rig.add_child(sock);sock.bone_name="hand_r"
 	var belt=BoneAttachment3D.new();rig.add_child(belt);belt.bone_name="pelvis"
 	var low=rig.get_bone_global_rest(rig.find_bone("pelvis")).basis.inverse()
@@ -155,6 +166,7 @@ func actor_change():
 	for part in hand_view.get_children():part.free()
 	var hands=zone.make_asset("mira" if female else "ilya")
 	hand_view.add_child(hands)
+	preload("res://grip.gd").new().bind(self,hands.find_children("*","Skeleton3D",true,false)[0],true)
 	var hs=hands.find_children("*","MeshInstance3D",true,false)[0]
 	var invisible=StandardMaterial3D.new()
 	invisible.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -165,8 +177,10 @@ func actor_change():
 	hands.rotation.y=PI
 	hands.position=Vector3(-.06,-1.645,-.119)
 	looks.attach(head);kit.attach()
+	identity.install()
 	refresh()
 func refresh():
+	guns.sync()
 	if is_instance_valid(hand_prop):hand_prop.free()
 	if is_instance_valid(pov_prop):pov_prop.free()
 	if active:
@@ -188,11 +202,13 @@ func refresh():
 		pov_prop=item(active,arms,grip,h);pov_prop.basis=rotation
 		if active in WATER:chosen=active
 		pov_prop.visible=first and lock==""
+	if active!="torch" and slots.torch!="belt":lit=false;flash.visible=false
 	belt_lamp.visible=slots.torch=="belt"
 	cap.visible=slots.cap=="head"
 	mask.visible=slots[MASK]=="face"
 	kit.garments();looks.hair.visible=not cap.visible
-	for id in WORLD:drops[id].visible=slots[id]=="world" and (not id in CUP_ITEMS or zone.shutter>.94)
+	identity.update()
+	for id in WORLD:drops[id].visible=slots[id]=="world" and (not id in CUP_ITEMS or id in street.dropped or zone.shutter>.94)
 	if ui.is_inside_tree() and inspection:ui.redraw_bag()
 func notify(text_,duration=2.45):
 	note=text_;note_time=duration
@@ -201,7 +217,7 @@ func inside():
 	return abs(p.x)<4.08 and abs(p.z)<4.
 func eye():
 	var crouch=.415*clampf(minf(elapsed,3.3-elapsed)*1.4,0.,1.) if lock=="fill" else 0.
-	return pawn.position+Vector3.UP*((1.571 if female else 1.634)-crouch-[0.,.47,1.21][play.stance])
+	return pawn.position+Vector3.UP*((1.634-[0.,.47,1.21][play.stance])*identity.factor()-crouch)
 func cast(a,b,ignore=[]):
 	var query=PhysicsRayQueryParameters3D.create(a,b)
 	var exclude:Array[RID]=[pawn.get_rid()]
@@ -211,12 +227,11 @@ func cast(a,b,ignore=[]):
 	return get_world_3d().direct_space_state.intersect_ray(query)
 func near(id):
 	if slots[id]!="world":return false
-	if id in CUP_ITEMS:return zone.cabinet_open and zone.shutter>.94 and eye().distance_to(zone.CUP)<1.88 and cast(eye(),zone.CUP).is_empty()
+	if id in CUP_ITEMS and id not in street.dropped:return zone.cabinet_open and zone.shutter>.94 and eye().distance_to(zone.CUP)<1.88 and cast(eye(),zone.CUP).is_empty()
 	var dest=drops[id].position+Vector3.UP*WORLD[id][3]*.66
 	return eye().distance_to(dest)<(2.23 if id in wild.ages else 1.935) and cast(eye(),dest).is_empty()
 func focused():
 	if pawn.position.distance_to(zone.STAND)<1.65 and -cam.global_basis.z.dot(cam.position.direction_to(zone.WELL+Vector3.UP))>.5:return "well"
-	if pawn.position.distance_to(zone.WRECK)<2.98 and pawn.position.y<.2 and -cam.global_basis.z.dot(cam.position.direction_to(zone.WRECK+Vector3.UP))>.55:return "wreck"
 	var best=""
 	var limit=.0
 	for id in WORLD:
@@ -228,6 +243,8 @@ func focused():
 	if eye().distance_to(zone.CUP)<1.88 and -cam.global_basis.z.dot(cam.position.direction_to(zone.CUP))>.54 and cast(eye(),zone.CUP).is_empty():return "cabinet"
 	var center=zone.hinge.to_global(Vector3(.68,1,0))
 	if minf(eye().distance_to(zone.FRONT),eye().distance_to(center))<2.44 and -cam.global_basis.z.dot(cam.position.direction_to(center))>.25 and cast(eye(),center,[zone.hinge]).is_empty():return "door"
+	var cabin=street.door_target()
+	if cabin:return cabin
 	return wild.nearest()
 func bag_slot():
 	return kit.space()
@@ -250,11 +267,13 @@ func move_item(id,to):
 		return kit.select(id)
 	if not kit.relocate(id,to):return false
 	if old=="world":
+		street.dropped.erase(id)
+		wild.long_wood=kit.count("pole")
 		goals[1]=true
 		notify("收起了 "+WORLD[id][0])
-		if (id.begins_with("can") or id in WATER) and "" in quick:quick[quick.find("")]=id
+		if (id.begins_with("can") or id in WATER or id in guns.GUNS) and "" in quick:quick[quick.find("")]=id
 	if to=="hands":goals[2]=true
-	if slots["torch"]!="belt":flash.visible=false;lit=false
+	if slots["torch"]!="belt" and active!="torch":flash.visible=false;lit=false
 	refresh();return true
 func label(id):
 	if id in wild.ages:return wild.fruit_name(id)
@@ -290,7 +309,7 @@ func show_prop(id):
 		top.mesh.height=.003;top.mesh.radial_segments=12;top.mesh.top_radius=h*.712;top.mesh.bottom_radius=h*.712
 		top.material_override=zone.surf("9d997f","steel");lid.add_child(top);top.position.z=h*.694
 		var fill=MeshInstance3D.new();fill.mesh=top.mesh;held.add_child(fill)
-		fill.position.y=h*.541;fill.material_override=zone.surf("572d18" if id!="can_b" else "626432")
+		fill.position.y=h*.541;fill.material_override=zone.surf("626432" if WORLD[id][1]=="tin3" else "572d18")
 		lid.visible=opened[id] or lock=="open_can"
 		fill.visible=lid.visible
 		if lock=="open_can":
@@ -340,6 +359,9 @@ func eat(id):
 func use(id):
 	if id==null or id=="" or lock!="" or slots.get(id,"used")=="used":return
 	if slots[id]=="world":take(id)
+	elif id.begins_with("pole"):
+		wild.split(id)
+		if inspection:ui.redraw_bag()
 	elif id.begins_with("supper"):
 		if inspection:toggle_bag()
 		sequence("snack",id);show_prop(id)
@@ -370,7 +392,7 @@ func use(id):
 			sequence("drink",id);show_prop(id)
 		else:
 			chosen=id
-			notify("已选 "+label(id)+"，到商店外右侧压水井按 E")
+			notify("已选 "+label(id)+"，到商店外右侧压水井按 F")
 			if inspection:ui.tips.text=note
 	elif id=="opener":preview(id)
 	elif id=="torch" and slots[id]=="belt":
@@ -392,8 +414,10 @@ func use(id):
 func preview(id):
 	if not owns(id) or lock!="":return
 	if inspection:toggle_bag()
+	if id in guns.GUNS:
+		kit.select(id);guns.inspect_weapon();return
 	sequence("present")
-	show_prop(id)
+	if id!=active or not play.long_item():show_prop(id)
 	notify(label(id),1.17)
 func refill():
 	var vessel=""
@@ -413,11 +437,16 @@ func interact():
 	if portrait:portrait=false;return
 	if lock!="":return
 	var id=focused()
-	if id in ["door","cabinet"]:sequence("reach",id)
+	if id in ["door","cabinet"] or id.begins_with("home:"):sequence("reach",id)
 	elif id=="well":refill()
-	elif id=="wreck":climb()
-	elif id=="" and life.nearby()>=0:toggle_bag()
 	elif id!="":sequence("take",id)
+	elif life.nearby()>=0:
+		var stove=life.stoves[life.nearby()]
+		if stove.on or (stove.kind and stove.loaded):life.fire_action("light")
+		else:toggle_bag()
+	elif wild.near_camp():life.fire_action("light")
+	elif street.weapon(active):preview(active)
+	elif active and not play.edible():use(active)
 func cancel(completed=false):
 	if lock=="climb":pawn.position=play.target if completed else play.base;pawn.velocity=Vector3.ZERO
 	if held:held.free()
@@ -442,7 +471,8 @@ func timeline(dt):
 		var id=event;event=""
 		match lock:
 			"reach":
-				if id=="cabinet":zone.cabinet_open=not zone.cabinet_open
+				if id.begins_with("home:"):street.turn_door(id)
+				elif id=="cabinet":zone.cabinet_open=not zone.cabinet_open
 				else:zone.door_goal=not zone.door_goal
 			"take":
 				lock=""
@@ -479,7 +509,7 @@ func climb():
 	play.mount()
 func toggle_bag():
 	if lock!="":return
-	play.clear();ui.cut_target=""
+	play.clear();street.reset_view();ui.cut_target=""
 	inspection=not inspection
 	focus=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if inspection else Input.MOUSE_MODE_CAPTURED
@@ -497,18 +527,26 @@ func pause_action(code):
 		KEY_ESCAPE:
 			frozen=false;Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 		KEY_Q:
+			if identity.locked:store_game(auto_path())
 			zone.stop_sounds();get_tree().quit()
 		KEY_F5:store_game()
 		KEY_F9:restore()
 	ui.status()
 func _unhandled_input(e):
-	if running_tests:return
+	if not running_tests and not creator.visible:route_input(e)
+func route_input(e):
+	if creator.visible:return
+	if guns.input(e):return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F11:
+			var full=DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			return
 		if e.keycode==KEY_M or play.atlas:
 			if e.keycode in [KEY_M,KEY_ESCAPE]:play.map_toggle()
 			return
 		if e.keycode==KEY_ESCAPE:
-			play.clear()
+			play.clear();street.reset_view()
 			if inspection:toggle_bag()
 			elif lock!="":cancel()
 			else:
@@ -520,59 +558,60 @@ func _unhandled_input(e):
 			return
 		if e.keycode==KEY_TAB:toggle_bag();return
 		if inspection:return
-		if lock=="":
-			match e.keycode:
-				KEY_B:wild.split()
-				KEY_C:play.posture(1)
-				KEY_X:play.posture(2)
-				KEY_G:life.fire_action("tinder")
-				KEY_Y:life.fire_action("light")
-				KEY_J,KEY_T,KEY_K,KEY_6,KEY_7,KEY_8:looks.edit(e.keycode)
+		if e.keycode==KEY_H:
+			first=not first;portrait=false;street.reset_view()
+			return
+		if lock!="":return
 		match e.keycode:
-			KEY_V:first=not first;portrait=false
-			KEY_O:first=false;portrait=not portrait
-			KEY_P:zone.post.visible=not zone.post.visible
+			KEY_C:play.posture(1)
+			KEY_Z:play.posture(2)
+			KEY_X:street.stow()
+			KEY_G:street.drop_active()
+			KEY_F:interact()
+			KEY_K:looks.edit(KEY_K)
+			KEY_O:first=false;portrait=not portrait;street.reset_view()
 			KEY_N:zone.daylight(not zone.night)
-			KEY_H:
-				if lock=="":female=not female;actor_change()
-			KEY_E:interact()
-			KEY_R:use(active)
-			KEY_SPACE:
-				if pawn.is_on_floor() and lock=="" and play.stance==0:pawn.velocity.y=5.54;jumped=true
-			KEY_F5:
-				if lock=="":store_game()
-			KEY_F9:
-				if lock=="":restore()
+			KEY_SPACE:play.jump_or_climb()
+			KEY_F5:store_game()
+			KEY_F9:restore()
 			KEY_L:
-				if slots.torch=="belt":use("torch")
-			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:
-				var id=quick[e.keycode-KEY_1]
-				if lock=="" and id:
-					play.clear()
-					if id==active:active="";refresh()
-					else:kit.select(id)
+				if slots.torch=="belt" or active=="torch":
+					lit=not lit;flash.visible=lit
+				else:notify("先拿出手电，或装到照明栏")
+			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5:street.select(quick[e.keycode-KEY_1])
 	elif not inspection and not frozen and not play.atlas:
 		if e is InputEventMouseMotion and lock!="fill":
-			yaw-=e.relative.x*.0023
-			pitch=clampf(pitch-e.relative.y*.0023,-1.21,1.025)
-		if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:play.click(e.button_index==MOUSE_BUTTON_LEFT,e.pressed)
+			if Input.is_key_pressed(KEY_ALT) and not portrait and lock=="":
+				street.glance=clampf(street.glance-e.relative.x*.0023,-1.52,1.52)
+				street.tilt=clampf(street.tilt-e.relative.y*.0023,-.82,.82)
+			else:
+				yaw-=e.relative.x*.0023
+				pitch=clampf(pitch-e.relative.y*.0023,-1.21,1.025)
+		if e is InputEventMouseButton:
+			if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+				play.click(e.button_index==MOUSE_BUTTON_LEFT,e.pressed)
+			elif e.pressed:
+				match e.button_index:
+					MOUSE_BUTTON_MIDDLE:first=not first;portrait=false;street.reset_view()
+					MOUSE_BUTTON_WHEEL_UP:street.wheel(-1)
+					MOUSE_BUTTON_WHEEL_DOWN:street.wheel(1)
 func camera_tick(dt):
-	cam.rotation=Vector3(pitch,yaw,0)
+	cam.rotation=Vector3(clampf(pitch+street.tilt,-1.21,1.025),yaw+street.glance,-.096*street.lean)
 	cam.fov=lerpf(cam.fov,38 if portrait else 46 if focus else 71,minf(dt*14,1))
-	var a=eye()
+	var a=street.leaning_eye()
 	if portrait:
 		var point=pawn.position+Vector3.UP*1.45
 		var dest=point-cam.global_basis.z*1.53+cam.global_basis.x*.12
 		var wall=cast(point,dest)
 		if wall.is_empty():cam.look_at_from_position(dest,point)
 		else:portrait=false;cam.position=a
-	elif first:cam.position=a
+	elif first or guns.ads:cam.position=a
 	else:
 		var goal=a+cam.global_basis.z*2.17+cam.global_basis.x*.379+Vector3.UP*.19
 		var block=cast(a,goal)
 		cam.position=goal if block.is_empty() else block.position+a.direction_to(goal)*-.16
 	actor.visible=not first and cam.position.distance_to(a)>.51
-	var held_view=lock in ["","swing","punch"]
+	var held_view=lock in ["","swing","punch"] or (lock=="present" and not held)
 	if is_instance_valid(pov_prop):pov_prop.visible=first and held_view
 	if is_instance_valid(hand_prop):hand_prop.visible=held_view
 	hand_view.visible=first and (lock!="" or play.guarding or is_instance_valid(pov_prop))
@@ -583,11 +622,13 @@ func camera_tick(dt):
 		if ap.assigned_animation!=which:
 			ap.play(which,0.);ap.seek(.45,true);ap.pause()
 		arms.position=Vector3(.027,-1.569 if play.guarding else -1.466,-.107)
-		if play.long_item() and is_instance_valid(pov_prop):pov_prop.position.y=1.43 if play.guarding else 1.23
 	pose(dt)
+	if play.long_item() and lock in ["","swing","present"] and not held:
+		hand_view.get_child(0).position=Vector3(0,-1.573,-.17)
+	guns.view()
 func _physics_process(dt):
 	frames+=1
-	if running_tests:return
+	if running_tests or creator.visible:return
 	note_time-=dt
 	anim.speed_scale=0 if (inspection or frozen or play.atlas) else 1
 	if inspection or frozen or play.atlas:
@@ -595,16 +636,18 @@ func _physics_process(dt):
 	var input=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W))).normalized()
 	var moving=input.length()>.1
 	if moving:portrait=false
-	if moving and lock=="climb":cancel();notify("攀爬已中断")
-	play.advance(dt)
-	var speed=play.pace(moving,Input.is_key_pressed(KEY_SHIFT),dt)
+	if lock=="climb" and (input.y>0 or (input.y==0 and input.x!=0)):cancel();notify("攀爬已中断")
+	play.advance(dt);guns.tick(dt)
+	street.view(dt)
+	var walking=Input.is_key_pressed(KEY_CTRL)
+	var speed=play.pace(moving,Input.is_key_pressed(KEY_SHIFT),dt,walking)
 	var velocity=Basis(Vector3.UP,yaw)*Vector3(input.x,0,input.y)*speed
 	pawn.velocity.x=velocity.x;pawn.velocity.z=velocity.z
 	pawn.rotation.y=yaw
 	pawn.velocity.y-=10.5*dt
 	var ground=pawn.is_on_floor()
 	if lock!="climb":pawn.move_and_slide()
-	if pawn.is_on_floor() and not ground:jumped=false;step_delay=0.
+	if pawn.is_on_floor() and (not ground or (jumped and pawn.velocity.y<=0.)):jumped=false;step_delay=0.
 	var clip=play.clip(moving)
 	if lock=="" and anim.current_animation!=clip:
 		anim.play(clip,.11)
@@ -612,48 +655,85 @@ func _physics_process(dt):
 		step_delay-=dt
 		if step_delay<=0:
 			zone.step("Wood" if inside() else "Concrete" if abs(pawn.position.z-12.15)<3.8 else "Grass" if abs(pawn.position.x)>5 else "Gravel",run)
-			step_delay=.333 if run else .48
+			step_delay=.31 if run else .59 if walking or play.stance else .404
 	if zone.wind:zone.wind.volume_db=move_toward(zone.wind.volume_db,-36 if inside() or life.enclosed() else -16,dt*21)
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
-	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and zone.shutter>.94
+	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and (id in street.dropped or zone.shutter>.94)
 	if not zone.slide(dt,pawn.position):notify("门被挡住了，后退一步",.35)
 	if inside():goals[0]=true
 	camera_tick(dt)
-	var target=focused()
-	match target:
-		"":prompts=""
-		"door":prompts="E    关门" if zone.door_goal else "E    开门"
-		"cabinet":prompts="E    关上木柜" if zone.cabinet_open else "E    打开木柜"
-		"well":prompts="E    压井取水"
-		"wreck":prompts="E    爬上废车"
-		"bark":prompts="E    砍取木材" if active=="axe" else "E    收集树皮"
-		_:prompts="E    取长树枝" if target.begins_with("bush") else "E    拿取   "+label(target)
-	if target=="" and wild.near_camp():prompts="G    添柴      Y    点火 / 熄灭       "+str(ceili(wild.fuel))+" 秒"
-	if target=="" and life.nearby()>=0:prompts="E    查看炉子    /    Tab    添加燃料"
+	prompts=action_hint(focused())
 	if play.holding:prompts="继续按住左键   "+str(int(100.*play.hold/.52))+" %"
 	if life.roast_id:prompts="烤制中    "+str(ceili(6.-life.cooking))+" 秒"
-	if portrait:prompts="H  换人物    J  发型    T  换装    6 / 7 / 8  五官    O  返回"
-	if lock!="":prompts={"climb":"攀爬中   ·   移动或 Esc 中断","punch":"","swing":"","snack":"进食中","fill":"取水中","drink":"饮水中","present":"查看物品","open_can":"开罐中    ·    Esc 中断","take":"拾取中","reach":"开关门","eat":"进食中    ·    Esc 中断"}[lock]
+	if portrait:prompts="O    返回街道"
+	if lock!="":prompts={"climb":"攀爬中   ·   S 或 Esc 中断","punch":"","swing":"","snack":"进食中","fill":"取水中","drink":"饮水中","present":"查看物品","open_can":"开罐中    ·    Esc 中断","take":"拾取中","reach":"开关门","eat":"进食中    ·    Esc 中断"}[lock]
+	identity.tick(dt)
 	ui.status()
+func action_hint(target):
+	match target:
+		"door":return "F    关门" if zone.door_goal else "F    开门"
+		"cabinet":return "F    关上木柜" if zone.cabinet_open else "F    打开木柜"
+		"well":return "F    压井取水"
+		"bark":return "F    砍取木材" if active=="axe" else "F    收集树皮"
+	if target.begins_with("home:"):
+		return "F    关门" if street.doors[int(target.get_slice(":",1))].open else "F    开门"
+	if target!="":return "F    取长树枝" if target.begins_with("bush") else "F    拿取   "+label(target)
+	var index=life.nearby()
+	if index>=0:
+		var stove=life.stoves[index]
+		if not stove.kind or not stove.loaded:return "F    查看炉子，添加燃料"
+		return "F    熄灭炉火" if stove.on else "F    点燃炉火"
+	if wild.near_camp():return "F    点火 / 熄灭     Tab    添柴      "+str(ceili(wild.fuel))+" 秒"
+	if play.landing()!=null:return "空格    攀爬"
+	if active in guns.GUNS:return "左键 开火    右键 瞄准    R 装填    长按 R 卸弹    F 检查"
+	if street.weapon(active):return "F    检查   "+label(active)
+	if play.edible():return "长按左键    "+("开罐" if active.begins_with("can") and not opened[active] else "食用")
+	if active:return "F    "+("折成两段" if active.begins_with("pole") else "使用   "+label(active))
+	return ""
+func auto_path():
+	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
+func start_life():
+	if field_test:preload("res://field_test.gd").start(self);return
+	if FileAccess.file_exists(auto_path()):
+		restore(auto_path())
+		if identity.fitted:
+			identity.locked=true;return
+	creator.open()
+func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and identity and identity.locked and not running_tests:
+		if lock!="":cancel()
+		store_game(auto_path())
 func path_save():
 	return "user://automated.json" if running_tests else "user://backpack.json" if fixture else SAVE
-func store_game():
+func store_game(file_path=""):
+	if field_test:
+		if file_path=="":notify("试用模式不读写存档")
+		return
 	if lock!="":return
-	var d={"version":4,"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
-	var f=FileAccess.open(path_save(),FileAccess.WRITE)
+	var d={"version":4,"guns":guns.ammo,"survivor":identity.style if identity.fitted else identity.choose(1 if female else 0),"street":street.save_data(),"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
+	if file_path=="":file_path=path_save()
+	var f=FileAccess.open(file_path,FileAccess.WRITE)
 	if not f:notify("存档失败");return
-	f.store_string(JSON.stringify(d));f.close();notify("审核进度已保存")
-func restore():
-	if not FileAccess.file_exists(path_save()):notify("尚无审核存档");return
-	var d=JSON.parse_string(FileAccess.get_file_as_string(path_save()))
-	if typeof(d)!=TYPE_DICTIONARY or (d.get("version")!=3 and d.get("version")!=4) or not d.has_all(["wild","hp","looks","loads","opened","hydration","cup","filter","p","yaw","pitch","first","female","items","quick","goals","food","energy","night","door","angle","light"]) or not d.items is Dictionary or not d.quick is Array or not d.goals is Array or not d.p is Array or d.quick.size()!=5 or d.goals.size()!=7 or d.p.size()!=3 or not play.load_state(d):
+	f.store_string(JSON.stringify(d));f.close()
+	if file_path!=auto_path():
+		if identity.locked:store_game(auto_path())
+		notify("已保存当前进度")
+func restore(file_path=""):
+	if field_test:
+		if file_path=="":notify("试用模式不读写存档")
+		return
+	if file_path=="":file_path=path_save()
+	if not FileAccess.file_exists(file_path):notify("尚无审核存档");return
+	var d=JSON.parse_string(FileAccess.get_file_as_string(file_path))
+	if typeof(d)!=TYPE_DICTIONARY or (d.get("version")!=3 and d.get("version")!=4) or not d.has_all(["wild","hp","looks","loads","opened","hydration","cup","filter","p","yaw","pitch","first","female","items","quick","goals","food","energy","night","door","angle","light"]) or not d.items is Dictionary or not d.quick is Array or not d.goals is Array or not d.p is Array or d.quick.size()!=5 or d.goals.size()!=7 or d.p.size()!=3 or not guns.valid(d) or not identity.checked(d) or not street.valid(d) or not play.load_state(d):
 		notify("审核存档不完整");return
 	cancel()
 	pawn.position=Vector3(d.p[0],d.p[1],d.p[2]);pawn.velocity=Vector3.ZERO;jumped=false
 	portrait=false;yaw=d.yaw;pitch=d.pitch;first=d.first;female=d.female;slots=d.items;quick=d.quick;goals=d.goals
-	active=d.active;play.posture(int(d.stance),true);play.exhausted=false;kit.restore(d.clothes);life.restore(d.scene)
-	wild.restore(d.wild);looks.restore(d.looks);hp=int(d.hp)
+	active=d.active;play.exhausted=false;kit.restore(d.clothes);life.restore(d.scene);street.restore(d)
+	play.clear()
+	wild.restore(d.wild);wild.long_wood=kit.count("pole");looks.restore(d.looks);identity.restore(d);guns.restore(d);play.posture(int(d.stance),true);hp=int(d.hp)
 	loads=d.loads;opened=d.opened;hydration=int(d.hydration);zone.cabinet_open=d.cup
 	zone.shutter=1. if d.cup else 0.;zone.life(0.,pawn.position);zone.post.visible=d.filter
 	food=int(d.food);energy=d.energy;zone.daylight(d.night)
@@ -672,5 +752,9 @@ func bag_preview():
 	goals=[true,true,true,false,false,false,false]
 	refresh();toggle_bag();ui.status()
 func verify():
+	if OS.get_cmdline_user_args().has("--rifle"):
+		await guns.photos();return
+	if OS.get_cmdline_user_args().has("--cast"):
+		await creator.photos();return
 	var script=load("res://checks.gd").new()
 	await script.run(self)

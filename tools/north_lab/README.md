@@ -1,10 +1,51 @@
-# 北岸 · 站前街 12 号商店
+# TISHINA · 站前街 12 号商店
 
-[最新源码包 · 183 项](handoff/NorthLab-183.zip) · [历史还原包 · 108 项](handoff/NorthLab-108.zip) · [原始退出警告](handoff/verify-108.txt) · [交接说明](../../docs/北岸开发计划与AI交接.md)
+**P3B Windows Demo**　[快速测试](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/快速测试.cmd) · [正常启动](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/TISHINA.exe) · [完整 ZIP](E:/codex/AbyssFarm3D/builds/TISHINA_P3B.zip)
 
-包内不含 art。以下本机截图路径只在原目录结构中有效。请勿用历史包覆盖当前源码。
+废车旁的快速测试入口使用 `--range`，不读写正式存档。1、2、3 分别选择 M4、Romero、消防斧。正常入口沿用 P3A 存档。打包版与独立解压版各通过 362 项检查，旧炉火专项另通过 23 项，等待玩家复测。
 
-独立交互审核，2026-12-17。用本机的 Godot 4.8 Forward+ 运行。原有 v0.8、主工程场景和存档保持原样。
+**2026-12-17**　[启动 P3A Windows Demo](E:/codex/AbyssFarm3D/builds/TISHINA_P3A/TISHINA.exe) · [P3 完整工程](E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/tools/north_lab/) · [键位](E:/codex/AbyssFarm3D/docs/键位表.md) · [问题清单](E:/codex/AbyssFarm3D/docs/北岸试玩问题清单.md) · [交接](E:/codex/AbyssFarm3D/docs/北岸开发计划与AI交接.md)
+
+P3A 已交付，街区通过 [318 项脚本检查](E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/tools/north_lab/proof/cast2-street.log)。首次在“幸存者”中选人，含 2 名原角色和 36 名新增角色。用 A / D 切换，拖动旋转，滚轮缩放。调整外观后按 Enter 进入街区，本次选择随存档锁定。死亡后角色、性别和服装重新随机生成。P3A 的枪械动作只在选人页预览，街上不能开枪，攀爬废车用 V。
+
+## P3B 试玩版试玩路线
+
+1. 出生后向前走到门牌 12，面对门按 F。进店左转，在地上找 M4、Romero 和斧头。对准物品按 F 拾取。Tab 打开背包，把要试的物品拖到手持区或绑定到快捷位，关背包后按 1–5 或滚轮选择。
+2. 走到街上，左键点射，按住右键机瞄。短按 R 让 M4 换弹匣或给空仓的 Romero 装一发，长按 R 卸弹。装填中按 Esc 取消，查看右下角余弹。持枪时 F 优先开门或拾取，面向空处按 F 检视。
+3. H 或鼠标中键切换第一、第三人称。站立持斧，左键挥砍，按住右键格挡。检查两只手是否贴着斧柄。街区有兔子可测命中，格挡暂时只能检查姿势。
+4. 出店找废车。站立靠近并正对车身，按空格自动判断。高度合适、上方通畅且有落点时攀爬，太远或太高时跳跃。按 S 或 Esc 中断攀爬。P3B 已取消 V。
+5. 回店从桌上拿罐头和空瓶，开后墙的木柜取开罐器。手持罐头长按左键开罐，再长按一次进食。带空容器到门外的压水井按 F 取水，双击满瓶饮水。捡到纸图后按 M 查看。
+6. 去灌木旁按 F 取长枝，在背包双击折成短枝。靠近炉子，打开背包点“放入短枝”，再加木材或树皮。备好打火机或自制火源，按提示点燃。G 用于丢弃手持物。
+
+## 存档与隔离测试
+
+直接运行 Demo 时，用户目录是 `%APPDATA%\TISHINA_Street_Playtest`。启动会尝试读取自动档 `tishina_auto.json`，F5 / F9 对应手动档 `street_01.json`。死亡更新自动档，上一名角色的手动档不能撤销死亡。测试请用单独目录，避免覆盖试玩进度。
+
+本仓库的 `tools/north_lab` 带 `.gdignore`，v0.8 主场景不会加载它。用本机带 `art` 的独立工程复测。在单独的 PowerShell 窗口运行下列命令，先切换到工程目录，再用 Godot 4.8 控制台版分别跑街区和炉火专项。
+
+```powershell
+Set-Location -LiteralPath 'E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/tools/north_lab'
+$godot = 'E:/codex/AbyssFarm3D/.tools/Godot_v4.8-stable_win64_console.exe'
+$testDir = New-Item -ItemType Directory -Path 'E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/profile' -Name ([guid]::NewGuid().ToString('N'))
+$env:APPDATA = $testDir.FullName
+$env:LOCALAPPDATA = $testDir.FullName
+& $godot --headless -- --check
+& $godot --headless --script 'res://verify_stove_saves.gd'
+```
+
+分别核对两次输出的 `RESULT`。街区检查使用 `automated.json` 与 `automated_auto.json`。在同一隔离窗口运行 `& $godot` 可进入选人和街区，运行 `& $godot -- --bag` 可预览预装背包，手动档为 `backpack.json`。炉火专项已通过 23 项，覆盖 108 项版三字段到 183 项版四字段的兼容读取，详见[专项记录](E:/codex/AbyssFarm3D/docs/北岸开发日志-P3炉火存档.md)。脚本结果与真人试玩分别记录。
+
+## P3B 构建与资源
+
+在上面的独立工程目录，先用 Godot 4.8 控制台执行 `--headless --script res://package_demo.gd -- E:/目标目录/TISHINA.pck`。请使用新建的空目录，把同版 windows_release_x86_64.exe 复制为 TISHINA.exe。随包保留许可和试玩说明。快速入口执行 `TISHINA.exe -- --range`。在隔离目录执行 `TISHINA.exe --headless --log-file 日志绝对路径 -- --check` 并核对 [362 项检查](handoff/verify-P3B.txt)。使用 `-- --rifle` 可在含 proof 子目录的开发工程重拍两种枪械和斧头的动作。
+
+pipeline 留存了本轮 Blender 5.3 后台处理脚本。素材、声音、肖像、缩略图及用户存档不随代码提交。原始工作目录为 E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/cast。按 cast.json 的顺序使用编号 0–17 的已整理素材，保留同级 ../tools/north_lab/art。bake_cast.py 需要在 -- 后传入 art 的绝对路径及可选编号，使用已有 ilya.glb。weapons.py 输出武器文件，随后用 local_time.py 将 M4 的输入 GLB 时间轴从每段零点起算，输出到新文件，核对后再用于游戏。不要在唯一可玩副本上运行重建脚本。原包授权仍需在公开分发之前核对。
+
+## 历史审核包与截图
+
+[历史源码包 · 183 项](handoff/NorthLab-183.zip) · [历史还原包 · 108 项](handoff/NorthLab-108.zip) · [原始退出警告](handoff/verify-108.txt)
+
+两包均不含 art。下方为旧 NorthLab 的本地截图及当时键位，仅用于复核旧版。请勿用历史包覆盖 P3 工程。
 
 [从街上开始](../../../AbyssFarm3D_AssetReview/NorthLab/启动审核.cmd) · [直接看背包](../../../AbyssFarm3D_AssetReview/NorthLab/预览背包.cmd) · [素材清单与待办](素材与问题.md)
 
@@ -15,22 +56,11 @@
 | [暂停](../../../AbyssFarm3D_AssetReview/NorthLab/proof/pause.jpg) · [近看人物](../../../AbyssFarm3D_AssetReview/NorthLab/proof/face.jpg) | Esc 暂停，F5 保存，F9 读取。O 近看，H 切换人物，J 发型，T 换装，6/7/8 改下颌、眉眼和鼻形。取得剪刀后用 K 修剪。 |
 | [开罐](../../../AbyssFarm3D_AssetReview/NorthLab/proof/opener.jpg) · [取水](../../../AbyssFarm3D_AssetReview/NorthLab/proof/well.jpg) · [饮水](../../../AbyssFarm3D_AssetReview/NorthLab/proof/drink.jpg) · [营火](../../../AbyssFarm3D_AssetReview/NorthLab/proof/fire.jpg) | 审核动作、道具位置和光照。V 切换视角，N 切换昼夜，P 切换场景滤镜。 |
 
-## 试玩路线
+[旧版 183 项测试](handoff/verify-183.txt)全部通过。[显卡运行记录](../../../AbyssFarm3D_AssetReview/NorthLab/proof/shots.log) 对应 22 张实机截图，含不同视角和交互阶段。脚本选取机位，真人手感和其他分辨率当时尚未验收。
 
-1. WASD 移动，Shift 跑，空格跳。对准商店门按 E，进店从桌上拿一罐食物和一双手套。站到后墙的木柜前按 E，拿出开罐器和水壶。
-2. Tab 打开背包。把手套拖到手套槽。拖动物品分配到衣物格、手持区或五个快捷位。右键查看握持，双击使用，R 使用手持物。1 到 5 只切换手持，物品保留原格。开罐后长按左键进食。拾取桌上的地图后按 M 查看，C 蹲下，X 趴下。空快捷栏在街上自动隐藏。
-3. 带空容器去门外右侧找蓝色水滴。对准压水井按 E，取水后使用容器喝水。空塑料瓶、玻璃瓶、水壶都能再装水。
-4. 在灌木旁取长枝，B 折断，G 堆放或添柴，Y 点燃或熄灭。先在店里找打火机，或备好树皮和额外短枝。每根短枝提供 45 秒燃料。
+## 旧 NorthLab 素材重建记录
 
-## 保存与验证
-
-启动脚本将用户目录重定向至本目录下的 local。街道、预装背包和自动检查分别使用 street_01.json、backpack.json、automated.json。预装背包从固定陈列开始，F9 可读取该入口上次手动保存的状态。
-
-准备本地素材后，在独立审核目录运行 `启动审核.cmd --check`。本次 [183 项测试全部通过](handoff/verify-183.txt)。以下为上次的本机画面记录。[显卡运行记录](../../../AbyssFarm3D_AssetReview/NorthLab/proof/shots.log) 对应 22 张实机截图，含不同视角和交互阶段。照片由脚本选取机位，真人手感和其他分辨率尚未验收。
-
-## 源码和素材
-
-仓库中的 tools/north_lab 仅归档代码，目录带 .gdignore，主游戏不加载。实际审核工程位于 E:/codex/AbyssFarm3D_AssetReview/NorthLab。重建时在独立目录恢复本目录的脚本及 project.godot，保留同级的 BlenderPSX/tiles、F:/Chrome下载 下的原包和原始文件。新建 art、source、proof 并各放一个 .gdignore。请在独立副本中重建，保留已有 Blender 工程的手工修改。
+旧审核工程位于 E:/codex/AbyssFarm3D_AssetReview/NorthLab。重建时在独立目录恢复同版脚本及 project.godot，保留同级的 BlenderPSX/tiles、F:/Chrome下载 下的原包和原始文件。新建 art、source、proof 并各放一个 .gdignore。请在独立副本中重建，保留已有 Blender 工程的手工修改。
 
 在审核目录中运行 font.ps1 可从本地已校验的 source/fusion-pixel-12.zip 还原字库及许可。仅在缺少压缩包时从发布页下载。随后用 Blender 5.3.1 后台运行以下命令，最后在此目录运行 Godot 4.8 生成缩略图。程序可执行文件应使用本机路径。
 

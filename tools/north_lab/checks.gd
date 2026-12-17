@@ -87,7 +87,7 @@ func run(owner):
 		await snap("inside")
 		head(Vector3(1.7,0,1.351),0,-.44)
 		g.ui.hud.show()
-		g.prompts="E    拿取    肉罐头";g.ui.status()
+		g.prompts="F    拿取    肉罐头";g.ui.status()
 		await snap("loot")
 		await g.bag_preview()
 		await snap("bag")
@@ -147,6 +147,14 @@ func run(owner):
 		g.life.fire_action("tinder");g.wild.bark=1;g.life.fire_action("bark");g.life.fire_action("light")
 		await snap("stove")
 		g.first=true;head(Vector3(-4.04,.01,10.4),0,-.34);g.zone.life(.8,g.pawn.position);await snap("dog")
+		g.first=true
+		g.ui.hud.show()
+		head(g.life.homes[0]+Vector3(.05,0,5.34),0,-.16)
+		g.prompts=g.action_hint(g.focused());g.ui.status()
+		await snap("cabin_closed")
+		press_key(KEY_F);g.timeline(.91);g.street.tick_doors(.98)
+		g.prompts=g.action_hint(g.focused());g.ui.status()
+		await snap("cabin_open")
 		await finish()
 		return
 	check(g.zone.cache.size()>20,"model bank")
@@ -286,6 +294,10 @@ func run(owner):
 	check(g.ui.pause.visible,"pause menu")
 	g.pause_action(KEY_ESCAPE);g.running_tests=true
 	await survival_checks()
+	await street_checks()
+	await creation_checks()
+	await firearm_checks()
+	await range_checks()
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -378,14 +390,319 @@ func survival_checks():
 	life.tick(80.);check(not life.stoves[0].on and not life.stoves[0].flame.visible,"hearth burnout")
 	head(g.START,0,-.12);play.posture(1);check(play.clip(true)=="duck" and g.eye().y<1.3,"crouch")
 	play.posture(2);check(play.clip(true)=="crawl" and g.eye().y<.59,"prone")
-	play.posture(2);g.energy=100.;play.pace(true,true,18.)
-	check(play.stance==0 and g.run and g.energy>42.,"longer sprint")
+	play.posture(2);g.energy=100.;play.pace(true,true,8.)
+	check(play.stance==0 and g.run and g.energy>42.,"sprint still available after 8 seconds")
 	head(Vector3(-6.3,.003,11.41),0,-.11);await wait_frames(2)
 	g.pawn.velocity=Vector3.DOWN;g.pawn.move_and_slide()
 	var anchor=g.pawn.position
-	g.climb();g.timeline(.53);check(g.lock=="climb" and g.pawn.position.y>anchor.y,"animated climb")
+	press_key(KEY_V);check(g.lock=="","old climb key inactive")
+	check(play.landing()!=null and "空格" in g.action_hint(""),"near edge offers Space")
+	press_key(KEY_SPACE);g.timeline(.53);check(g.lock=="climb" and g.pawn.position.y>anchor.y,"animated climb")
 	g.cancel();check(g.pawn.position.is_equal_approx(anchor),"cancel returns safely")
-	g.climb();g.timeline(1.55);check(g.pawn.position.y>1.45 and g.lock=="","mount completes")
+	press_key(KEY_SPACE);g.timeline(1.55);check(g.pawn.position.y>1.45 and g.lock=="","mount completes")
+	await traversal_checks()
 	var bird=g.zone.crow.position
 	g.zone.life(.11,bird);g.zone.life(3.,bird);check(g.zone.crow.position.y>3.,"crow altitude")
 	g.zone.life(6.,bird);check(g.zone.crow.position.distance_to(bird)<.025,"crow lands")
+
+func press_key(code):
+	var key=InputEventKey.new()
+	key.pressed=true;key.keycode=code
+	g.route_input(key)
+
+func mouse_press(code):
+	var mouse=InputEventMouseButton.new()
+	mouse.pressed=true;mouse.button_index=code
+	g.route_input(mouse)
+
+func write_fixture(data):
+	assert(g.running_tests and g.path_save()=="user://automated.json")
+	var file=FileAccess.open(g.path_save(),FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file.close()
+
+func street_checks():
+	g.restore()
+	g.first=true
+	var street=g.street
+	var play=g.play
+	var start=Vector3(2.,.01,10.)
+	head(start,0,-.25)
+	await wait_frames(2)
+	var save_path=g.path_save()
+	var fixture=JSON.parse_string(FileAccess.get_file_as_string(save_path))
+	fixture.erase("street")
+	for id in street.cabin_loot:
+		fixture.items.erase(id);fixture.opened.erase(id);fixture.scene.drops.erase(id)
+	for row in fixture.scene.fires:row.resize(3)
+	fixture.scene.fires[0]=[6.25,true,true]
+	fixture.scene.fires[1]=[20.,true,false]
+	write_fixture(fixture)
+	var before=FileAccess.get_file_as_bytes(save_path)
+	g.restore()
+	check(play.restored_legacy_stoves and g.life.stoves[0].on and g.life.stoves[0].loaded and g.life.stoves[0].f==6.25,"108 file restored through real load path")
+	check(not g.life.stoves[1].loaded and g.life.stoves[1].kind,"108 kindling at threshold preserved")
+	check(g.slots.get("can_house0")=="world" and not g.opened.get("can_house0",true),"108 save includes new loot after load")
+	check(before==FileAccess.get_file_as_bytes(save_path),"load leaves original save byte-identical")
+	check(street.doors[0].open and street.doors[0].body.rotation.y>1.53,"older files retain unobstructed cabin entrances")
+	press_key(KEY_F5)
+	var migrated=JSON.parse_string(FileAccess.get_file_as_string(save_path))
+	check(migrated.scene.fires[0]==[6.25,true,true,true] and migrated.street.doors.size()==9,"explicit F5 converts legacy rows and saves doors")
+	var bad=migrated.duplicate(true)
+	bad.scene.fires[1].resize(3);bad.hp=1
+	write_fixture(bad);press_key(KEY_F9)
+	check(g.note=="审核存档不完整" and g.hp!=1 and g.life.stoves[0].on,"mixed hearths rejected before changing live game")
+	bad=migrated.duplicate(true);bad.street.doors[1][1]=6.4;bad.hp=1
+	write_fixture(bad);press_key(KEY_F9)
+	check(g.note=="审核存档不完整" and g.hp!=1,"impossible door angle refused")
+	bad=migrated.duplicate(true);bad.street.dropped={"opener":[1,1,1]}
+	check(not street.valid(bad),"no simultaneous ground and held cupboard item")
+	bad=migrated.duplicate(true);bad.scene.drops.paper=["bad",0,0]
+	check(not play.load_state(bad),"malformed coordinates cannot teleport a prop")
+	write_fixture(migrated);press_key(KEY_F9)
+	check(not play.restored_legacy_stoves and g.life.stoves[0].on,"four-field roundtrip")
+	head(start,0,-.3)
+	g.energy=100.
+	check(play.pace(true,false,.1)==3.4 and play.pace(true,true,.1,true)==1.6 and not g.run,"jog and quiet walk")
+	check(play.pace(true,true,1.)==6.2 and g.run,"sprint at 6.2 m/s")
+	for i in 14:play.pace(true,true,1.)
+	check(g.energy<.001 and play.pace(true,true,.1)==3.4 and not g.run,"15 second sprint budget")
+	play.pace(false,false,3.)
+	check(play.pace(true,true,.1)==6.2 and g.run,"sprint recovery")
+	press_key(KEY_C);check(play.stance==1 and play.pace(true,true,.1)==1.2,"C crouch")
+	press_key(KEY_Z);check(play.stance==2,"Z prone")
+	press_key(KEY_Z);check(play.stance==0,"Z stand")
+	mouse_press(MOUSE_BUTTON_MIDDLE);check(not g.first,"middle mouse view change")
+	mouse_press(MOUSE_BUTTON_MIDDLE)
+	g.quick=["sling1","","opener","","knife"]
+	press_key(KEY_1);check(g.active=="sling1" and g.slots.sling1=="back1","1 selects slung weapon")
+	press_key(KEY_X);check(g.active=="" and g.kit.back[1].visible,"X returns weapon to sling")
+	press_key(KEY_X);check(g.active=="sling1" and not g.kit.back[1].visible,"X draws last weapon")
+	mouse_press(MOUSE_BUTTON_WHEEL_UP);check(g.active=="knife","wheel wraps to last link")
+	mouse_press(MOUSE_BUTTON_WHEEL_DOWN);mouse_press(MOUSE_BUTTON_WHEEL_DOWN)
+	check(g.active=="opener","wheel skips gaps")
+	press_key(KEY_TAB);press_key(KEY_G);mouse_press(MOUSE_BUTTON_WHEEL_DOWN)
+	check(g.inspection and g.active=="opener" and g.owns("opener"),"bag blocks world input")
+	press_key(KEY_TAB)
+	g.zone.cabinet_open=false;g.zone.shutter=0.
+	head(start,0,-1.09)
+	press_key(KEY_G)
+	check(g.active=="" and g.slots.opener=="world" and "opener" not in g.quick,"G removes held link exactly once")
+	check(g.drops.opener.visible and g.near("opener") and g.focused()=="opener","closed cabinet cannot hide dropped opener outside")
+	var ground=g.drops.opener.position
+	press_key(KEY_F5)
+	g.drops.opener.position=Vector3.ZERO
+	press_key(KEY_F9)
+	check(g.drops.opener.position.is_equal_approx(ground) and g.drops.opener.visible and g.near("opener"),"drop survives real save and reload")
+	press_key(KEY_F);g.timeline(1.)
+	check(g.owns("opener") and not street.dropped.has("opener") and not g.drops.opener.visible,"F recovers dropped prop and clears override")
+	press_key(KEY_1)
+	for i in street.doors.size():
+		var panel=street.doors[i]
+		panel.open=false;panel.body.rotation.y=0.
+	await wait_frames(2)
+	for i in street.doors.size():
+		var center=g.life.homes[i]
+		var side=1. if i<4 else -1.
+		var outside=center+Vector3(0,.01,4.82*side)
+		var heading=0. if side>0 else PI
+		head(outside,heading,-.28)
+		var source=outside+Vector3.UP*1.07
+		var dest=source-Vector3.BACK*side*2.6
+		var hit=g.cast(source,dest)
+		check(g.focused()=="home:"+str(i) and hit.get("collider")==street.doors[i].body,"closed cabin blocks passage "+str(i))
+		press_key(KEY_E)
+		check(g.lock=="" and not street.doors[i].open,"E no longer opens cabin "+str(i))
+		press_key(KEY_F);g.timeline(.9);street.tick_doors(1.)
+		await wait_frames(2)
+		check(street.doors[i].open and g.cast(source,dest).is_empty() and g.active=="sling1","F opens before inspection "+str(i))
+		if i==0:
+			press_key(KEY_F);g.timeline(.9)
+			head(center+Vector3(.1,.01,3.49),0,-.3);street.tick_doors(1.)
+			check(not street.doors[i].open and street.doors[i].body.rotation.y>.25,"closing pauses against player")
+			head(outside,heading,-.28);street.tick_doors(1.)
+			check(is_zero_approx(street.doors[i].body.rotation.y),"door closes after clearance")
+		elif i==4:
+			head(center+Vector3(.02,.01,1.92*side),0,-.36)
+			press_key(KEY_F);g.timeline(.91);street.tick_doors(1.)
+			check(not street.doors[i].open and street.doors[i].body.rotation.y>1.2,"far-bank door pauses for inside player in swing arc")
+			head(center+Vector3(.02,.01,1.62*side),0,-.36)
+			street.tick_doors(1.)
+			check(is_zero_approx(street.doors[i].body.rotation.y),"close far-bank cabin after stepping back")
+	press_key(KEY_F5);street.doors[0].open=true;street.doors[8].open=false
+	press_key(KEY_F9)
+	check(not street.doors[0].open and street.doors[8].open,"independent cabin states retained")
+	for i in street.cabin_loot.size():
+		var id=street.cabin_loot[i]
+		var pt=g.drops[id].position
+		var offset=Vector3(0,0,.88 if i<4 else -.88)
+		var pos=pt+offset;pos.y=.01
+		head(pos,0. if i<4 else PI,-1. if id.begins_with("log") else -.74)
+		await wait_frames(1)
+		check(g.near(id) and g.focused()==id,"local supplies reachable in cabin "+str(i))
+		if i==0:
+			press_key(KEY_F);g.timeline(1.)
+			check(g.owns(id) and not g.drops[id].visible,"take actual tin from desk")
+			press_key(KEY_F5);press_key(KEY_F9)
+			check(g.owns(id) and not g.near(id) and not g.drops[id].visible,"saved home does not replenish collected tin")
+
+func creation_checks():
+	var ui=g.creator
+	var life=g.identity
+	g.cancel();g.first=false
+	ui.open()
+	check(ui.visible and not life.locked,"first entry opens character selection")
+	for i in 38:
+		ui.select_person(i)
+		check(ui.display!=null and (g.skin.visible if i<2 else not life.bound.is_empty() and not g.skin.visible and life.bound[0].skin==g.skin.skin) and g.anim.has_animation("run"),"bound playable preset "+str(i))
+	for tab in [1,2,3]:
+		ui.set_category(tab)
+		for i in ui.LISTS[tab].size():
+			ui.preview(i)
+			check(is_instance_valid(ui.display),"gallery "+ui.LISTS[tab][i])
+			if tab==3:
+				for action in 3:
+					ui.play_reference(action)
+					check(ui.current_action and ui.anim.is_playing(),"source motion "+ui.current_action)
+	ui.set_category(0);ui.select_person(14)
+	for i in 9:ui.edit(i,1)
+	check(ui.draft.hair==1 and ui.draft.beard==1 and ui.draft.height==170 and ui.draft.chest==3 and ui.draft.skin==1,"interactive body controls")
+	check(life.bound[0].get_blend_shape_value(life.bound[0].find_blend_shape_by_name("Chest"))>.4,"shape value set on mesh")
+	ui.confirm()
+	var data=life.style.duplicate()
+	check(life.locked and not ui.visible and g.actor.visible and g.pawn.get_child(0).shape.height<1.79,"confirm and scale collider")
+	ui.open()
+	for key in [KEY_H,KEY_T,KEY_J,KEY_6,KEY_7,KEY_8]:press_key(key)
+	check(not ui.visible and data==life.style,"no editing after deployment")
+	g.store_game()
+	g.hp=1;g.restore()
+	check(g.hp>1 and data==life.style and not life.bound.is_empty(),"selected preset persists")
+	var original=g.pawn.position
+	var before=g.slots.knife
+	g.hp=0;life.tick(.2)
+	check(life.style.life==1 and g.hp==100 and g.pawn.position==g.START and life.style.id!=data.id and life.locked and not ui.visible,"death starts new life without creator")
+	check(before!="world" and g.slots.knife=="world" and g.drops.knife.position.distance_to(original)<1.1 and g.quick.count("")==5,"previous inventory remains at death site")
+	var after=life.style.duplicate()
+	g.restore()
+	check(g.note=="审核存档不完整" and life.style==after,"manual save cannot undo death")
+	g.restore(g.auto_path())
+	check(life.style==after and g.hp==100,"automatic save restores current life")
+	await wait_frames(2)
+
+func reload_key(down):
+	var key=InputEventKey.new();key.keycode=KEY_R;key.pressed=down
+	g.route_input(key)
+func firearm_checks():
+	var fx=g.guns
+	var m=fx.ammo[0]
+	g.slots.sling1="back1";g.slots.sling2="back2";g.quick=["sling1","sling2","","",""]
+	g.active="";g.refresh()
+	g.first=true;head(Vector3(2.,.02,9.),0,-.05)
+	press_key(KEY_1);fx.tick(1.);g.camera_tick(.2)
+	check(fx.equipped==0 and fx.views[0].visible and not g.hand_view.visible,"M4 view replaces generic arms")
+	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3)
+	check(fx.ads and g.focus,"right mouse sights")
+	mouse_press(MOUSE_BUTTON_LEFT)
+	check(m.rounds==29 and fx.live.size()==1 and fx.mode=="fire","M4 shot consumes one round")
+	mouse_press(MOUSE_BUTTON_LEFT);check(m.rounds==29,"no double shot during recoil")
+	fx.tick(.37)
+	check(fx.live.is_empty(),"shop wall stops projectile")
+	reload_key(true);fx.tick(.15);reload_key(false)
+	check(fx.mode=="reload" and m.rounds==29,"reload animation before transfer")
+	press_key(KEY_TAB);fx.tick(4.2)
+	check(g.inspection and m.rounds==29 and m.mags==[30,30],"opening bag cancels reload without ammo gain")
+	press_key(KEY_TAB)
+	reload_key(true);reload_key(false);fx.tick(4.)
+	check(m.rounds==30 and m.mags==[30,29],"retain partial magazine")
+	reload_key(true);fx.tick(.6);reload_key(false);fx.tick(2.)
+	check(not m.loaded and m.rounds==0 and m.mags==[30,29,30],"hold R removes magazine")
+	mouse_press(MOUSE_BUTTON_LEFT);check(m.rounds==0 and not fx.live,"no shot without magazine")
+	reload_key(true);reload_key(false);fx.tick(4.)
+	check(m.rounds==30 and m.mags==[29,30] and m.loaded,"empty reload seats full magazine")
+	press_key(KEY_2);fx.tick(1.);g.camera_tick(.3)
+	check(fx.equipped==1 and fx.views[1].visible and not fx.views[0].visible,"Romero independent rig")
+	mouse_press(MOUSE_BUTTON_LEFT)
+	check(fx.ammo[1].rounds==0 and fx.live.size()==6,"single charge fires pellet group")
+	fx.tick(1.2);reload_key(true);reload_key(false);fx.tick(4.)
+	check(fx.ammo[1].rounds==1 and fx.ammo[1].reserve==11,"Romero uses one reserve cartridge")
+	g.store_game();fx.ammo[1].rounds=0;g.restore()
+	check(fx.ammo[1].rounds==1 and fx.ammo[1].reserve==11 and fx.ammo[0].mags==[29,30],"two magazine types roundtrip")
+	var invalid={"guns":fx.ammo.duplicate(true)}
+	invalid.guns[1].reserve=13
+	check(not fx.valid(invalid),"reject duplicated shell save")
+	fx.tick(1.)
+	press_key(KEY_F);check(fx.mode=="inspect","F firearm inspection away from targets")
+	fx.tick(1.5);head(Vector3(2.,.02,5.46),0,-.22);press_key(KEY_F)
+	check(g.lock=="reach" and not fx.mode,"F door overrides gun inspection")
+	g.cancel()
+	await wait_frames(2)
+
+func floor_start(at,y=0.):
+	g.jumped=false
+	head(at,y,-.11);await wait_frames(2)
+	g.pawn.velocity=Vector3.DOWN;g.pawn.move_and_slide()
+func jump_case(label):
+	press_key(KEY_SPACE)
+	check(g.jumped and g.pawn.velocity.y>5 and g.lock=="",label)
+	g.pawn.velocity.y=1.
+	press_key(KEY_SPACE);check(is_equal_approx(g.pawn.velocity.y,1.),label+" no repeat")
+func traversal_checks():
+	var near_car=Vector3(-6.3,.003,11.41)
+	await floor_start(Vector3(-6.3,.003,13.5));jump_case("distant car jumps")
+	await floor_start(near_car,PI);jump_case("facing away jumps")
+	await floor_start(Vector3(-1.018,.003,8.2));jump_case("high wall jumps")
+	var roof=g.zone.collide(g.zone,Vector3(-6.3,2.41,9.5),Vector3(3,.14,2.98))
+	await floor_start(near_car);jump_case("low headroom rejects climb")
+	roof.free()
+	var crate=g.zone.collide(g.zone,Vector3(-6.3,.45,13.5),Vector3(1.6,.9,1.4))
+	await floor_start(Vector3(-6.3,.003,14.95))
+	press_key(KEY_SPACE)
+	check(g.lock=="climb","ordinary ledge climbs too")
+	var prior=g.first
+	press_key(KEY_H)
+	check(g.lock=="climb" and g.first!=prior,"change view while climbing")
+	if g.lock:press_key(KEY_ESCAPE)
+	check(not g.lock and not g.frozen,"Esc breaks climb")
+	crate.free();g.jumped=false;await wait_frames(2)
+
+func range_checks():
+	g.field_test=true
+	g.guns.restore({})
+	g.active="";g.refresh()
+	preload("res://field_test.gd").start(g)
+	check(g.active=="sling1" and g.quick.slice(0,3)==["sling1","sling2","axe"] and g.guns.equipped==0 and g.guns.mode=="","field kit ready")
+	var before=FileAccess.get_file_as_string(g.path_save())
+	var original=g.pawn.position
+	press_key(KEY_F5);press_key(KEY_F9)
+	check(FileAccess.get_file_as_string(g.path_save())==before and g.pawn.position==original,"field mode blocks save and restore")
+	await floor_start(original)
+	press_key(KEY_SPACE);g.timeline(.3);g.camera_tick(.1)
+	check(g.lock=="climb" and not g.hand_prop.visible and not g.guns.views[0].visible,"Space vaults even carrying rifle")
+	press_key(KEY_ESCAPE)
+	press_key(KEY_H)
+	g.camera_tick(.3)
+	check(g.first and g.guns.views[0].visible,"cancel vault restores viewmodel")
+	mouse_press(MOUSE_BUTTON_LEFT);g.guns.tick(.35)
+	reload_key(true);reload_key(false)
+	g.guns.tick(.6);press_key(KEY_H);g.camera_tick(.2)
+	check(g.guns.mode=="reload" and not g.first and g.guns.ammo[0].rounds==29,"toggle view keeps reload progress")
+	press_key(KEY_2);g.guns.tick(4.)
+	check(g.guns.equipped==1 and g.guns.ammo[0].rounds==29 and g.guns.ammo[0].mags==[30,30],"switch weapon interrupts reload")
+	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3)
+	check(g.cam.position.is_equal_approx(g.street.leaning_eye()) and g.guns.views[1].visible,"Romero aims from eye in third person")
+	press_key(KEY_3);g.camera_tick(.3)
+	check(g.active=="axe" and not g.guns.ads and not g.guns.views[1].visible,"axe clears firearm state")
+	var solve=g.rig.find_children("*","SkeletonModifier3D",false,false)[0]
+	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3);await wait_frames(4)
+	check(g.play.guarding and g.play.clip(false)=="brace" and solve.support_error<.04 and solve.primary_error<.04,"both wrists brace on axe handle")
+	g.play.click(false,false);press_key(KEY_H)
+	press_key(KEY_F);g.timeline(.31);g.camera_tick(.3)
+	check(g.lock=="present" and not g.held and g.pov_prop.visible,"inspect axe keeps single held mesh")
+	g.cancel();mouse_press(MOUSE_BUTTON_LEFT);g.timeline(.21);g.camera_tick(.3)
+	check(g.lock=="swing" and g.pov_prop.visible,"attack after inspection")
+	g.cancel();press_key(KEY_1);g.camera_tick(.3)
+	mouse_press(MOUSE_BUTTON_RIGHT)
+	check(g.guns.ads,"aim immediately after drawing")
+	reload_key(true);mouse_press(MOUSE_BUTTON_LEFT);reload_key(false);g.guns.tick(.8)
+	check(g.guns.mode=="" and g.guns.ammo[0].loaded and g.guns.ammo[0].rounds==28,"release R during shot cannot cause delayed unload")
+	g.field_test=false

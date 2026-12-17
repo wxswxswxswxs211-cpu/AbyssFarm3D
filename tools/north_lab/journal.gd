@@ -114,7 +114,7 @@ func setup(g):
 	radar.setup(game)
 	prompt=txt(hud,"",183,490,1000,44,Pixel.TITLE,BONE,true);outline(prompt)
 	msg=txt(hud,"",179,594,1008,40,Pixel.TITLE,AMBER,true);outline(msg)
-	help=txt(hud,"Tab   物品与任务      V   视角      Esc   菜单",358,648,650,31,Pixel.BODY,BONE,true);outline(help)
+	help=txt(hud,"Tab   物品与任务      H   视角      Esc   菜单",358,648,650,31,Pixel.BODY,BONE,true);outline(help)
 	bag=surface(self);bag.hide()
 	var shade=rect(bag,0,0,1366,768,"ffffff")
 	var blur=ShaderMaterial.new();blur.shader=Shader.new()
@@ -179,12 +179,12 @@ func setup(g):
 	pause=surface(self);pause.hide()
 	rect(pause,0,0,1366,768,"0d1015a5")
 	var sheet=popup(pause,333,145,700,478)
-	txt(sheet,"北 岸    /    暂 停",46,30,550,48,Pixel.TITLE)
+	txt(sheet,"TISHINA     /    暂 停",46,30,550,48,Pixel.TITLE)
 	var keymap = [
-		["移动","WASD"],["奔跑","Shift"],["跳跃","空格"],["交互","E"],["格挡","右键"],
-		["视角","V"],["背包","Tab"],["使用","R"],["手电","L"],["快捷栏","1-5"],
-		["人物","H"],["近看","O"],["发型","J"],["五官","6/7/8"],["换装","T"],
-		["修剪","K"],["昼夜","N"],["滤镜","P"],["折枝","B"],["蹲 / 趴","C / X"],["地图","M"]
+		["移动","WASD"],["冲刺","Shift"],["慢走","Ctrl"],["跳 / 爬","空格"],["装 / 卸","R"],
+		["蹲 / 趴","C / Z"],["探头","Q / E"],["环顾","Alt"],["视角","H"],["全屏","F11"],
+		["交互","F"],["背包","Tab"],["快捷栏","1-5"],["换手持","滚轮"],["收武器","X"],
+		["丢弃","G"],["手电","L"],["地图","M"],["近看","O"],["昼夜","N"]
 	]
 	for i in keymap.size():
 		var x=294 if i<10 else 497
@@ -215,7 +215,7 @@ func preview_stage():
 	turn=picture(bag,room.get_texture(),510,11,346,482)
 func avatar():
 	room.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	var key=str([game.female,game.slots,game.active,game.looks.profile()])
+	var key=str([game.identity.style,game.female,game.slots,game.active,game.looks.profile()])
 	if mannequin and outfit==key:return
 	outfit=key
 	if mannequin:mannequin.free()
@@ -284,7 +284,7 @@ func redraw_bag():
 	for i in 7:
 		flags[i].text=("●   " if game.goals[i] else "○   ")+["进入商店","取一份补给","戴上防寒手套","打开一罐食物","吃一份食物","到井边取水","喝水"][i]
 		flags[i].add_theme_color_override("font_color",Color(SEA if game.goals[i] else BONE))
-	title.text=("米拉" if game.female else "伊利亚")+"   /   拖动人物旋转"
+	title.text=(game.identity.display_name(game.identity.style.id) if game.identity.fitted else "米拉" if game.female else "伊利亚")+"   /   拖动人物旋转"
 	badge.text="长树枝   "+str(game.wild.long_wood)+"      短枝   "+str(game.wild.twigs)+"      树皮   "+str(game.wild.bark)
 	for i in 3:
 		var id=game.kit.equipped(game.kit.GROUPS[i])
@@ -299,7 +299,7 @@ func redraw_bag():
 		if k in ["gauze","mitt","wrap"]:buttons[k].visible=cut_target!=""
 		elif k=="wring":buttons[k].visible=cut_target=="" and game.active in game.kit.wet and game.kit.stage(game.active)>0
 		else:buttons[k].visible=game.life.nearby()>=0 or game.wild.near_camp() or game.wild.twigs>=2
-	tips.text="拖放物品  ·  双击使用  ·  1 到 5 切换手持\nB 折枝    G 堆放    Y 点火    R 使用手持物"
+	tips.text="拖放物品  ·  双击使用  ·  双击长木棍折枝\n1–5 或滚轮切换手持    G 丢弃    F 交互"
 	if cut_target:tips.text="选择一件制品，制作将消耗手持衣物"
 	if game.inspection:avatar()
 func status():
@@ -325,7 +325,7 @@ func clear_drag():
 	dragging="";rotating=false
 	ghost.hide()
 func _input(e):
-	if not game:return
+	if not game or game.creator.visible:return
 	var left=e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT
 	if game.frozen:
 		if e is InputEventMouseMotion or left:

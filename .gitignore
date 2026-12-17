@@ -30,3 +30,7 @@ builds/AbyssFarm3D_Demo_v0.7/*.exe
 builds/AbyssFarm3D_Demo_v0.7/*.pck
 tests/*.png
 tests/*.png.import
+
+builds/TISHINA_P3A/
+builds/TISHINA_P3B/
+builds/TISHINA_P3B.zip

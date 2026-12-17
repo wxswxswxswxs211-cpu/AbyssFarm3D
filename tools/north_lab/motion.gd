@@ -9,6 +9,11 @@ var atlas=false
 var struck=false
 var base=Vector3.ZERO
 var target=Vector3.ZERO
+var approach=Vector3.ZERO
+const CLIMB_REACH=1.22 # From the player's axis to the front face, in metres.
+const CLIMB_MIN=.48
+const CLIMB_MAX=1.58
+const LIFT_MARGIN=.055
 var defaults={}
 var restored_legacy_stoves=false
 func setup(game):
@@ -20,7 +25,7 @@ func edible():
 	return g.active in g.wild.ages or g.active.begins_with("can") or g.active.begins_with("supper")
 func posture(value,force=false):
 	var next=0 if stance==value and not force else value
-	var h=[1.795,1.32,.612][next]
+	var h=maxf(.58,[1.795,1.32,.612][next]*g.identity.factor())
 	var cs=g.pawn.get_child(0)
 	if next<stance and not force:
 		for d in [Vector3.ZERO,Vector3.LEFT*.23,Vector3.RIGHT*.23,Vector3.BACK*.23,Vector3.FORWARD*.23]:
@@ -45,7 +50,7 @@ func click(left,down):
 	if g.lock!="" or atlas or g.frozen or g.inspection:return
 	var melee=g.active in ["","knife"] or long_item()
 	if not left:
-		guarding=melee and stance==0;g.focus=not melee
+		guarding=melee and stance==0;g.focus=not melee or g.active==""
 	elif edible():
 		holding=g.active;hold=0.
 	elif melee and not guarding and stance==0:
@@ -66,23 +71,72 @@ func clip(moving):
 	if moving:return "run" if g.run else "walk"
 	if long_item():return "carry_long"
 	return "present" if g.active else "idle"
-func pace(moving,sprint,dt):
-	if g.energy<1.:exhausted=true
+func pace(moving,sprint,dt,walking=false):
+	if g.energy<.001:exhausted=true
 	if g.energy>=19.:exhausted=false
-	g.run=g.lock=="" and moving and sprint and stance==0 and not guarding and not exhausted
-	g.energy=clampf(g.energy+(-3. if g.run else 8.)*dt,0,100)
-	return 0. if g.lock else .66 if stance==2 else 1.25 if stance==1 or guarding else 4.85 if g.run else 2.18
+	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted
+	g.energy=clampf(g.energy+(-100./15. if g.run else 8.)*dt,0,100)
+	return 0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else 1.6 if walking else 6.2 if g.run else 3.4
+func _path_blocked(start:Vector3,finish:Vector3):
+	var pose=g.pawn.global_transform
+	pose.origin=start
+	return g.pawn.test_move(pose,finish-start,null,.0001)
+func _climb_path():
+	if stance!=0 or g.lock!="" or g.jumped or not g.pawn.is_on_floor():return {}
+	var feet:Vector3=g.pawn.position
+	var front=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
+	var probe=feet+Vector3.UP*(CLIMB_MIN-.08)
+	var face=g.cast(probe,probe+front*CLIMB_REACH)
+	if face.is_empty() or not face.collider is StaticBody3D:return {}
+	var normal:Vector3=face.normal
+	if absf(normal.y)>.1 or -normal.dot(front)<.65:return {}
+	normal=normal.slide(Vector3.UP).normalized()
+	var radius:float=g.pawn.get_child(0).shape.radius
+	# Find a standing spot just behind the lip, not the centre of a long vehicle.
+	var lip:Vector3=face.position
+	lip.y=feet.y
+	var spot=lip-normal*(radius+.09)
+	var top=g.cast(spot+Vector3.UP*(CLIMB_MAX+.05),spot+Vector3.UP*(CLIMB_MIN-.05))
+	if top.is_empty() or top.rid!=face.rid or top.normal.y<.95:return {}
+	var height:float=top.position.y-feet.y
+	if height<CLIMB_MIN or height>CLIMB_MAX:return {}
+	# A fence, a narrow post or the corner of a prop cannot support both feet.
+	var side=normal.cross(Vector3.UP)
+	for axis in [side,-side,-normal,normal]:
+		var p=top.position+axis*radius*.9
+		var support=g.cast(p+Vector3.UP*.05,p-Vector3.UP*.05)
+		if support.is_empty() or support.rid!=face.rid or support.normal.y<.95:return {}
+	# Sweep the actual standing capsule through each phase, including headroom.
+	var step=lip+normal*(radius+.035)+Vector3.UP*.012
+	var end=top.position+Vector3.UP*.012
+	var high=end+Vector3.UP*LIFT_MARGIN
+	var lift=Vector3(step.x,high.y,step.z)
+	if _path_blocked(feet+Vector3.UP*.012,step) or _path_blocked(step,lift):return {}
+	if _path_blocked(lift,high) or _path_blocked(high,end):return {}
+	return {"step":step,"end":end}
+func landing():
+	return _climb_path().get("end")
 func mount():
-	if stance!=0 or not g.pawn.is_on_floor() or g.pawn.position.distance_to(g.zone.WRECK)>2.99:return
-	base=g.pawn.position;target=g.zone.WRECK+Vector3.UP*1.498
-	if not g.cast(g.eye(),target+Vector3.UP*.65).is_empty() or not g.cast(target,target+Vector3.UP*1.8).is_empty():return
+	var path=_climb_path()
+	if path.is_empty():return false
+	base=g.pawn.position;approach=path.step;target=path.end
 	g.pawn.velocity=Vector3.ZERO
-	clear();g.sequence("climb")
+	clear()
+	return g.sequence("climb")
+func jump_or_climb():
+	if stance!=0 or g.lock!="" or g.jumped or not g.pawn.is_on_floor():return
+	if not mount():
+		g.pawn.velocity.y=5.54
+		g.jumped=true
 func timed():
 	if g.lock=="climb":
-		var a=g.elapsed/1.42
-		g.pawn.position=base.lerp(target,smoothstep(.49,.99,a))
-		g.pawn.position.y=lerpf(base.y,target.y,smoothstep(.09,.59,a))+.079*sin(PI*clampf(a,0.,1.))
+		var a=g.elapsed/g.anim.get_animation("climb").length
+		var high=target+Vector3.UP*LIFT_MARGIN
+		var lift=Vector3(approach.x,high.y,approach.z)
+		var pos=base.lerp(approach,smoothstep(0.,.19,a))
+		pos=pos.lerp(lift,smoothstep(.19,.56,a))
+		pos=pos.lerp(high,smoothstep(.56,.87,a))
+		g.pawn.position=pos.lerp(target,smoothstep(.87,.98,a))
 	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(.373 if g.lock=="swing" else .232):
 		struck=true;g.life.hit()
 func load_state(d):
@@ -108,6 +162,8 @@ func load_state(d):
 	if not d.scene.drops is Dictionary:return false
 	for id in d.scene.drops:
 		if id not in g.kit.storage or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false
+		for n in d.scene.drops[id]:
+			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n) or absf(n)>10000.:return false
 	var taken=[]
 	for id in d.items:
 		var at=d.items[id]
@@ -122,6 +178,7 @@ func load_state(d):
 			var n=int(at.substr(1))
 			if n<0 or n>41 or g.kit.GROUPS[mini(n/12,2)] not in d.items.values():return false
 	for id in d.quick+[d.active]:
+		if not id is String:return false
 		if id!="" and d.items.get(id,"used") in ["used","world"]:return false
 	restored_legacy_stoves=not d.scene.fires.is_empty() and d.scene.fires[0].size()==3
 	d.scene.fires=canonical_fires

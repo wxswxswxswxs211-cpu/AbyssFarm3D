@@ -70,6 +70,23 @@ func make_asset(id:String)->Node3D:
 					if id.begins_with("tree") or mat.transparency!=0:
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=0.42
+		if id=="ref_m4":
+			# FBX used a non-baked mesh scale. Preserve the top of each mag
+			# relative to its animated socket while restoring the grip width.
+			for key in ["Mag1","Mag2"]:
+				var mag=n.find_child(key,true,false)
+				if mag:
+					var b=mag.get_aabb()
+					var top=b.get_center()-Vector3.BACK*b.size.z*.5
+					var fixed=mag.transform*top
+					mag.scale*=Vector3(5.25,3.43,3.55)
+					mag.position+=fixed-mag.transform*top
+					for bullet in mag.get_children():
+						if bullet is MeshInstance3D:bullet.hide()
+		if id=="ref_romero":
+			# GLTFDocument imports the Weapon attachment translation but loses its local rotation.
+			var barrel=n.find_child("ScatterGun",true,false)
+			if barrel:barrel.quaternion=Quaternion(.748079,-.214206,.118147,.616875).normalized()
 		var scene=PackedScene.new()
 		for child in n.find_children("*","",true,false):child.owner=n
 		err=scene.pack(n)

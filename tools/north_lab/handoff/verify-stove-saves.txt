@@ -1,0 +1,26 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+PASS  108-format JSON accepted by actual motion.load_state
+PASS  exact remaining time, kindling, flame, and legacy relight eligibility
+PASS  legacy file bytes unchanged
+PASS  inventory and quick links unchanged
+PASS  actual life.restore keeps a low-fuel active stove visibly lit
+PASS  existing dropped item location preserved
+PASS  stopped legacy stove with more than 20 seconds can relight without adding fuel
+PASS  unlit historical stove with fuel keeps it, without inventing tinder
+PASS  twigs alone do not ignite
+PASS  183-format loaded false is not inferred away
+PASS  multiple modern tinder loads do not turn into wood
+PASS  next explicit save still uses four fields
+PASS  mixed schemas rejected
+PASS  truncated stove tuple rejected
+PASS  wrong stove count rejected
+PASS  numeric string rejected
+PASS  negative fuel rejected
+PASS  nonfinite fuel rejected
+PASS  non-boolean flags rejected
+PASS  impossible burning empty stove rejected
+PASS  impossible modern burning with no load rejected
+PASS  bad hotbar rejects load without mutating pending rows or current stoves
+PASS  older v3 grip migration still works
+RESULT 23 checks, 0 failures

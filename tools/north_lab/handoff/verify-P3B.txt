@@ -1,0 +1,366 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+LOAD 104 bounds [P: (-0.648394, -0.00044, -0.451092), S: (1.296787, 1.831748, 0.578497)] animation ["brace", "carry_long", "climb", "crawl", "drink", "duck", "eat", "fill", "guard", "idle", "jump", "low", "open_can", "present", "prone", "punch", "reach", "run", "snack", "swing", "take", "walk"]
+PASS  native pixel typeface loaded
+PASS  pixel glyphs: CJK, Latin, digits, Cyrillic and marks
+PASS  UI uses whole pixel font sizes
+PASS  street geometry, including repeated scenery
+PASS  clear upper HUD and hidden empty quick slots
+PASS  player centered and north ahead
+PASS  compass rotates with yaw
+PASS  indoor map and tracking
+PASS  outdoor map and live meters
+PASS  model bank
+PASS  audio
+PASS  metre scale
+PASS  false idle
+PASS  false walk
+PASS  false run
+PASS  false jump
+PASS  false reach
+PASS  false take
+PASS  false eat
+PASS  false drink
+PASS  false open_can
+PASS  false fill
+PASS  false present
+PASS  false snack
+PASS  false low
+PASS  false duck
+PASS  false crawl
+PASS  false prone
+PASS  false guard
+PASS  false punch
+PASS  false brace
+PASS  false swing
+PASS  false carry_long
+PASS  false climb
+PASS  true idle
+PASS  true walk
+PASS  true run
+PASS  true jump
+PASS  true reach
+PASS  true take
+PASS  true eat
+PASS  true drink
+PASS  true open_can
+PASS  true fill
+PASS  true present
+PASS  true snack
+PASS  true low
+PASS  true duck
+PASS  true crawl
+PASS  true prone
+PASS  true guard
+PASS  true punch
+PASS  true brace
+PASS  true swing
+PASS  true carry_long
+PASS  true climb
+PASS  select door exterior
+PASS  closed door collision
+PASS  open action
+PASS  open passage
+PASS  walk through entrance
+PASS  operate interior side
+PASS  door obstruction
+PASS  close from inside
+PASS  both visible within reach
+PASS  wrong equipment rejected
+PASS  single pickup
+PASS  leave other can
+PASS  gloves slot
+PASS  bind hotbar
+PASS  sealed food needs opener
+PASS  closed cupboard hides supplies
+PASS  expose shelf
+PASS  drag opener
+PASS  drag flask
+PASS  wear cap
+PASS  hold in hand
+PASS  stow from hand
+PASS  tasks page
+PASS  drag to quick slot
+PASS  cancel opening
+PASS  open only once
+PASS  interrupt
+PASS  consume once through view change
+PASS  pump prompt
+PASS  begin fill
+PASS  pumping stream
+PASS  cancel before filled
+PASS  one fill and cannot overfill
+PASS  abort drink
+PASS  drink and retain flask
+PASS  refill pet
+PASS  refill glass
+PASS  inspect opener
+PASS  inspect pet
+PASS  inspect glass
+PASS  inspect flask
+PASS  inspect cap
+PASS  inspect glove
+PASS  inspect shirt
+PASS  inspect trousers
+PASS  inspect shoes
+PASS  footstep set counts
+PASS  animal clips
+PASS  body morphs
+PASS  wardrobe and profile
+PASS  offline hair growth
+PASS  haircut
+PASS  preview never consumes
+PASS  medical supply
+PASS  tree and ground fruit
+PASS  rotten and dried
+PASS  fruit consumed
+PASS  fruit regrows
+PASS  split long branch
+PASS  stack sticks
+PASS  no ignition without supply
+PASS  kindling
+PASS  stoke and burn
+PASS  lighter
+PASS  save round trip
+PASS  state restored
+PASS  outdoor save round trip
+PASS  burnout
+PASS  isolation
+PASS  live bag
+PASS  bag numeric vitals replace radar
+PASS  rotate mannequin
+PASS  close inventory
+PASS  pause menu
+PASS  reject duplicate slots
+PASS  v3 hand link migration
+PASS  nine hearths for ten interiors
+PASS  no phantom capacity
+PASS  map denied before pickup
+PASS  map reachable
+PASS  map on
+PASS  backpack changes capacity
+PASS  clothing on floor
+PASS  full bag refusal is atomic
+PASS  rehoming on unequip
+PASS  knife reachable
+PASS  back props reachable
+PASS  both back attachments
+PASS  no visible duplicate of held gear
+PASS  drag recipe bound to actual item
+PASS  single craft replaces link
+PASS  mitt wearable
+PASS  wrap wearable
+PASS  wrap distance wear
+PASS  shoe durability
+PASS  damp
+PASS  wet
+PASS  soaked cooling
+PASS  shoes not wringable
+PASS  shop roof
+PASS  wring off body
+PASS  shop stove reachable
+PASS  kindling alone insufficient
+PASS  stove lit
+PASS  heat dries shoes
+PASS  long stick crafting
+PASS  unarmed block
+PASS  right hand strike
+PASS  single hit event
+PASS  long prop guard
+PASS  one meat drop
+PASS  skewer consumes meat once
+PASS  leaving heat cancels roast
+PASS  cooked
+PASS  short click does not eat
+PASS  hold to eat
+PASS  meal returns utensil
+PASS  survival state persisted
+PASS  hearth burnout
+PASS  crouch
+PASS  prone
+PASS  sprint still available after 8 seconds
+PASS  old climb key inactive
+PASS  near edge offers Space
+PASS  animated climb
+PASS  cancel returns safely
+PASS  mount completes
+PASS  distant car jumps
+PASS  distant car jumps no repeat
+PASS  facing away jumps
+PASS  facing away jumps no repeat
+PASS  high wall jumps
+PASS  high wall jumps no repeat
+PASS  low headroom rejects climb
+PASS  low headroom rejects climb no repeat
+PASS  ordinary ledge climbs too
+PASS  change view while climbing
+PASS  Esc breaks climb
+PASS  crow altitude
+PASS  crow lands
+PASS  108 file restored through real load path
+PASS  108 kindling at threshold preserved
+PASS  108 save includes new loot after load
+PASS  load leaves original save byte-identical
+PASS  older files retain unobstructed cabin entrances
+PASS  explicit F5 converts legacy rows and saves doors
+PASS  mixed hearths rejected before changing live game
+PASS  impossible door angle refused
+PASS  no simultaneous ground and held cupboard item
+PASS  malformed coordinates cannot teleport a prop
+PASS  four-field roundtrip
+PASS  jog and quiet walk
+PASS  sprint at 6.2 m/s
+PASS  15 second sprint budget
+PASS  sprint recovery
+PASS  C crouch
+PASS  Z prone
+PASS  Z stand
+PASS  middle mouse view change
+PASS  1 selects slung weapon
+PASS  X returns weapon to sling
+PASS  X draws last weapon
+PASS  wheel wraps to last link
+PASS  wheel skips gaps
+PASS  bag blocks world input
+PASS  G removes held link exactly once
+PASS  closed cabinet cannot hide dropped opener outside
+PASS  drop survives real save and reload
+PASS  F recovers dropped prop and clears override
+PASS  closed cabin blocks passage 0
+PASS  E no longer opens cabin 0
+PASS  F opens before inspection 0
+PASS  closing pauses against player
+PASS  door closes after clearance
+PASS  closed cabin blocks passage 1
+PASS  E no longer opens cabin 1
+PASS  F opens before inspection 1
+PASS  closed cabin blocks passage 2
+PASS  E no longer opens cabin 2
+PASS  F opens before inspection 2
+PASS  closed cabin blocks passage 3
+PASS  E no longer opens cabin 3
+PASS  F opens before inspection 3
+PASS  closed cabin blocks passage 4
+PASS  E no longer opens cabin 4
+PASS  F opens before inspection 4
+PASS  far-bank door pauses for inside player in swing arc
+PASS  close far-bank cabin after stepping back
+PASS  closed cabin blocks passage 5
+PASS  E no longer opens cabin 5
+PASS  F opens before inspection 5
+PASS  closed cabin blocks passage 6
+PASS  E no longer opens cabin 6
+PASS  F opens before inspection 6
+PASS  closed cabin blocks passage 7
+PASS  E no longer opens cabin 7
+PASS  F opens before inspection 7
+PASS  closed cabin blocks passage 8
+PASS  E no longer opens cabin 8
+PASS  F opens before inspection 8
+PASS  independent cabin states retained
+PASS  local supplies reachable in cabin 0
+PASS  take actual tin from desk
+PASS  saved home does not replenish collected tin
+PASS  local supplies reachable in cabin 1
+PASS  local supplies reachable in cabin 2
+PASS  local supplies reachable in cabin 3
+PASS  local supplies reachable in cabin 4
+PASS  local supplies reachable in cabin 5
+PASS  local supplies reachable in cabin 6
+PASS  local supplies reachable in cabin 7
+PASS  local supplies reachable in cabin 8
+PASS  first entry opens character selection
+PASS  bound playable preset 0
+PASS  bound playable preset 1
+PASS  bound playable preset 2
+PASS  bound playable preset 3
+PASS  bound playable preset 4
+PASS  bound playable preset 5
+PASS  bound playable preset 6
+PASS  bound playable preset 7
+PASS  bound playable preset 8
+PASS  bound playable preset 9
+PASS  bound playable preset 10
+PASS  bound playable preset 11
+PASS  bound playable preset 12
+PASS  bound playable preset 13
+PASS  bound playable preset 14
+PASS  bound playable preset 15
+PASS  bound playable preset 16
+PASS  bound playable preset 17
+PASS  bound playable preset 18
+PASS  bound playable preset 19
+PASS  bound playable preset 20
+PASS  bound playable preset 21
+PASS  bound playable preset 22
+PASS  bound playable preset 23
+PASS  bound playable preset 24
+PASS  bound playable preset 25
+PASS  bound playable preset 26
+PASS  bound playable preset 27
+PASS  bound playable preset 28
+PASS  bound playable preset 29
+PASS  bound playable preset 30
+PASS  bound playable preset 31
+PASS  bound playable preset 32
+PASS  bound playable preset 33
+PASS  bound playable preset 34
+PASS  bound playable preset 35
+PASS  bound playable preset 36
+PASS  bound playable preset 37
+PASS  gallery cast_06_00
+PASS  gallery cast_14_00
+PASS  gallery tool_fire_axe
+PASS  gallery tool_baseball_bat
+PASS  gallery tool_katana
+PASS  gallery tool_machete
+PASS  gallery tool_police_baton
+PASS  gallery ref_m4
+PASS  source motion Armature|Idle|BaseLayer
+PASS  source motion Armature|Reload|BaseLayer
+PASS  source motion Armature|Reload_Empty|BaseLayer
+PASS  gallery ref_romero
+PASS  source motion ETJ-SingleShotgun__1stperson_2hrAim
+PASS  source motion ETJ-SingleShotgun__1stperson_2hrReloadJ
+PASS  source motion ETJ-SingleShotgun__1stperson_2hrAimIS
+PASS  interactive body controls
+PASS  shape value set on mesh
+PASS  confirm and scale collider
+PASS  no editing after deployment
+PASS  selected preset persists
+PASS  death starts new life without creator
+PASS  previous inventory remains at death site
+PASS  manual save cannot undo death
+PASS  automatic save restores current life
+PASS  M4 view replaces generic arms
+PASS  right mouse sights
+PASS  M4 shot consumes one round
+PASS  no double shot during recoil
+PASS  shop wall stops projectile
+PASS  reload animation before transfer
+PASS  opening bag cancels reload without ammo gain
+PASS  retain partial magazine
+PASS  hold R removes magazine
+PASS  no shot without magazine
+PASS  empty reload seats full magazine
+PASS  Romero independent rig
+PASS  single charge fires pellet group
+PASS  Romero uses one reserve cartridge
+PASS  two magazine types roundtrip
+PASS  reject duplicated shell save
+PASS  F firearm inspection away from targets
+PASS  F door overrides gun inspection
+PASS  field kit ready
+PASS  field mode blocks save and restore
+PASS  Space vaults even carrying rifle
+PASS  cancel vault restores viewmodel
+PASS  toggle view keeps reload progress
+PASS  switch weapon interrupts reload
+PASS  Romero aims from eye in third person
+PASS  axe clears firearm state
+PASS  both wrists brace on axe handle
+PASS  inspect axe keeps single held mesh
+PASS  attack after inspection
+PASS  aim immediately after drawing
+PASS  release R during shot cannot cause delayed unload
+RESULT 362 checks, 0 failures

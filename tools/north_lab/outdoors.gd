@@ -78,6 +78,7 @@ func update(dt):
 		if g.slots[id]=="used":
 			clocks[id]+=dt
 			if clocks[id]>=155.:
+				g.drops[id].position=g.WORLD[id][2]
 				clocks[id]=0.;ages[id]=0.;g.slots[id]="world";g.drops[id].show();color_fruit(id)
 		else:
 			var before=state(id)
@@ -113,13 +114,15 @@ func gather(which):
 		var i=int(which.substr(4))
 		if found[i]>0:return
 		found[i]=80.;long_wood+=1;g.slots[id]=where;g.refresh()
-		g.notify("长树枝  × "+str(long_wood)+"     B  折成两段")
-func split():
-	if long_wood<1:g.notify("靠近灌木，按 E 收集长树枝");return
+		g.notify("长树枝  × "+str(long_wood)+"     双击长木棍折成两段")
+func split(preferred=""):
+	if long_wood<1:g.notify("靠近灌木，按 F 收集长树枝");return
 	var id=g.active if g.active.begins_with("pole") else g.kit.first("pole")
-	if id:g.consume(id)
+	if preferred:id=preferred
+	if not id.begins_with("pole") or not g.owns(id):return
+	g.consume(id)
 	long_wood-=1;twigs+=2
-	g.notify("短树枝  × "+str(twigs)+"     G  堆放或添柴")
+	g.notify("短树枝  × "+str(twigs)+"     Tab  堆放或添柴")
 func stack():
 	if twigs<1:g.notify("需要短树枝，先在灌木旁收集长枝");return
 	if fuel==0.:
@@ -131,7 +134,7 @@ func stack():
 	elif not near_camp():g.notify("请回到已有火堆添柴");return
 	var amount=mini(twigs,2)
 	fuel+=amount*45.;twigs-=amount;refresh_camp()
-	g.notify("火堆   "+str(ceili(fuel))+" 秒    Y  点燃或熄灭")
+	g.notify("火堆   "+str(ceili(fuel))+" 秒    F  点燃或熄灭")
 func spark():
 	if not near_camp():g.notify("先在身前堆放树枝，或走近已有火堆");return
 	if not burning and not (g.owns("flip") or g.owns("lighter")):

@@ -18,6 +18,7 @@ func init(game):
 	face_mat.shader.code="""shader_type spatial;
 	render_mode cull_disabled;
 	uniform bool mira;
+	uniform vec3 complexion:source_color=vec3(1.0);
 	uniform sampler2D atlas:source_color,filter_nearest_mipmap;
 	void fragment(){
 		vec3 tex=texture(atlas,UV).rgb;
@@ -35,7 +36,7 @@ func init(game):
 			if (abs(xy.x-378.0)<1.68 && abs(d-8.0)<2.3)tex=vec3(.036,.028,.019);
 			if (abs(xy.x-376.8)<.8 && abs(d-8.0)<5.)tex=vec3(.06,.042,.035);
 		}
-		ALBEDO=tex;
+		ALBEDO=tex*complexion;
 	}"""
 func profile():
 	return profiles[int(g.female)]
@@ -54,8 +55,9 @@ func grow(dt):
 	var factor=clampf(p.age/172800.,0.,1.)
 	hair.basis=socket_frame*Basis.from_scale(Vector3(1.,1.+factor*.26,1.))
 	hair.position=hair.basis.orthonormalized()*Vector3.DOWN*.065*factor
-	beard.visible=not g.female and p.trim>14400. and g.slots.mask!="face"
-	beard.basis=socket_frame*Basis.from_scale(Vector3(1.,.49+p.trim/250000.,1.))
+	var preset=g.identity.style.beard if g.identity.fitted else 0
+	beard.visible=(preset>0 or (not g.female and p.trim>14400.)) and g.slots.mask!="face"
+	beard.basis=socket_frame*Basis.from_scale(Vector3(.89+.045*preset,.49+.275*preset+p.trim/250000.,1.))
 func dress():
 	var p=profile()
 	for i in 3:hair.get_child(i).visible=int(p.hair)==i
@@ -92,6 +94,7 @@ func edit(k):
 		KEY_K:
 			if not g.owns("scissors"):g.notify("先在店里找到剪刀");return
 			p.age=0.;p.trim=0.;p.hair=0
+			g.identity.style.beard=0;g.identity.style.hair=1
 			g.notify("已剪短头发" if g.female else "已修剪头发和胡子")
 	dress()
 func save_data():

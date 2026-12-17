@@ -1,9 +1,9 @@
 config_version=5
 
 [application]
-config/name="北岸  /  第十二号楼 · 交互审核"
+config/name="TISHINA"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="AbyssFarm3D_North_Review"
+config/custom_user_dir_name="TISHINA_Street_Playtest"
 run/main_scene="res://review.tscn"
 config/features=PackedStringArray("4.8","Forward Plus")
 

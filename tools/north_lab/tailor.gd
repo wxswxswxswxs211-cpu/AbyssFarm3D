@@ -41,7 +41,7 @@ func setup(game):
 	add("sling1","长枪 A","sling1",.913,"world",Vector3(-3.45,.02,1.85),"back1")
 	add("sling2","长枪 B","sling2",1.04,"world",Vector3(-3.42,.02,2.14),"back2")
 	add("knife","小刀","utility",.233,"world",Vector3(-.52,.854,-.95))
-	add("axe","斧头","hatchet",.576,"world",Vector3(-1.24,.035,2.75))
+	add("axe","消防斧","tool_fire_axe",.805,"world",Vector3(-1.24,.035,2.75))
 	for i in 6:
 		var n=str(i)
 		var pos=[Vector3(-1.32,.016,1.37),Vector3(-1.69,.017,1.51),Vector3(-1.05,.016,1.87),Vector3(-12.9,.035,-1.),Vector3(13.6,.035,-2.),Vector3(1.4,.035,24.)][i]
