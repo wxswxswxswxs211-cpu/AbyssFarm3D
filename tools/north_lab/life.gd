@@ -187,6 +187,27 @@ func data():
 		if g.slots[id]=="world":
 			var p=g.drops[id].position;drops[id]=[p.x,p.y,p.z]
 	return {"fires":fires,"dead":dead,"timers":chopped,"drops":drops}
+# Both historical audit releases wrote version 4, but had different stove tuples.
+# Return a fresh canonical copy; callers must validate the rest of the save first.
+static func normalize_stoves(rows: Array, count: int):
+	if rows.size()!=count:return null
+	var width=0
+	var output=[]
+	for row in rows:
+		if not row is Array or row.size() not in [3,4]:return null
+		if width==0:width=row.size()
+		elif width!=row.size():return null
+		var time_left=row[0]
+		if (not time_left is float and not time_left is int) or not is_finite(float(time_left)) or time_left<0:return null
+		if not row[1] is bool or not row[2] is bool:return null
+		if width==4 and not row[3] is bool:return null
+		# In 108, a stopped stove could relight only above 20 seconds.
+		# An already burning stove must keep its flame even below that threshold.
+		var loaded=row[3] if width==4 else (row[2] or time_left>20.)
+		if row[2] and (time_left<=0 or not row[1] or not loaded):return null
+		output.append([float(time_left),row[1],row[2],loaded])
+	return output
+
 func restore(d):
 	cooking=0.;roast_id=""
 	for i in stoves.size():

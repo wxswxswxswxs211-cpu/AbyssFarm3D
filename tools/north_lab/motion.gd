@@ -10,6 +10,7 @@ var struck=false
 var base=Vector3.ZERO
 var target=Vector3.ZERO
 var defaults={}
+var restored_legacy_stoves=false
 func setup(game):
 	g=game
 	defaults=JSON.parse_string(JSON.stringify({"kit":g.kit.data(),"life":g.life.data(),"items":g.slots}))
@@ -85,6 +86,7 @@ func timed():
 	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(.373 if g.lock=="swing" else .232):
 		struck=true;g.life.hit()
 func load_state(d):
+	restored_legacy_stoves=false
 	if d.version==3:
 		for id in g.kit.storage:d.items[id]=defaults.items[id]
 		var held=d.items.find_key("grip")
@@ -101,8 +103,8 @@ func load_state(d):
 	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(g.kit.wet.keys()) or not d.clothes.soles.has_all(g.kit.soles.keys()):return false
 	for k in ["dead","timers","fires"]:
 		if not d.scene[k] is Array or d.scene[k].size()!=defaults.life[k].size():return false
-	for row in d.scene.fires:
-		if not row is Array or row.size()!=4:return false
+	var canonical_fires=g.life.normalize_stoves(d.scene.fires,defaults.life.fires.size())
+	if canonical_fires==null:return false
 	if not d.scene.drops is Dictionary:return false
 	for id in d.scene.drops:
 		if id not in g.kit.storage or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false
@@ -121,4 +123,6 @@ func load_state(d):
 			if n<0 or n>41 or g.kit.GROUPS[mini(n/12,2)] not in d.items.values():return false
 	for id in d.quick+[d.active]:
 		if id!="" and d.items.get(id,"used") in ["used","world"]:return false
+	restored_legacy_stoves=not d.scene.fires.is_empty() and d.scene.fires[0].size()==3
+	d.scene.fires=canonical_fires
 	return true

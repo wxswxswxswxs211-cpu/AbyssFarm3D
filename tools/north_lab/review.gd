@@ -659,7 +659,8 @@ func restore():
 	food=int(d.food);energy=d.energy;zone.daylight(d.night)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
 	lit=d.light;flash.visible=lit
-	pawn.rotation.y=yaw;actor_change();camera_tick(.1);notify("已恢复审核进度")
+	pawn.rotation.y=yaw;actor_change();camera_tick(.1)
+	notify("已读取旧审核存档，原文件未改" if play.restored_legacy_stoves else "已恢复审核进度")
 func bag_preview():
 	await get_tree().physics_frame
 	pawn.position=Vector3(1.7,0,1.351);first=true;pitch=-.35;yaw=0.
