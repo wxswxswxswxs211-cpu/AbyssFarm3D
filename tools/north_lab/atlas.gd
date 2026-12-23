@@ -1,6 +1,17 @@
 extends Control
 const Pixel=preload("res://pixel.gd")
 var game
+var region_page=false
+var regional=preload("res://north_index.gd").new()
+
+func page_input(key):
+	if key in [KEY_PAGEUP,KEY_PAGEDOWN]:
+		region_page=not region_page
+	elif region_page and key in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
+		regional.step(-1 if key in [KEY_UP,KEY_LEFT] else 1)
+	else:return
+	queue_redraw()
+
 const ink=Color("363b35")
 const rust=Color("883b2b")
 func plot(p):
@@ -8,6 +19,9 @@ func plot(p):
 func tag(at,s,color=ink,sz=12):
 	draw_string(Pixel.face(),at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,color)
 func _draw():
+	if region_page:
+		regional.paint(self)
+		return
 	draw_rect(Rect2(0,0,1366,768),Color("101413b0"))
 	draw_rect(Rect2(115,48,1136,674),Color("bcb59c"))
 	draw_rect(Rect2(134,64,1098,642),ink,false,2)
@@ -20,7 +34,7 @@ func _draw():
 		draw_line(Vector2(148,y),Vector2(1217,y),Color("38332231"))
 		tag(Vector2(150,y+15),char(65+i))
 	tag(Vector2(158,100),"北岸   /   站前街",ink,24)
-	tag(Vector2(952,98),"街区索引    01      M  或  Esc  收起")
+	tag(Vector2(794,98),"PgUp / PgDn   北岸全图      M / Esc   收起",ink,14)
 	draw_line(Vector2(151,430),Vector2(1214,430),Color("8c8774"),100)
 	draw_dashed_line(Vector2(151,430),Vector2(1214,430),Color("dbd6c2"),2,15)
 	for p in game.ui.radar.trees:

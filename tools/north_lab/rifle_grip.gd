@@ -21,7 +21,7 @@ func attach(rig:Skeleton3D):
 	middle_tip=rig.find_bone("LeftHandMiddle2")
 	thumb=rig.find_bone("LeftHandThumb2")
 	if -1 in [receiver,primary,support,trigger,ring,index_tip,middle_tip,thumb]:
-		free()
+		queue_free()
 		return
 	rig.add_child(self)
 

@@ -28,14 +28,33 @@ func long_item():
 	return g.active=="axe" or g.active.begins_with("pole") or g.active.begins_with("spear")
 func edible():
 	return g.active in g.wild.ages or g.active.begins_with("can") or g.active.begins_with("supper")
+# Query the full volume above the feet, including the diagonal corners that
+# discrete rays miss. Exclude the existing pawn and leave floor contact alone.
+var headroom_shape=CapsuleShape3D.new()
+func can_rise(h):
+	var old=g.pawn.get_child(0).shape
+	var feet:Vector3=g.pawn.global_position
+	var radius:float=old.radius
+	# Start at the old upper hemisphere, even for the 0.58 m prone capsule.
+	var bottom=maxf(.002,old.height-2.*radius)
+	headroom_shape.radius=radius
+	headroom_shape.height=maxf(2.*radius,h-bottom)
+	var q=PhysicsShapeQueryParameters3D.new()
+	q.shape=headroom_shape
+	q.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*(h-headroom_shape.height*.5))
+	var excluded:Array[RID]=[g.pawn.get_rid()]
+	q.exclude=excluded
+	q.collision_mask=g.pawn.collision_mask
+	return g.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+
 func posture(value,force=false):
 	if not force and g.jumped:return
 	var next=0 if stance==value and not force else value
 	var h=maxf(.58,[1.795,1.32,.612][next]*g.identity.factor())
 	var cs=g.pawn.get_child(0)
-	if next<stance and not force:
-		for d in [Vector3.ZERO,Vector3.LEFT*.23,Vector3.RIGHT*.23,Vector3.BACK*.23,Vector3.FORWARD*.23]:
-			if not g.cast(g.eye()+d,g.pawn.position+Vector3.UP*h+d).is_empty():g.notify("头顶空间不足");return
+	if next<stance and not force and not can_rise(h):
+		g.notify("头顶空间不足")
+		return
 	stance=next
 	landing_time=0.
 	cs.shape.height=h;cs.position.y=h*.5
@@ -47,7 +66,9 @@ func map_toggle():
 	if g.lock!="" or g.inspection or g.frozen:return
 	if not g.owns("paper") and not atlas:g.notify("还没找到地图，去店内桌上看看");return
 	clear();atlas=not atlas
+	g.ui.atlas.region_page=false
 	g.ui.atlas.visible=atlas
+	g.ui.status()
 	if atlas:g.ui.atlas.queue_redraw()
 func click(left,down):
 	if not down:

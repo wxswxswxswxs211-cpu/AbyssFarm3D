@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3E · 动作与纸图
+
+参见[验证记录与限制](../../docs/北岸P3E动作与纸图.md)。在带 art 的独立目录使用 Godot 4.8。隔离用户目录后运行 `--headless -- --check`、`--headless --script res://verify_north_paper.gd` 和 `--headless --script res://verify_stove_saves.gd`。预建 proof 目录后用 `-- --stride` 和 `-- --motion` 对照实机。正式包也要检查完整日志，不能只看退出码和 RESULT。
+
 ## P3D · 试枪与试穿
 
 [变更和复测](../../docs/北岸P3D逐项记录.md)。在带 art 的独立工程目录、隔离用户目录下运行。Godot 4.8 的 `--headless -- --check` 含 484 项。用 `-- --motion` 在图形模式下采样换弹、双手、投影和动门弹孔，预先创建可写的 proof 目录。新增 `-- --fitting`，保留 `-- --range` 与 `-- --dusk`。弹孔需要支持 Decal 的渲染方式，检查脚本不能替代实机画面检查。

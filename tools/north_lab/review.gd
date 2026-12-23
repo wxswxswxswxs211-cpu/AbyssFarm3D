@@ -556,6 +556,7 @@ func route_input(e):
 			return
 		if e.keycode==KEY_M or play.atlas:
 			if e.keycode in [KEY_M,KEY_ESCAPE]:play.map_toggle()
+			elif play.atlas:ui.atlas.page_input(e.keycode)
 			return
 		if e.keycode==KEY_ESCAPE:
 			play.clear();street.reset_view()

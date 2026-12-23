@@ -41,4 +41,12 @@ func run(g):
 	g.camera_tick(.4)
 	g.cam.look_at_from_position(g.pawn.position+Vector3(1.85,.44,-.92),g.pawn.position+Vector3.UP*.34)
 	await photo(g,"armedprone")
+	g.slots.paper="p3"
+	g.play.map_toggle()
+	await photo(g,"street")
+	g.ui.atlas.page_input(KEY_PAGEDOWN)
+	await photo(g,"region")
+	g.ui.atlas.page_input(KEY_RIGHT)
+	await photo(g,"route")
+	g.play.map_toggle()
 	g.get_tree().quit()
