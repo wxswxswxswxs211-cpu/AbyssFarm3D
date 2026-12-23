@@ -305,6 +305,7 @@ func run(owner):
 	await range_checks()
 	await movement_checks()
 	await impact_checks()
+	await stride_checks()
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -395,8 +396,8 @@ func survival_checks():
 	g.store_game();g.active="";life.dead[0]=false;g.restore()
 	check(g.active=="spear0" and life.dead[0] and life.stoves[0].on and g.owns("ruck"),"survival state persisted")
 	life.tick(80.);check(not life.stoves[0].on and not life.stoves[0].flame.visible,"hearth burnout")
-	head(g.START,0,-.12);play.posture(1);check(play.clip(true)=="duck" and g.eye().y<1.3,"crouch")
-	play.posture(2);check(play.clip(true)=="crawl" and g.eye().y<.59,"prone")
+	head(g.START,0,-.12);play.posture(1);check(play.clip(true)=="stride/crouch" and g.eye().y<1.3,"crouch")
+	play.posture(2);check(play.clip(true)=="stride/crawl" and g.eye().y<.59,"prone")
 	play.posture(2);g.energy=100.;play.pace(true,true,8.)
 	check(play.stance==0 and g.run and g.energy>42.,"sprint still available after 8 seconds")
 	head(Vector3(-6.3,.003,11.41),0,-.11);await wait_frames(2)
@@ -473,18 +474,20 @@ func street_checks():
 	check(play.pace(true,false,.1)==3.4 and play.pace(true,true,.1,true)==1.6 and not g.run,"jog and quiet walk")
 	check(play.pace(true,true,1.)==6.2 and g.run,"sprint at 6.2 m/s")
 	for i in 14:play.pace(true,true,1.)
-	check(g.energy<.001 and play.pace(true,true,.1)==3.4 and not g.run,"15 second sprint budget")
+	check(g.energy>37. and g.run,"sprint continues after previous 15 second cutoff")
+	for i in 9:play.pace(true,true,1.)
+	check(g.energy<.001 and play.pace(true,true,.1)==3.4 and not g.run,"24 second sprint budget")
 	play.pace(false,false,3.)
 	check(play.pace(true,true,.1)==6.2 and g.run,"sprint recovery")
 	press_key(KEY_C);check(play.stance==1 and play.pace(true,true,.1)==1.2,"C crouch")
-	press_key(KEY_Z);check(play.stance==2,"Z prone")
-	press_key(KEY_Z);check(play.stance==0,"Z stand")
+	press_key(KEY_X);check(play.stance==2,"X prone")
+	press_key(KEY_X);check(play.stance==0,"X stand")
 	mouse_press(MOUSE_BUTTON_MIDDLE);check(not g.first,"middle mouse view change")
 	mouse_press(MOUSE_BUTTON_MIDDLE)
 	g.quick=["sling1","","opener","","knife"]
 	press_key(KEY_1);check(g.active=="sling1" and g.slots.sling1=="back1","1 selects slung weapon")
-	press_key(KEY_X);check(g.active=="" and g.kit.back[1].visible,"X returns weapon to sling")
-	press_key(KEY_X);check(g.active=="sling1" and not g.kit.back[1].visible,"X draws last weapon")
+	press_key(KEY_Z);check(g.active=="" and g.kit.back[1].visible,"Z returns weapon to sling")
+	press_key(KEY_Z);check(g.active=="sling1" and not g.kit.back[1].visible,"Z draws last weapon")
 	mouse_press(MOUSE_BUTTON_WHEEL_UP);check(g.active=="knife","wheel wraps to last link")
 	mouse_press(MOUSE_BUTTON_WHEEL_DOWN);mouse_press(MOUSE_BUTTON_WHEEL_DOWN)
 	check(g.active=="opener","wheel skips gaps")
@@ -892,6 +895,106 @@ func impact_checks():
 		check(impacts.pool.size()==128 and impacts.latest.global_basis.is_conformal(),"sustained impact stress retains normalized projection")
 	fx.restore({})
 	check(impacts.count==0 and impacts.pool.is_empty() and not is_instance_valid(mark),"restore clears visual traces without adding save fields")
+	g.field_test=false
+
+func stride_checks():
+	g.field_test=true
+	g.cancel()
+	g.active="";g.refresh()
+	preload("res://field_test.gd").start(g)
+	var p=g.play
+	g.energy=100.
+	press_key(KEY_X)
+	check(p.stance==2 and g.active=="sling1","prone retains armed slot")
+	press_key(KEY_X)
+	g.guns.ads=true
+	check(p.pace(true,true,.1)==3.4 and not g.run,"aim prevents sprint")
+	g.guns.ads=false
+	press_key(KEY_Z)
+	check(not g.active and p.stance==0,"stow preserves stance")
+	for preset in [0,1]:
+		g.identity.use_style(g.identity.choose(preset))
+		g.actor_change()
+		var player=g.anim
+		for key in ["walk","jog","sprint","low","crouch","air","land"]:
+			var name="stride/"+key
+			var clip=player.get_animation(name)
+			var valid=clip and clip.get_track_count()==21
+			var clearance=5.
+			var high=0.
+			var low=5.
+			player.play(name,0.);player.advance(0.);player.pause()
+			for frame in 32:
+				player.seek(clip.length*frame/32.,true)
+				var sk=g.rig
+				var hip=sk.get_bone_global_pose(sk.find_bone("pelvis")).origin.y
+				high=maxf(high,hip);low=minf(low,hip)
+				for side in ["_r","_l"]:
+					var foot=sk.get_bone_global_pose(sk.find_bone("foot"+side))
+					var ball=sk.get_bone_global_pose(sk.find_bone("ball"+side))
+					valid=valid and foot.is_finite() and ball.is_finite()
+					clearance=minf(clearance,minf(foot.origin.y-.086,ball.origin.y-.024))
+			check(valid and clearance>-.018 and low>.43 and high<1.01,"stride feet and pelvis "+str(preset)+" "+key)
+			if key=="sprint":check(high-low>.05 and high-low<.145 and clearance<.016,"sprint compression and ground contact "+str(preset))
+		for key in ["prone","crawl"]:
+			player.play("stride/"+key,0.);player.advance(0.);player.pause()
+			var height=0.
+			var toe=1.
+			for frame in 16:
+				player.seek(player.current_animation_length*frame/16.,true)
+				for s in ["_r","_l"]:
+					height=maxf(height,g.rig.get_bone_global_pose(g.rig.find_bone("calf"+s)).origin.y)
+					toe=minf(toe,g.rig.get_bone_global_pose(g.rig.find_bone("ball"+s)).origin.y)
+			check(height<.128 and toe>.005,"grounded "+key+" "+str(preset)+" knee "+str(height)+" toe "+str(toe))
+	g.anim.play("idle",0.);g.anim.advance(0.)
+	g.first=false
+	await floor_start(Vector3(-6.3,.003,13.5))
+	g.camera_tick(1.)
+	var distance=g.cam.position.distance_to(g.eye())
+	check(distance>1.49 and distance<2.02,"near shoulder framing")
+	var screen=g.zone.collide(g.zone,g.eye()+Vector3.BACK*.91,Vector3(2.,2.,.1))
+	await wait_frames(2)
+	g.camera_tick(.016)
+	check(g.cam.position.distance_to(g.eye())<.87,"camera retracts before wall")
+	screen.free();await wait_frames(2)
+	g.camera_tick(.016)
+	check(g.cam.position.distance_to(g.eye())<distance-.1,"follow camera expands smoothly")
+	g.first=true;g.camera_tick(.016)
+	check(g.cam.position.distance_to(g.eye())<.01,"first person skips shoulder lag")
+	press_key(KEY_C)
+	var roof=g.zone.collide(g.zone,g.pawn.position+Vector3.UP*1.48,Vector3(2.,.1,2.))
+	await wait_frames(2)
+	press_key(KEY_C);check(p.stance==1,"low ceiling blocks standing")
+	roof.free();await wait_frames(2)
+	press_key(KEY_C);check(p.stance==0,"clear overhead permits standing")
+	await floor_start(Vector3(-6.3,.003,13.5))
+	press_key(KEY_SPACE);press_key(KEY_X)
+	check(g.jumped and p.stance==0,"in-air posture change blocked")
+	var peak=0.
+	var landed=false
+	for i in 84:
+		await g.get_tree().physics_frame
+		g.travel(1./60.,Vector2.ZERO,false,false)
+		peak=maxf(peak,g.pawn.position.y)
+		if not g.jumped:
+			landed=g.anim.assigned_animation=="stride/land";break
+	check(peak>1.58 and peak<1.85 and landed,"measured jump height and landing "+str(peak))
+	g.travel(.016,Vector2.RIGHT,false,false)
+	check(g.legs.angle<0. and g.anim.assigned_animation=="stride/jog","sidestep turns legs")
+	g.travel(.016,Vector2.DOWN,true,false)
+	check(g.gait.reverse and g.anim.assigned_animation=="stride/walk","reverse walk")
+	g.street.select("sling1");g.guns.stop()
+	g.first=true
+	g.gait.carry=0.;g.gait.sway=Vector3.ZERO
+	g.camera_tick(.1)
+	var normal=g.guns.views[0].transform
+	var forward=g.cam.global_basis.z
+	g.anim.play("stride/sprint",0.);g.anim.advance(.11)
+	g.gait.carry_motion(g,.24);g.camera_tick(.1)
+	check(g.gait.carry>.95 and not g.guns.views[0].transform.is_equal_approx(normal) and g.cam.global_basis.z.is_equal_approx(forward),"sprint shifts rifle without disturbing camera")
+	g.guns.ads=true;g.gait.carry_motion(g,.016);g.camera_tick(.016)
+	check(g.gait.carry==0. and g.gait.sway==Vector3.ZERO,"sights suppress movement offsets immediately")
+	g.guns.stop()
 	g.field_test=false
 
 func winter_photos():

@@ -69,7 +69,9 @@ var event=""
 var carry=""
 var jumped=false
 var run=false
-var step_delay=0.
+var gait=preload("res://stride.gd").new()
+var legs
+var orbit=preload("res://shoulder.gd").new()
 var slots={}
 var quick=["","","","",""]
 var drops={}
@@ -99,6 +101,7 @@ var fixture=OS.get_cmdline_user_args().has("--bag")
 func _ready():
 	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter") or OS.get_cmdline_user_args().has("--motion")
+	running_tests=running_tests or OS.get_cmdline_user_args().has("--stride")
 	field_test=not running_tests and (fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
@@ -153,9 +156,13 @@ func actor_change():
 	skin=actor.find_children("*","MeshInstance3D",true,false)[0]
 	anim=actor.find_children("*","AnimationPlayer",true,false)[0]
 	rig=actor.find_children("*","Skeleton3D",true,false)[0]
+	gait.install(rig,anim)
+	orbit.reset()
 	for a in ["idle","walk","run","present","low","prone","duck","crawl","guard","brace","carry_long"]:anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR
 	anim.play("idle");anim.advance(0.)
 	preload("res://grip.gd").new().bind(self,rig,false)
+	legs=preload("res://leg_turn.gd").new()
+	rig.add_child(legs)
 	sock=BoneAttachment3D.new();sock.name="RightHandProp"
 	rig.add_child(sock);sock.bone_name="hand_r"
 	var belt=BoneAttachment3D.new();rig.add_child(belt);belt.bone_name="pelvis"
@@ -569,8 +576,8 @@ func route_input(e):
 		if lock!="":return
 		match e.keycode:
 			KEY_C:play.posture(1)
-			KEY_Z:play.posture(2)
-			KEY_X:street.stow()
+			KEY_X:play.posture(2)
+			KEY_Z:street.stow()
 			KEY_G:street.drop_active()
 			KEY_F:interact()
 			KEY_K:looks.groom_menu()
@@ -607,6 +614,7 @@ func camera_tick(dt):
 	cam.rotation=Vector3(clampf(pitch+street.tilt,-1.21,1.025),yaw+street.glance,-.096*street.lean)
 	cam.fov=lerpf(cam.fov,42 if portrait else 46 if focus else 71,minf(dt*14,1))
 	var a=street.leaning_eye()
+	a=orbit.height(self,a,dt)
 	if portrait:
 		portrait_age+=dt
 		var h=identity.factor()
@@ -622,9 +630,7 @@ func camera_tick(dt):
 	if not portrait:portrait_age=0.
 	if not portrait and (first or guns.ads):cam.position=a
 	elif not portrait:
-		var goal=a+cam.global_basis.z*2.17+cam.global_basis.x*.379+Vector3.UP*.19
-		var block=cast(a,goal)
-		cam.position=goal if block.is_empty() else block.position+a.direction_to(goal)*-.16
+		cam.position=orbit.shoulder(self,a,dt)
 	actor.visible=not first and cam.position.distance_to(a)>.51
 	var held_view=lock in ["","swing","punch"] or (lock=="present" and not held)
 	if is_instance_valid(pov_prop):pov_prop.visible=first and held_view
@@ -655,23 +661,39 @@ func _physics_process(dt):
 	if lock=="climb" and (input.y>0 or (input.y==0 and input.x!=0)):cancel();notify("攀爬已中断")
 	play.advance(dt);guns.tick(dt)
 	street.view(dt)
-	var walking=Input.is_key_pressed(KEY_CTRL)
-	var speed=play.pace(moving,Input.is_key_pressed(KEY_SHIFT),dt,walking)
+	travel(dt,input,Input.is_key_pressed(KEY_CTRL),Input.is_key_pressed(KEY_SHIFT))
+	update_street(dt)
+
+func travel(dt,input,walking,sprint):
+	var moving=input.length()>.1
+	var old_energy=energy
+	var speed=play.pace(moving,sprint,dt,walking)
 	var velocity=Basis(Vector3.UP,yaw)*Vector3(input.x,0,input.y)*speed
+	var ground=pawn.is_on_floor()
+	if not ground and jumped:
+		# A released movement key should not cancel an airborne stride.
+		var drift=Vector2(pawn.velocity.x,pawn.velocity.z).move_toward(Vector2(velocity.x,velocity.z),dt*4.4)
+		velocity.x=drift.x;velocity.z=drift.y
 	pawn.velocity.x=velocity.x;pawn.velocity.z=velocity.z
 	pawn.rotation.y=yaw
-	pawn.velocity.y-=10.5*dt
-	var ground=pawn.is_on_floor()
+	pawn.velocity.y-=play.GRAVITY*dt
+	var fall=pawn.velocity.y
 	if lock!="climb":pawn.move_and_slide()
-	if pawn.is_on_floor() and (not ground or (jumped and pawn.velocity.y<=0.)):jumped=false;step_delay=0.
-	var clip=play.clip(moving)
-	if lock=="" and anim.current_animation!=clip:
-		anim.play(clip,.11)
-	if moving and lock=="" and pawn.is_on_floor() and pawn.get_real_velocity().length()>.1:
-		step_delay-=dt
-		if step_delay<=0:
-			zone.step("Wood" if inside() else "Concrete" if abs(pawn.position.z-12.15)<3.8 else "Grass" if abs(pawn.position.x)>5 else "Gravel",run)
-			step_delay=.31 if run else .59 if walking or play.stance else .404
+	var actual=pawn.get_real_velocity().slide(Vector3.UP)
+	var advancing=moving and actual.length()>.16
+	var landed=pawn.is_on_floor() and not ground and fall < -3. and lock=="" and play.stance==0
+	if pawn.is_on_floor() and fall<=0.:jumped=false
+	if run and not advancing and pawn.is_on_floor():energy=old_energy;run=false
+	play.landing_time=.215 if landed and not advancing else move_toward(play.landing_time,0.,dt)
+	if advancing:play.landing_time=0.
+	if lock=="":
+		gait.drive(self,play.clip(advancing),actual,speed,advancing,landed,dt)
+	else:
+		legs.angle=0.
+		gait.last_beat=-1
+	gait.carry_motion(self,dt)
+
+func update_street(dt):
 	zone.shift.tick(self,dt)
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
@@ -774,6 +796,8 @@ func bag_preview():
 	goals=[true,true,true,false,false,false,false]
 	refresh();toggle_bag();ui.status()
 func verify():
+	if OS.get_cmdline_user_args().has("--stride"):
+		await preload("res://stride_review.gd").new().run(self);return
 	if OS.get_cmdline_user_args().has("--motion"):
 		await preload("res://motion_review.gd").new().run(self);return
 	if OS.get_cmdline_user_args().has("--rifle"):

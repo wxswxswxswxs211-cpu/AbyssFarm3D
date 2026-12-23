@@ -5,6 +5,11 @@ var guarding=false
 var holding=""
 var hold=0.
 var exhausted=false
+const ENDURANCE=24.
+const JUMP_SPEED=6.04
+const GRAVITY=10.5
+var landing_time=0.
+var slow=false
 var atlas=false
 var struck=false
 var base=Vector3.ZERO
@@ -24,6 +29,7 @@ func long_item():
 func edible():
 	return g.active in g.wild.ages or g.active.begins_with("can") or g.active.begins_with("supper")
 func posture(value,force=false):
+	if not force and g.jumped:return
 	var next=0 if stance==value and not force else value
 	var h=maxf(.58,[1.795,1.32,.612][next]*g.identity.factor())
 	var cs=g.pawn.get_child(0)
@@ -31,6 +37,7 @@ func posture(value,force=false):
 		for d in [Vector3.ZERO,Vector3.LEFT*.23,Vector3.RIGHT*.23,Vector3.BACK*.23,Vector3.FORWARD*.23]:
 			if not g.cast(g.eye()+d,g.pawn.position+Vector3.UP*h+d).is_empty():g.notify("头顶空间不足");return
 	stance=next
+	landing_time=0.
 	cs.shape.height=h;cs.position.y=h*.5
 	g.portrait=false
 	clear()
@@ -64,18 +71,20 @@ func advance(dt):
 			holding="";hold=0.
 			g.use(id)
 func clip(moving):
-	if g.jumped:return "jump"
-	if stance==2:return "crawl" if moving else "prone"
-	if stance==1:return "duck" if moving else "low"
+	if g.jumped:return "stride/air"
+	if landing_time>0. and not moving:return "stride/land"
+	if stance==2:return "stride/crawl" if moving else "stride/prone"
+	if stance==1:return "stride/crouch" if moving else "stride/low"
 	if guarding:return "brace" if long_item() else "guard"
-	if moving:return "run" if g.run else "walk"
+	if moving:return "stride/sprint" if g.run else "stride/walk" if slow else "stride/jog"
 	if long_item():return "carry_long"
 	return "present" if g.active else "idle"
 func pace(moving,sprint,dt,walking=false):
 	if g.energy<.001:exhausted=true
 	if g.energy>=19.:exhausted=false
-	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted
-	g.energy=clampf(g.energy+(-100./15. if g.run else 8.)*dt,0,100)
+	slow=walking
+	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted and not g.guns.ads
+	g.energy=clampf(g.energy+(-100./ENDURANCE if g.run else 8.)*dt,0,100)
 	return 0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else 1.6 if walking else 6.2 if g.run else 3.4
 func _path_blocked(start:Vector3,finish:Vector3):
 	var pose=g.pawn.global_transform
@@ -126,7 +135,8 @@ func mount():
 func jump_or_climb():
 	if stance!=0 or g.lock!="" or g.jumped or not g.pawn.is_on_floor():return
 	if not mount():
-		g.pawn.velocity.y=5.54
+		landing_time=0.
+		g.pawn.velocity.y=JUMP_SPEED
 		g.jumped=true
 func timed():
 	if g.lock=="climb":

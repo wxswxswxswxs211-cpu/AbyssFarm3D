@@ -173,7 +173,7 @@ func input(e):
 			if not mode or mode=="draw":
 				inspect_weapon()
 			return true
-		if e.keycode in [KEY_ESCAPE,KEY_TAB,KEY_M,KEY_X,KEY_G,KEY_F,KEY_SPACE,KEY_O,KEY_F9,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:
+		if e.keycode in [KEY_ESCAPE,KEY_TAB,KEY_M,KEY_Z,KEY_G,KEY_F,KEY_SPACE,KEY_O,KEY_F9,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:
 			var cancel_only=e.keycode==KEY_ESCAPE and mode in ["reload","unload","inspect"]
 			stop()
 			return cancel_only
@@ -345,6 +345,7 @@ func view():
 			var k=inspect
 			ob.basis=Basis.IDENTITY.slerp(corrected,k)
 			ob.position=Vector3(.019,-.035,-.123).lerp(center-ob.basis*(tr*breech.get_aabb().get_center()),k)
+		if not ads and not mode:g.gait.carry_view(ob)
 		if parts[equipped]:parts[equipped].visible=part_visible()
 func valid(data):
 	if not data.has("guns"):return true

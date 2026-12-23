@@ -59,12 +59,14 @@ func _prepare(arm:MeshInstance3D):
 	var rig=arm.get_node(arm.skeleton)
 	var hand=[]
 	var joints={}
+	var offsets=[]
 	for i in arm.skin.get_bind_count():
 		var label=String(arm.skin.get_bind_name(i))
 		if label.is_empty() and arm.skin.get_bind_bone(i)>=0:
 			label=rig.get_bone_name(arm.skin.get_bind_bone(i))
 		if label.ends_with("ForeTwist") or label.ends_with(" Hand"):
 			joints[label]=arm.skin.get_bind_pose(i).affine_inverse().origin
+		offsets.append(_stock_offset(label))
 		if "Hand" in label or "Finger" in label or "Thumb" in label:hand.append(i)
 	if hand.is_empty():return
 	var romero=arm.name=="FPS_Arms"
@@ -90,14 +92,19 @@ func _prepare(arm:MeshInstance3D):
 				var n=k*stride+j
 				if arrays[Mesh.ARRAY_BONES][n] in hand:amount+=arrays[Mesh.ARRAY_WEIGHTS][n]
 			if not romero and not shell and absf(arrays[Mesh.ARRAY_VERTEX][k].x)<.73:amount=0.
-			var shoulder=arrays[Mesh.ARRAY_COLOR][k].r if romero else 0.
+			# The M4 source mesh ends just past the elbow. Extend that end
+			# behind the eye during inspection, not the wrist or hand.
+			var shoulder=arrays[Mesh.ARRAY_COLOR][k].r if romero else 1.-smoothstep(.40,.56,absf(arrays[Mesh.ARRAY_VERTEX][k].x))
 			colors.append(Color(shoulder,1. if shell else amount,1. if studs.has(k) else 0.,1.))
 		arrays[Mesh.ARRAY_COLOR]=colors
 		var mat=ShaderMaterial.new()
 		mat.shader=shader
 		mat.set_shader_parameter("tex",tex)
 		mat.set_shader_parameter("reference",.045 if romero or shell else .35)
-		if romero:_smooth_forearms(arrays,joints)
+		if romero:
+			_smooth_forearms(arrays,joints)
+			_fit_stock(arrays,offsets)
+		elif shell:_fit_palm(arrays)
 		copy.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays)
 		copy.surface_set_material(i,mat)
 		if not romero:
@@ -105,12 +112,26 @@ func _prepare(arm:MeshInstance3D):
 			bare.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays)
 			bare.surface_set_material(i,mat)
 	if not romero:
+		preload("res://rifle_grip.gd").new().attach(rig)
 		rifle_arms=arm
 		bare_mesh=bare
 		glove_mesh=copy
 	arm.mesh=copy
 	arm.material_override=copy.surface_get_material(0) if romero else null
 	for i in copy.get_surface_count():materials.append(copy.surface_get_material(i))
+
+# Clear the two corners of the M4 grip that entered the thumb web
+# and heel of the palm. Fall off to zero before the finger openings.
+func _fit_palm(arrays):
+	var points=arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		var p=points[i]
+		if p.x>0.:continue
+		var web=(p-Vector3(-.800,1.375,-.008))/Vector3(.044,.038,.054)
+		var heel=(p-Vector3(-.784,1.358,-.069))/Vector3(.038,.028,.040)
+		points[i]+=Vector3(.014,0,0)*(1.-smoothstep(.35,1.,web.length()))
+		points[i]+=Vector3(.014,.009,0)*(1.-smoothstep(.35,1.,heel.length()))
+	arrays[Mesh.ARRAY_VERTEX]=points
 
 # Match the removable cuff to the forearm section of this T-pose.
 # Smooth normals across the transition without moving any fingertips.
@@ -133,6 +154,32 @@ func _smooth_wrist(arrays,shell):
 	arrays[Mesh.ARRAY_VERTEX]=points
 	arrays[Mesh.ARRAY_NORMAL]=normals
 
+# Neutral FPS_Arms is in metres, with the stock hanging off the right
+# hand's Weapon bone. Keep that bone still. Fit only the private arm mesh.
+# The three lower fingers wrap around progressively narrower cross sections.
+func _stock_offset(label:String):
+	if label.begins_with("Bip01 L Thumb"):return Vector3(-.002,0.,0.)
+	if label.begins_with("Bip01 R Finger1"):return Vector3(-.004,.001,-.009)
+	if label.begins_with("Bip01 R Finger2"):return Vector3(-.010,-.016,-.034)
+	if label.begins_with("Bip01 R Finger3"):return Vector3(-.011,-.014,-.033)
+	if label.begins_with("Bip01 R Finger4"):return Vector3(-.011,-.013,-.031)
+	if label.begins_with("Bip01 R Thumb"):return Vector3(-.009,-.012,-.023)
+	if label=="Bip01 R Hand":return Vector3(-.010,-.012,-.024)
+	return Vector3.ZERO
+
+func _fit_stock(arrays,offsets):
+	var points=arrays[Mesh.ARRAY_VERTEX]
+	var bones=arrays[Mesh.ARRAY_BONES]
+	var weights=arrays[Mesh.ARRAY_WEIGHTS]
+	var stride=int(bones.size()/points.size())
+	for i in points.size():
+		var shift=Vector3.ZERO
+		for j in stride:
+			var k=i*stride+j
+			shift+=offsets[bones[k]]*weights[k]
+		points[i]+=shift
+	arrays[Mesh.ARRAY_VERTEX]=points
+
 # The shotgun's jacket has a raised seam across each lower arm. Taper the
 # seam around its original wrist/forearm axis for both clothing states.
 func _smooth_forearms(arrays,joints):
@@ -145,10 +192,10 @@ func _smooth_forearms(arrays,joints):
 		for i in points.size():
 			var delta=points[i]-wrist
 			var along=delta.dot(axis)
-			if along<-.23 or along>.02:continue
+			if along<-.23 or along>.04:continue
 			var across=delta-axis*along
 			if across.length()>.079:continue
-			var k=smoothstep(-.23,-.155,along)*(1.-smoothstep(-.045,.02,along))
+			var k=smoothstep(-.23,-.155,along)*(1.-smoothstep(-.01,.04,along))
 			var radius=lerpf(.034,.055,smoothstep(.0,.22,-along))
 			var n=across.normalized()
 			points[i]+=(n*radius-across)*k*.85

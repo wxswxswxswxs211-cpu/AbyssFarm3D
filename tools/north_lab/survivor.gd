@@ -111,6 +111,7 @@ func install():
 			m.skeleton=NodePath("..")
 			m.skin=g.skin.skin
 			m.transform=Transform3D.IDENTITY
+			preload("res://cast_arms.gd").fit(style.id,m,g.rig)
 			bound.append(m)
 		template.free()
 		g.skin.visible=bound.is_empty()

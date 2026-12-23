@@ -5,6 +5,59 @@ var game
 var first_person=false
 var support_error=0.
 var primary_error=0.
+var missing_chains=PackedStringArray()
+var checked_skeleton=0
+var checked_version=-1
+var rig_valid=false
+
+# Calibrate once per skeleton revision, including the private equipment preview.
+# A missing digit should not invalidate the other hand or the main arm solver.
+const GRIP_DIGITS=["ring","pinky","thumb","middle","index"]
+func descends_from(sk,child,ancestor):
+	if child<0 or ancestor<0:return false
+	var parent=sk.get_bone_parent(child)
+	while parent>=0:
+		if parent==ancestor:return true
+		parent=sk.get_bone_parent(parent)
+	return false
+
+func chain_ok(sk,root,mid,tip):
+	if mini(root,mini(mid,tip))<0:return false
+	if not descends_from(sk,mid,root) or not descends_from(sk,tip,mid):return false
+	var a:Vector3=sk.get_bone_global_rest(root).origin
+	var b:Vector3=sk.get_bone_global_rest(mid).origin
+	var c:Vector3=sk.get_bone_global_rest(tip).origin
+	return a.is_finite() and b.is_finite() and c.is_finite() and a.distance_squared_to(b)>0.00000001 and b.distance_squared_to(c)>0.00000001
+
+func supports_grip(sk):
+	if checked_skeleton==sk.get_instance_id() and checked_version==sk.get_version():
+		return rig_valid
+	checked_skeleton=sk.get_instance_id()
+	checked_version=sk.get_version()
+	missing_chains.clear()
+	rig_valid=true
+	for side in ["_r","_l"]:
+		var hand=sk.find_bone("hand"+side)
+		if not chain_ok(sk,sk.find_bone("upperarm"+side),sk.find_bone("lowerarm"+side),hand):
+			missing_chains.append("arm"+side)
+			rig_valid=false
+		for digit in GRIP_DIGITS:
+			var root=sk.find_bone(digit+"_01"+side)
+			if hand<0 or not chain_ok(sk,root,sk.find_bone(digit+"_02"+side),sk.find_bone(digit+"_03"+side)) or not descends_from(sk,root,hand):
+				missing_chains.append(digit+side)
+	return rig_valid
+
+func palm_reference(sk,suffix):
+	var roots=[]
+	for digit in ["index","middle","ring","pinky"]:
+		if not missing_chains.has(digit+suffix):
+			roots.append(sk.find_bone(digit+"_01"+suffix))
+	if roots.size()<2:return []
+	# Keep the P3D rest calibration on full rigs. Fall back to adjacent fingers.
+	return [roots[-2],roots[-1]]
+
+func perpendicular(axis:Vector3) -> Vector3:
+	return (Vector3.RIGHT if absf(axis.x)<.8 else Vector3.UP).slide(axis).normalized()
 
 func bind(g,sk,fp):
 	game=g
@@ -12,8 +65,10 @@ func bind(g,sk,fp):
 	sk.add_child(self)
 
 func point(sk,bone,next,direction):
+	if bone<0 or next<0 or not direction.is_finite() or direction.length_squared()<.00000001:return
 	var pose=sk.get_bone_global_pose(bone)
 	var previous=sk.get_bone_global_pose(next).origin-pose.origin
+	if not previous.is_finite() or previous.length_squared()<.00000001:return
 	pose.basis=Basis(Quaternion(previous.normalized(),direction.normalized()))*pose.basis
 	sk.set_bone_global_pose(bone,pose)
 
@@ -26,9 +81,13 @@ func wrist(sk,side,goal):
 	var joint=sk.get_bone_global_pose(f).origin
 	var a=origin.distance_to(joint)
 	var b=joint.distance_to(sk.get_bone_global_pose(h).origin)
+	if minf(a,b)<=.003 or not goal.is_finite():return sk.get_bone_global_pose(h)
 	var forward=origin.direction_to(goal)
+	if forward.is_zero_approx():forward=origin.direction_to(joint)
 	var reach=clampf(origin.distance_to(goal),absf(a-b)+.003,a+b-.002)
-	var bend=Vector3((.37 if first_person else .69)*side,-.94,-.19).slide(forward).normalized()
+	var bend=Vector3((.37 if first_person else .69)*side,-.94,-.19).slide(forward)
+	if bend.length_squared()<.00001:bend=perpendicular(forward)
+	else:bend=bend.normalized()
 	var along=(a*a-b*b+reach*reach)/(2.*reach)
 	var elbow=origin+forward*along+bend*sqrt(maxf(0.,a*a-along*along))
 	point(sk,u,f,elbow-origin)
@@ -36,34 +95,69 @@ func wrist(sk,side,goal):
 	return sk.get_bone_global_pose(h)
 
 func axes(a,b):
-	var n=a.normalized()
-	var across=b.slide(n).normalized()
+	var n=a.normalized() if a.length_squared()>.00000001 else Vector3.FORWARD
+	var across=b.slide(n)
+	if across.length_squared()<.00000001:across=perpendicular(n)
+	else:across=across.normalized()
 	return Basis(n,across,n.cross(across))
 
-# Align the two finger chains and thumb to a cylinder. The hand keeps a
+# Pointing the elbow and aligning a grip solve different constraints. Share
+# the remaining axial roll with the forearm without changing either endpoint.
+func sleeve_roll(sk,side):
+	var suffix="_r" if side<0 else "_l"
+	var f=sk.find_bone("lowerarm"+suffix)
+	var h=sk.find_bone("hand"+suffix)
+	var arm=sk.get_bone_global_pose(f)
+	var palm=sk.get_bone_global_pose(h)
+	var axis=arm.origin.direction_to(palm.origin)
+	var relative=palm.basis*sk.get_bone_global_rest(h).basis.inverse()*sk.get_bone_global_rest(f).basis*arm.basis.inverse()
+	var q=relative.orthonormalized().get_rotation_quaternion()
+	# Keep the guard on the same side of the 180 degree seam as the swing.
+	var twist=wrapf(2.*atan2(Vector3(q.x,q.y,q.z).dot(axis),q.w),-4.08,TAU-4.08)
+	var roll=clampf(twist*.54,-1.53,1.53)
+	arm.basis=Basis(axis,roll)*arm.basis
+	sk.set_bone_global_pose(f,arm)
+	sk.set_bone_global_pose(h,palm)
+
+func reach_shift(sk,side,goal):
+	var suffix="_r" if side<0 else "_l"
+	var a=sk.get_bone_global_pose(sk.find_bone("upperarm"+suffix)).origin
+	var b=sk.get_bone_global_pose(sk.find_bone("lowerarm"+suffix)).origin
+	var c=sk.get_bone_global_pose(sk.find_bone("hand"+suffix)).origin
+	return goal.direction_to(a)*maxf(0.,goal.distance_to(a)-a.distance_to(b)-b.distance_to(c)+.006)
+
+# Align the available finger chains and thumb to a cylinder. The hand keeps a
 # consistent side of the handle even as the blade crosses the horizon.
 func close_palm(sk,side,goal,axis,across):
 	var suffix="_r" if side<0 else "_l"
 	var hand=sk.find_bone("hand"+suffix)
-	var ring=sk.find_bone("ring_01"+suffix)
-	var pinky=sk.find_bone("pinky_01"+suffix)
+	var refs=palm_reference(sk,suffix)
+	if refs.size()!=2 or axis.length_squared()<.000001:return
+	var ring=refs[0]
+	var pinky=refs[1]
 	var rest=sk.get_bone_global_rest(hand)
 	var a=sk.get_bone_global_rest(ring).origin
 	var b=sk.get_bone_global_rest(pinky).origin
 	var pose=sk.get_bone_global_pose(hand)
 	var rod=axis.normalized()*side
 	var forward=across.slide(rod).normalized()
+	if forward.is_zero_approx():forward=perpendicular(rod)
+	if a.distance_squared_to(b)<.00000001:return
 	var inward=forward.cross(rod).normalized()
 	var target=goal+forward*.009-inward*.021-pose.origin
 	if target.slide(rod).length()<.01:target=forward
 	var basis=axes(target.normalized(),rod)
 	pose.basis=basis*axes((a+b)*.5-rest.origin,b-a).inverse()*rest.basis
 	sk.set_bone_global_pose(hand,pose)
-	for joint in [ring,pinky]:
-		var finger="ring" if joint==ring else "pinky"
+	# Preserve the authored trigger finger. Curl the other available digits independently.
+	for finger in ["middle","ring","pinky"]:
+		if missing_chains.has(finger+suffix):continue
+		var joint=sk.find_bone(finger+"_01"+suffix)
 		var tip=sk.find_bone(finger+"_02"+suffix)
-		point(sk,joint,tip,inward+.29*forward)
-		point(sk,tip,sk.find_bone(finger+"_03"+suffix),-forward+.45*inward)
+		var spread=.38 if finger=="middle" else (.29 if finger=="ring" else .22)
+		point(sk,joint,tip,inward+spread*forward)
+		point(sk,tip,sk.find_bone(finger+"_03"+suffix),-forward+(.16+spread)*inward)
+	if missing_chains.has("thumb"+suffix):return
 	var thumb=sk.find_bone("thumb_01"+suffix)
 	var knuckle=sk.find_bone("thumb_02"+suffix)
 	point(sk,thumb,knuckle,inward+.25*forward-.34*rod)
@@ -87,6 +181,7 @@ func _process_modification():
 	if not is_instance_valid(g) or not g.active:return
 	var sk=get_skeleton()
 	if not sk or not sk.is_inside_tree():return
+	if not supports_grip(sk):return
 	var prop=display_prop if display else g.pov_prop if first_person else g.hand_prop
 	if not is_instance_valid(prop):return
 	var gun=g.guns.equipped>=0
@@ -101,12 +196,14 @@ func _process_modification():
 	var high=smoothstep(0.,.29,t)
 	var cut=smoothstep(.307,.626,t)
 	var settle=smoothstep(.61,.984,t)
-	var torque=0.
+	# Bring the support shoulder forward to leave room for the stock.
+	var rifle=gun and not first_person and g.guns.equipped==0
+	var torque=-.57 if rifle else 0.
 	if g.lock=="swing" and not first_person:torque=-.36*high+.67*cut-.31*settle
 	if gun and g.guns.mode in ["reload","unload","inspect"]:
-		torque=.15*sin(PI*g.guns.progress())
+		torque=lerpf(torque,.15,sin(PI*g.guns.progress()))
 	if look:torque=.15
-	if absf(torque)>.0001:
+	if absf(torque)>.0001 and sk.find_bone("spine_03")>=0 and sk.find_bone("head")>=0:
 		var bone=sk.find_bone("spine_03")
 		var torso=sk.get_bone_global_pose(bone)
 		torso.basis=Basis(Vector3.UP,torque)*torso.basis
@@ -114,7 +211,8 @@ func _process_modification():
 		var head=sk.find_bone("head")
 		var pose=sk.get_bone_global_pose(head)
 		var tilt=.20 if look else .16 if gun else .065
-		pose.basis=Basis(Vector3.UP,-torque*.71)*Basis(Vector3.RIGHT,tilt*minf(1.,absf(torque)*7.))*pose.basis
+		if rifle and not look:tilt*=smoothstep(-.57,.14,torque)
+		pose.basis=Basis(Vector3.UP,-torque*(.94 if rifle and not look else .71))*Basis(Vector3.RIGHT,tilt*minf(1.,absf(torque)*7.))*pose.basis
 		sk.set_bone_global_pose(head,pose)
 	var shoulders=(sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin+sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin)*.5
 	var shift=shoulders-Vector3.UP*1.41
@@ -141,18 +239,26 @@ func _process_modification():
 		var rise=-.26 if look else lerpf(clampf(g.pitch*.76,-.62,.53)+fx.kick,-.067,maxf(angle,check))-.62*draw
 		if first_person:rise=.036+.115*angle
 		var yaw=1.168 if look else .25+.56*angle+.84*check
+		if not look and not first_person and not fx.ads and not fx.mode:
+			rise-=.26*g.gait.carry
+			yaw+=.18*g.gait.carry
 		var roll=.12 if look else -.42*angle+.43*check*cos((t-.29)*PI*2.)
 		var rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,roll)
 		var muzzle=rot.y
 		var up=-rot.z
 		right=shift+Vector3(-.12,1.294-.112*draw,.197-fx.kick*.71)
 		if look:right=shift+Vector3(-.128,1.235,.258)
-		right+=Vector3(-.012,.046,.057)*check+Vector3(-.016,-.008,.057)*angle
+		right+=Vector3(-.012,.046,.057)*check+Vector3(-.016,-.008,.109 if rifle else .057)*angle
 		if first_person:
 			right=shift+Vector3(-.107,1.325,.177)+Vector3(-.012,.073,.09)*angle
 			rot=Basis(Vector3.UP,.145+.967*angle)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,-.194*angle)
 			muzzle=rot.y;up=-rot.z
 		var handle=Vector3(0.,.144,-.012) if shotgun else Vector3(.003,.291,.056)
+		if rifle and not look:
+			var shoulder=sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin
+			var seat=shoulder+Vector3(.034,-.046,.112)-muzzle*fx.kick*.36
+			var heel=Vector3(0.,.016,-.026)
+			right=right.lerp(seat+rot*(handle-heel),1.-maxf(maxf(draw,angle),check))
 		var front=Vector3(0.,.376,-.034) if shotgun else Vector3(0.,.526,-.009)
 		model=Transform3D(rot,right-rot*handle)
 		left=model*front
@@ -218,10 +324,19 @@ func _process_modification():
 		forward_l=forward_r
 		roff=-forward_r*.059-dir.cross(forward_r).normalized()*.034
 		loff=-forward_l*.059+dir.cross(forward_l).normalized()*.034
+		if not fp and turn>0.:
+			var follow=turn*smoothstep(.36,.54,t)
+			roff=roff.lerp(-dir*.047-forward_r*.04-dir.cross(forward_r).normalized()*.021,follow)
+			loff=loff.lerp(-dir*.05-forward_l*.035+dir.cross(forward_l).normalized()*.03,follow)
 		right+=shift
 		left=right+dir*spacing
 		r_axis=dir;l_axis=dir
 		model=Transform3D(Basis(blade,dir,blade.cross(dir)),right-dir*(.118 if g.active=="axe" else .298)+blade*(.021 if g.active=="axe" else 0.))
+	if not first_person:
+		# Keep hands on the same rigid prop through the follow-through.
+		var nudge=reach_shift(sk,1,left+loff)
+		nudge+=reach_shift(sk,-1,right+roff+nudge)
+		right+=nudge;left+=nudge;model.origin+=nudge
 	last_right=right;last_left=left;last_model=model
 	var rpose=wrist(sk,-1,right+roff)
 	var lpose=wrist(sk,1,left+loff)
@@ -229,6 +344,9 @@ func _process_modification():
 	support_error=lpose.origin.distance_to(left+loff)
 	close_palm(sk,-1,right,r_axis,forward_r)
 	close_palm(sk,1,left,l_axis,forward_l)
+	if not first_person:
+		sleeve_roll(sk,-1)
+		sleeve_roll(sk,1)
 	rpose=sk.get_bone_global_pose(sk.find_bone("hand_r"))
 	prop.transform=model if first_person else rpose.affine_inverse()*model
 
