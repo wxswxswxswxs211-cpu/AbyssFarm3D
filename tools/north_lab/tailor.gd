@@ -289,6 +289,7 @@ func attach():
 		if i==0:prop.basis=rest.basis*Basis(Vector3.UP,PI)
 		back.append(prop)
 func garments():
+	g.guns.arms_palette.update(g)
 	var shirt=equipped("top")
 	var pants=equipped("legs")
 	var feet=equipped("feet")

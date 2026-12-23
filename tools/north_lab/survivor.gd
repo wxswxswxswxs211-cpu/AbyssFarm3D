@@ -153,6 +153,7 @@ func dress_limbs():
 				else:m.set_surface_override_material(i,base)
 func update():
 	dress_limbs()
+	g.guns.arms_palette.update(g)
 	if not fitted:return
 	g.actor.scale=Vector3.ONE*factor()
 	g.looks.face_mat.set_shader_parameter("complexion",Color(SKINS[style.skin]))

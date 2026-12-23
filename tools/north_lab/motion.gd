@@ -137,7 +137,7 @@ func timed():
 		pos=pos.lerp(lift,smoothstep(.19,.56,a))
 		pos=pos.lerp(high,smoothstep(.56,.87,a))
 		g.pawn.position=pos.lerp(target,smoothstep(.87,.98,a))
-	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(.373 if g.lock=="swing" else .232):
+	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(.495*g.anim.get_animation("swing").length if g.lock=="swing" else .232):
 		struck=true;g.life.hit()
 func load_state(d):
 	restored_legacy_stoves=false

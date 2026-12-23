@@ -25,6 +25,12 @@ var panel:Label
 var mark:Label
 var body:Node3D
 var trace_id=0
+var arms_palette=preload("res://view_skin.gd").new()
+var impacts=preload("res://impacts.gd").new()
+var parts=[]
+var rigs=[]
+var breech:MeshInstance3D
+var closed:Basis
 func setup(game):
 	g=game
 	add_child(sound)
@@ -42,10 +48,17 @@ func setup(game):
 				if (not i and name.begins_with("Armature") and pattern in name) or (i and name.ends_with(pattern)):names[k]=name
 		views.append(ob);players.append(ap);clips.append(names)
 		ap.play(names.idle);ap.advance(.006)
+		rigs.append(ob.find_children("*","Skeleton3D",true,false)[0])
+		if i:
+			breech=ob.find_child("Receiver",true,false)
+			closed=(ob.global_basis.inverse()*breech.global_basis).orthonormalized()
 		if i==1:fit_view_sleeves(ob)
 		static_gun(i,ob)
 		g.WORLD[GUNS[i]][0]=NAMES[i]
 		g.WORLD[GUNS[i]][3]=.88 if i==0 else .6
+		parts.append(ob.find_child("Mag1" if not i else "##Shells_0",true,false))
+	arms_palette.setup(g)
+	impacts.setup(g)
 func fit_view_sleeves(ob):
 	# The source arms end at the shoulder. Continue the upper sleeve past the
 	# eye even when the gun is turned sideways. Preserve all finger weights.
@@ -128,7 +141,11 @@ func clip(k):
 	if equipped<0:return
 	var p=players[equipped]
 	var name=clips[equipped].get(k,clips[equipped].idle)
-	p.play(name,0.);p.advance(0.)
+	# Idle omits static channels. Without a reset Main_j retains the
+	# state of a cancelled draw, and Mag1_j can stay below the player.
+	p.stop()
+	rigs[equipped].reset_bone_poses()
+	p.play(name,0.);p.seek(.006,true);p.advance(.001)
 func stop():
 	ads=false;g.focus=false;mode="";remaining=0.;r_time=-1.
 	if equipped>=0:clip("idle")
@@ -173,8 +190,27 @@ func reload(remove):
 	elif shell.rounds or shell.reserve<1:g.notify("已装填，或没有备用弹");return
 	ads=false;g.focus=false;mode="unload" if remove else "reload"
 	clip("empty" if not shell.rounds else "reload")
-	duration=players[equipped].current_animation_length*(.38 if remove else 1.)
+	duration=(1.67 if not equipped else 1.82) if remove else (2.92 if not equipped and not shell.rounds else 2.56 if not equipped else 2.85)
 	remaining=duration
+func progress():
+	return clampf(1.-remaining/duration,0.,1.) if duration>0. else 1.
+func load_phase():
+	var t=progress()
+	if mode!="unload":return t
+	# Empty hand comes back to the support grip and the action closes.
+	# Only accelerate the portion that would fetch a replacement.
+	if t<.51:return t*.32/.51
+	if t<.70:return .32+(t-.51)*.315/.19
+	return .635+(t-.70)*.365/.30
+func part_visible():
+	var a=ammo[equipped]
+	var had=a.loaded if not equipped else a.rounds>0
+	if mode not in ["reload","unload"]:return had
+	var t=load_phase()
+	if t<(.33 if not equipped else .30):return had or (equipped==1 and mode=="reload")
+	return mode=="reload" and t>=(.354 if not equipped else .345)
+func break_action():
+	return equipped==1 and mode in ["reload","unload"]
 func commit_reload():
 	var state=ammo[equipped]
 	if not equipped:
@@ -230,6 +266,7 @@ func flight(dt):
 			if prey[2]<=0:
 				g.life.dead[j]=true;prey[0].hide();g.life.drop("meat"+str(j),prey[0].position+Vector3.UP*.036)
 			break
+		if hit and not used:impacts.stamp(hit,shot.power==1)
 		if hit or shot.life<=0. or used:live.remove_at(i)
 		else:shot.p=end
 func tick(dt):
@@ -247,9 +284,10 @@ func tick(dt):
 	var p=players[equipped]
 	if mode:
 		remaining-=dt
-		var advance=dt
-		if mode=="draw":advance*=p.current_animation_length/duration
-		p.advance(advance)
+		if mode in ["reload","unload"]:
+			p.seek(load_phase()*p.current_animation_length,true)
+		elif mode!="inspect":
+			p.advance(dt*p.current_animation_length/duration if mode=="draw" else dt)
 		if remaining<=0.:
 			if mode in ["reload","unload"]:commit_reload()
 			mode="";clip("sights" if ads and equipped else "idle")
@@ -268,36 +306,46 @@ func view():
 	var prefix={"reload":"装填中","unload":"卸弹中","inspect":"检查中"}.get(mode,NAMES[equipped])
 	panel.text=prefix+"    "+str(a.rounds)+"  /  "+extra
 	mark.text=feedback if feedback_time>0 else "" if ads or mode in ["reload","unload"] else "·"
-	var phase=sin(PI*clampf(remaining/duration,0.,1.)) if duration else 0.
-	var inspect=phase if mode=="inspect" else 0.
+	var t=progress()
+	var loading=mode in ["reload","unload"]
+	var u=load_phase() if loading else t
+	var phase=smoothstep(.025,.24,u)-smoothstep(.69,1.,u) if loading else 0.
+	var inspect=smoothstep(0.,.30,t)-smoothstep(.74,1.,t) if mode=="inspect" else 0.
 	if fps:
 		g.hand_view.hide();g.actor.hide()
+		if break_action():
+			views[1].hide()
+			g.hand_view.show()
+			g.hand_view.get_child(0).position=Vector3(0,-1.517,-.164)
+			return
 		var ob=views[equipped]
-		var turn=sin(TAU*remaining/duration) if mode=="inspect" else 0.
-		var spin=Basis(Vector3.FORWARD,.72*turn)*Basis(Vector3.UP,.63*inspect)
+		# Inspect about the receiver. Present the side first, then roll the
+		# top toward the eye before settling back on the fore-end.
+		var turn=(smoothstep(.03,.32,t)*.43-smoothstep(.36,.70,t)*.77+smoothstep(.73,1.,t)*.34) if mode=="inspect" else 0.
+		var spin=Basis(Vector3.UP,.93*inspect+.48*phase)*Basis(Vector3.RIGHT,-.07*inspect-.13*phase)*Basis(Vector3.FORWARD,turn+.11*phase)
 		if not equipped:
-			var pose=spin*Basis(Vector3.RIGHT,kick)*Basis(Vector3.UP,PI)
-			ob.basis=pose
-			ob.position=(Vector3(-.057,.007,-.17) if ads else Vector3(.024,-.135,-.2))-pose*Vector3(0,1.539,0)
+			ob.basis=Basis(Vector3.RIGHT,kick)*Basis(Vector3.UP,PI)
+			ob.position=(Vector3(-.057,.007,-.17) if ads else Vector3(.024,-.135,-.2))-ob.basis*Vector3(0,1.539,0)
 		else:
 			ob.basis=spin*Basis(Vector3.RIGHT,kick)
 			ob.position=Vector3(.019,-.035,-.123)
 			if ads:
 				ob.basis=Basis(Vector3.RIGHT,.147)*ob.basis
 				ob.position=Vector3(-.078,-.026,-.207)
-		if equipped:
-			# Keep the breech in frame, away from the near plane.
-			if inspect>0.:
-				ob.basis=Basis(Vector3.FORWARD,.36*turn)*Basis(Vector3.UP,.98*inspect)*Basis(Vector3.RIGHT,.16*inspect)
-				ob.position+=Vector3(.085,.073,-.24)*inspect
-			if mode in ["reload","unload"]:
-				ob.position+=Vector3(-.115,.158,-.156)*phase
-				ob.basis=Basis(Vector3.RIGHT,.14*phase)*ob.basis
-		else:
-			ob.position+=Vector3(.038,.072,-.214)*inspect
-			if mode in ["reload","unload"]:ob.position+=Vector3(-.068,.201,-.195)*phase
-		for mesh in ob.find_children("Mag1","MeshInstance3D",true,false):
-			mesh.visible=a.get("loaded",true) or mode=="reload"
+		var pivot=Vector3(.095,-.131,-.321) if equipped else Vector3(.084,-.255,-.40)
+		var move=Vector3(-.091,.151,-.248)*inspect+Vector3(-.106,.16,-.203)*phase
+		ob.position=pivot+move+spin*(ob.position-pivot)
+		ob.basis=spin*ob.basis
+		if equipped and inspect>0.:
+			var tr=ob.global_transform.affine_inverse()*breech.global_transform
+			var steady=closed*tr.basis.orthonormalized().inverse()
+			var control=Basis(Vector3.UP,.78*inspect)*Basis(Vector3.RIGHT,.047*inspect)*Basis(Vector3.FORWARD,turn)
+			var corrected=control*steady
+			var center=Vector3(.041,-.056,-.514)
+			var k=inspect
+			ob.basis=Basis.IDENTITY.slerp(corrected,k)
+			ob.position=Vector3(.019,-.035,-.123).lerp(center-ob.basis*(tr*breech.get_aabb().get_center()),k)
+		if parts[equipped]:parts[equipped].visible=part_visible()
 func valid(data):
 	if not data.has("guns"):return true
 	var pair=data.guns
@@ -308,7 +356,7 @@ func valid(data):
 		if typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n) or n<0 or n>30 or floor(n)!=n:return false
 	return (m.loaded or m.rounds==0) and s.rounds<=1 and s.reserve+s.rounds<=13
 func restore(d):
-	reset();live.clear()
+	reset();live.clear();impacts.clear()
 	ammo=d.get("guns",DEFAULT).duplicate(true)
 	for j in 2:ammo[j].rounds=int(ammo[j].rounds)
 	ammo[1].reserve=int(ammo[1].reserve)

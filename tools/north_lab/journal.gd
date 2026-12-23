@@ -156,7 +156,7 @@ func setup(g):
 		for j in (18 if i==2 else 12):add_cell(group,"p"+str(i*12+j),925+(j%6)*63,top+34+floori(j/6.)*49,62,48,"")
 	badge=txt(rect(bag,925,665,378,32,"18191aa9"),"",0,0,378,32,Pixel.BODY,DIM,true)
 	health=txt(rect(bag,925,698,378,34,"18191aa9"),"",0,0,378,34,Pixel.BODY,BONE,true)
-	for data in [["gauze","白色绷带",0],["mitt","布手套",1],["wrap","裹脚布",2],["wring","拧干衣物",0],["tinder","放入短枝",3],["log","加木材",4],["bark","加树皮",5],["light","点燃 / 熄灭",6]]:
+	for data in [["gauze","白色绷带",0],["mitt","布手套",1],["wrap","裹脚布",2],["wring","拧干衣物",0],["crop","剪短发",0],["beard","修短胡须",1],["shave","刮净胡须",2],["tinder","放入短枝",3],["log","加木材",4],["bark","加树皮",5],["light","点燃 / 熄灭",6]]:
 		var col=data[2]
 		var b=rect(bag,59+((col-3)*91 if col>=3 else col*121),560 if col>=3 else 508,89 if col>=3 else 117,38,"534c3df2")
 		txt(b,data[1],0,0,b.size.x,38,Pixel.BODY,BONE,true)
@@ -215,7 +215,7 @@ func preview_stage():
 	turn=picture(bag,room.get_texture(),510,11,346,482)
 func avatar():
 	room.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	var key=str([game.identity.style,game.female,game.slots,game.active,game.looks.profile()])
+	var key=str([game.identity.style,game.female,game.slots,game.active,game.looks.profile(),game.guns.ammo])
 	if mannequin and outfit==key:return
 	outfit=key
 	var camera=room.get_camera_3d()
@@ -226,6 +226,15 @@ func avatar():
 	mannequin=game.actor.duplicate(7)
 	room.add_child(mannequin);mannequin.show()
 	mannequin.rotation.y=spin
+	if game.active in game.guns.GUNS or game.play.long_item():
+		var socket=mannequin.get_node(game.actor.get_path_to(game.sock))
+		var held_prop=socket.get_child(0)
+		var skeleton=mannequin.get_node(game.actor.get_path_to(game.rig))
+		for modifier in skeleton.get_children():
+			if modifier is SkeletonModifier3D:modifier.free()
+		var solve=preload("res://grip.gd").new()
+		solve.bind(game,skeleton,false)
+		solve.preview(game,held_prop)
 	var anim=mannequin.find_children("*","AnimationPlayer",true,false)[0]
 	anim.speed_scale=.62;anim.play("carry_long" if game.play.long_item() else "present" if game.active else "idle",0.);anim.advance(0.)
 func add_cell(parent,slot,x,y,w,h,caption):
@@ -304,6 +313,7 @@ func redraw_bag():
 	if cut_target!=game.active:cut_target=""
 	for k in buttons:
 		if k in ["gauze","mitt","wrap"]:buttons[k].visible=cut_target!=""
+		elif k in ["crop","beard","shave"]:buttons[k].visible=cut_target=="" and game.active in ["knife","scissors"] and game.owns(game.active)
 		elif k=="wring":buttons[k].visible=cut_target=="" and game.active in game.kit.wet and game.kit.stage(game.active)>0
 		else:buttons[k].visible=game.life.nearby()>=0 or game.wild.near_camp() or game.wild.twigs>=2
 	tips.text="拖放物品  ·  双击使用  ·  双击长木棍折枝\n1–5 或滚轮切换手持    G 丢弃    F 交互"
@@ -376,6 +386,8 @@ func _input(e):
 			if buttons[k].visible and buttons[k].get_global_rect().has_point(e.position):
 				if k=="wring":game.kit.wring()
 				elif k in ["gauze","mitt","wrap"]:game.kit.cut(cut_target,k)
+				elif k in ["crop","beard","shave"]:
+					game.looks.groom(k);redraw_bag();tips.text=game.note
 				else:
 					game.life.fire_action(k);redraw_bag();tips.text=game.note
 				return

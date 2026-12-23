@@ -80,18 +80,25 @@ func make_asset(id:String)->Node3D:
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=0.42
 		if id=="ref_m4":
-			# FBX used a non-baked mesh scale. Preserve the top of each mag
-			# relative to its animated socket while restoring the grip width.
-			for key in ["Mag1","Mag2"]:
-				var mag=n.find_child(key,true,false)
-				if mag:
-					var b=mag.get_aabb()
-					var top=b.get_center()-Vector3.BACK*b.size.z*.5
-					var fixed=mag.transform*top
-					mag.scale*=Vector3(5.25,3.43,3.55)
-					mag.position+=fixed-mag.transform*top
-					for bullet in mag.get_children():
-						if bullet is MeshInstance3D:bullet.hide()
+			# The imported Mag1_j track uses the same unbaked units as the
+			# mesh. Correct offsets about its rest position, not the root.
+			var mag=n.find_child("Mag1",true,false)
+			mag.position*=4.15;mag.scale*=4.15
+			n.find_child("Mag2",true,false).hide()
+			var sk=mag.get_parent().get_parent()
+			if not sk is Skeleton3D:sk=n.find_children("*","Skeleton3D",true,false)[0]
+			var at=sk.get_bone_rest(sk.find_bone("Mag1_j")).origin
+			var ap=n.find_children("*","AnimationPlayer",true,false)[0]
+			for name in ap.get_animation_list():
+				if not "Reload" in name:continue
+				var clip=ap.get_animation(name)
+				for track in clip.get_track_count():
+					if clip.track_get_type(track)!=Animation.TYPE_POSITION_3D or not str(clip.track_get_path(track)).ends_with(":Mag1_j"):continue
+					for i in clip.track_get_key_count(track):
+						var offset=clip.track_get_key_value(track,i)-at
+						clip.track_set_key_value(track,i,at+offset*4.1)
+			for bullet in mag.get_children():
+				if bullet is MeshInstance3D:bullet.hide()
 		if id=="ref_romero":
 			# GLTFDocument imports the Weapon attachment translation but loses its local rotation.
 			var barrel=n.find_child("ScatterGun",true,false)
@@ -131,7 +138,11 @@ func fit(id:String,parent:Node3D,p:Vector3,height:float,heading:=0.0,solid:=fals
 	var fac=height/b.size.y
 	core.scale*=fac
 	core.position*=fac
-	if solid:collide(holder,UP*height*.5,b.size*fac)
+	if solid:
+		var body=collide(holder,UP*height*.5,b.size*fac)
+		body.set_meta("surface","wood" if id in ["book_case","Box_wood"] else "metal")
+		body.set_meta("impact_depth",.56 if id=="car" else .208)
+		body.set_meta("impact_offset",-.215 if id=="car" else -.052)
 	return holder
 func put(id:String,x:float,z:float,h:float,y:=0.0,heading:=0.0,solid:=false)->Node3D:
 	return fit(id,self,Vector3(x,y,z),h,heading,solid)
@@ -173,7 +184,7 @@ func box(p:Vector3,sz:Vector3,col:String,tile:="",solid:=false,parent:Node3D=sel
 	m.material_override=surf(col,tile,lit)
 	parent.add_child(m)
 	m.position=p
-	if solid:collide(parent,p,sz)
+	if solid:collide(parent,p,sz).set_meta("surface","metal" if tile=="steel" else "wood" if tile=="wood" else "stone")
 	return m
 func beam(p:Vector3,q:Vector3,r:float,col:String):
 	var m=box((p+q)*.5,Vector3(r,r,p.distance_to(q)),col,"steel")
@@ -247,9 +258,12 @@ func street():
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
 	box(Vector3(0,-.12,0),Vector3(240,.2,240),"d0d4cc","snow")
-	collide(self,Vector3(0,-.28,0),Vector3(240,.56,240))
+	var ground=collide(self,Vector3(0,-.28,0),Vector3(240,.56,240))
+	ground.set_meta("surface","earth")
+	ground.set_meta("impact_depth",.214)
+	ground.set_meta("impact_offset",.052)
 	for pair in [[0,31,64,1],[0,-21,64,1],[-31,5,1,56],[31,5,1,56]]:
-		collide(self,Vector3(pair[0],2,pair[1]),Vector3(pair[2],6,pair[3]))
+		collide(self,Vector3(pair[0],2,pair[1]),Vector3(pair[2],6,pair[3])).set_meta("surface","boundary")
 	var rng=RandomNumberGenerator.new();rng.seed=771
 	preload("res://skyline.gd").build(self)
 	for i in 137:
@@ -329,7 +343,8 @@ func shop():
 			if i<7:beam(q+Vector3.UP*.502,q+Vector3(0,.853,-.4),.027,"584439")
 	for par in [[.077,-3.98,8.1,.12],[-3.933,0,.12,8],[4.069,0,.12,8],[-1.31,3.94,5.34,.121],[3.41,3.94,1.34,.121]]:
 		var p=Vector3(par[0],1.31,par[1]);var sz=Vector3(par[2],2.62,par[3])
-		collide(self,p,sz)
+		var wall=collide(self,p,sz)
+		wall.set_meta("impact_depth",.23);wall.set_meta("impact_offset",.079)
 		for j in 2:box(Vector3(p.x,.65+j*1.31,p.z),Vector3(sz.x,1.305,sz.z),"738576" if j==0 else "c1baa8","plaster")
 		box(Vector3(p.x,1.31,p.z),Vector3(sz.x+.017,.069,sz.z+.017),"413d31","wood")
 	box(Vector3(0,-.021,0),Vector3(8.13,.05,7.99),"87806d","tile")
@@ -338,6 +353,7 @@ func shop():
 		box(Vector3(x,1.14,3.998),Vector3(.079,2.34,.319),"52443a","steel")
 	box(Vector3(2.049,2.294,4),Vector3(1.502,.095,.302),"514138","steel")
 	hinge=StaticBody3D.new();add_child(hinge);hinge.position=Vector3(1.36,.009,4.042)
+	hinge.set_meta("surface","wood")
 	hinge.add_child(make_asset("leaf"))
 	var cs=CollisionShape3D.new()
 	cs.shape=BoxShape3D.new();cs.shape.size=Vector3(1.37,2.25,.096);hinge.add_child(cs);cs.position=Vector3(.685,1.13,0)

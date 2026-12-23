@@ -1,5 +1,7 @@
 extends RefCounted
 const CUTS=["短发","齐肩","束发"]
+const GROOM_TOOLS=["scissors","knife"]
+const STUBBLE_AT=14400.
 const TOP=["435b65","965240","777d57"]
 const BOTTOM=["303b40","504138","373e54"]
 var profiles=[{"hair":0,"shirt":0,"face":[0.,0.,0.],"age":0.,"trim":0.},{"hair":1,"shirt":1,"face":[.85,.5,.45],"age":0.,"trim":0.}]
@@ -56,7 +58,7 @@ func grow(dt):
 	hair.basis=socket_frame*Basis.from_scale(Vector3(1.,1.+factor*.26,1.))
 	hair.position=hair.basis.orthonormalized()*Vector3.DOWN*.065*factor
 	var preset=g.identity.style.beard if g.identity.fitted else 0
-	beard.visible=(preset>0 or (not g.female and p.trim>14400.)) and g.slots.mask!="face"
+	beard.visible=(preset>0 or (not g.female and p.trim>STUBBLE_AT)) and g.slots.mask!="face"
 	beard.basis=socket_frame*Basis.from_scale(Vector3(.89+.045*preset,.49+.275*preset+p.trim/250000.,1.))
 func dress():
 	var p=profile()
@@ -78,7 +80,60 @@ func dress():
 		for j in 4:
 			var key=node.find_blend_shape_by_name(["Summer","Jaw","Brow","Nose"][j])
 			if key>=0:node.set_blend_shape_value(key,1. if j==0 else float(p.face[j-1]))
+func groom_menu(id=""):
+	if g.lock!="" or g.frozen or g.play.atlas or g.creator.visible:return false
+	if id=="":
+		id=g.active if g.active in GROOM_TOOLS and g.owns(g.active) else "scissors" if g.owns("scissors") else "knife"
+	if id not in GROOM_TOOLS or not g.owns(id):
+		g.kit.info("先找到剪刀或小刀，再修剪")
+		return false
+	g.play.clear()
+	g.ui.cut_target=""
+	if not g.kit.select(id):return false
+	if not g.inspection:g.toggle_bag()
+	g.kit.info("用"+g.label(id)+"修剪。头发和胡须会分别重新长长。")
+	return true
+
+func groom(k):
+	if g.lock!="" or g.frozen or g.play.atlas or g.creator.visible:return false
+	if g.active not in GROOM_TOOLS or not g.owns(g.active):
+		g.kit.info("请先手持剪刀或小刀")
+		return false
+	var p=profile()
+	var style=g.identity.style
+	if k=="crop":
+		if g.slots.cap=="head":
+			g.kit.info("请先摘下帽子")
+			return false
+		if g.identity.fitted and style.hair==0:
+			g.kit.info("原造型的头发与模型连在一起，无法单独修剪")
+			return false
+		p.age=0.;p.hair=0;style.hair=1
+		for i in 3:hair.get_child(i).visible=i==0
+	elif k in ["beard","shave"]:
+		if g.slots.mask=="face":
+			g.kit.info("请先摘下面罩")
+			return false
+		if style.beard==0 and (g.female or p.trim<=STUBBLE_AT):
+			g.kit.info("还没有可修剪的胡须")
+			return false
+		if k=="shave":
+			style.beard=0;p.trim=0.
+		elif style.beard>0:
+			style.beard=1;p.trim=0.
+		else:
+			# A naturally grown beard can be shorter than the short preset.
+			p.trim=STUBBLE_AT+1.
+	else:return false
+	grow(0.)
+	g.refresh()
+	g.kit.info({"crop":"已剪成短发","beard":"已修短胡须","shave":"已刮净胡须"}[k])
+	return true
+
 func edit(k):
+	if g.identity.locked:
+		if k==KEY_K:groom_menu()
+		return
 	var p=profile()
 	match k:
 		KEY_J:

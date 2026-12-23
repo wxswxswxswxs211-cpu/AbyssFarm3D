@@ -125,10 +125,15 @@ func confirm():
 	room.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	hide();set_process(false)
 	g.actor_change();g.play.posture(0,true)
+	var fitting=g.field_test and g.fitting
+	if fitting:preload("res://field_test.gd").outfit(g)
 	g.camera_tick(.2)
 	g.ui.status()
 	g.frames=0
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	if fitting:
+		g.notify("试穿不读写存档    Tab 换装    K 修剪    F8 测试重生",8.)
+		return
 	g.notify("沿着门牌 12 进店，找桌上的两罐食物",6)
 	g.store_game(g.auto_path())
 func _process(_dt):
@@ -247,7 +252,7 @@ func _draw():
 	if person:
 		var hot=hit("confirm",Rect2(965,709,354,46))
 		draw_rect(zones.confirm,Color("f7ce89") if hot else GOLD)
-		label("进入街区    >",965,742,354,DARK,24,HORIZONTAL_ALIGNMENT_CENTER)
+		label("试穿   /   不存档    >" if g.field_test and g.fitting else "进入街区    >",965,742,354,DARK,24,HORIZONTAL_ALIGNMENT_CENTER)
 func at(pos):
 	for key in zones:
 		if zones[key].has_point(pos):return key

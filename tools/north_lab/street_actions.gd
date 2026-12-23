@@ -15,6 +15,7 @@ func setup(game):
 
 func add_door(room):
 	var door=StaticBody3D.new()
+	door.set_meta("surface","wood")
 	room.add_child(door)
 	door.position=Vector3(-.685,0,3.5)
 	var shape=CollisionShape3D.new()

@@ -92,11 +92,14 @@ var frozen=false
 var prompts=""
 var running_tests=false
 var field_test=false
+var fitting=OS.get_cmdline_user_args().has("--fitting")
+var body_shadow=preload("res://body_shadow.gd").new()
+var portrait_age=0.
 var fixture=OS.get_cmdline_user_args().has("--bag")
 func _ready():
 	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
-	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter")
-	field_test=not running_tests and (OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
+	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter") or OS.get_cmdline_user_args().has("--motion")
+	field_test=not running_tests and (fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
 	add_child(pawn);pawn.position=START
@@ -153,7 +156,8 @@ func actor_change():
 	for a in ["idle","walk","run","present","low","prone","duck","crawl","guard","brace","carry_long"]:anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR
 	anim.play("idle");anim.advance(0.)
 	preload("res://grip.gd").new().bind(self,rig,false)
-	sock=BoneAttachment3D.new();rig.add_child(sock);sock.bone_name="hand_r"
+	sock=BoneAttachment3D.new();sock.name="RightHandProp"
+	rig.add_child(sock);sock.bone_name="hand_r"
 	var belt=BoneAttachment3D.new();rig.add_child(belt);belt.bone_name="pelvis"
 	var low=rig.get_bone_global_rest(rig.find_bone("pelvis")).basis.inverse()
 	belt_lamp=zone.fit("Flashlight",belt,low*Vector3(.188,-.095,.011),.17)
@@ -209,6 +213,7 @@ func refresh():
 	mask.visible=slots[MASK]=="face"
 	kit.garments();looks.hair.visible=not cap.visible
 	identity.update()
+	body_shadow.invalidate()
 	for id in WORLD:drops[id].visible=slots[id]=="world" and (not id in CUP_ITEMS or id in street.dropped or zone.shutter>.94)
 	if ui.is_inside_tree() and inspection:ui.redraw_bag()
 func notify(text_,duration=2.45):
@@ -380,9 +385,8 @@ func use(id):
 			return
 		if inspection:toggle_bag()
 		sequence("present",id);show_prop(id)
-	elif id=="scissors":
-		looks.edit(KEY_K)
-		if inspection:ui.tips.text=note
+	elif id in ["scissors","knife"]:
+		looks.groom_menu(id)
 	elif id in ["lighter","flip"]:
 		if inspection:toggle_bag()
 		life.fire_action("light")
@@ -559,7 +563,7 @@ func route_input(e):
 			return
 		if e.keycode==KEY_TAB:toggle_bag();return
 		if inspection:return
-		if e.keycode==KEY_H:
+		if e.keycode in [KEY_H,KEY_V]:
 			first=not first;portrait=false;street.reset_view()
 			return
 		if lock!="":return
@@ -569,7 +573,10 @@ func route_input(e):
 			KEY_X:street.stow()
 			KEY_G:street.drop_active()
 			KEY_F:interact()
-			KEY_K:looks.edit(KEY_K)
+			KEY_K:looks.groom_menu()
+			KEY_F8:
+				if fitting and field_test and identity.locked:
+					identity.last_death="试穿重生";identity.respawn()
 			KEY_O:first=false;portrait=not portrait;street.reset_view()
 			KEY_N:zone.daylight(not zone.night)
 			KEY_SPACE:play.jump_or_climb()
@@ -598,16 +605,23 @@ func route_input(e):
 					MOUSE_BUTTON_WHEEL_DOWN:street.wheel(1)
 func camera_tick(dt):
 	cam.rotation=Vector3(clampf(pitch+street.tilt,-1.21,1.025),yaw+street.glance,-.096*street.lean)
-	cam.fov=lerpf(cam.fov,38 if portrait else 46 if focus else 71,minf(dt*14,1))
+	cam.fov=lerpf(cam.fov,42 if portrait else 46 if focus else 71,minf(dt*14,1))
 	var a=street.leaning_eye()
 	if portrait:
-		var point=pawn.position+Vector3.UP*1.45
-		var dest=point-cam.global_basis.z*1.53+cam.global_basis.x*.12
+		portrait_age+=dt
+		var h=identity.factor()
+		var point=pawn.position+Vector3.UP*(1.264-[0.,.44,.95][play.stance])*h
+		var arc=.26+.19*sin(portrait_age*.67)
+		var dest=point+Vector3(sin(arc),.099,-cos(arc)).rotated(Vector3.UP,yaw)*1.63*h
 		var wall=cast(point,dest)
-		if wall.is_empty():cam.look_at_from_position(dest,point)
-		else:portrait=false;cam.position=a
-	elif first or guns.ads:cam.position=a
-	else:
+		if wall:
+			var safe=wall.position+wall.position.direction_to(point)*.13
+			if safe.distance_to(point)>.61:dest=safe
+			else:portrait=false;cam.position=a
+		if portrait:cam.look_at_from_position(dest,point)
+	if not portrait:portrait_age=0.
+	if not portrait and (first or guns.ads):cam.position=a
+	elif not portrait:
 		var goal=a+cam.global_basis.z*2.17+cam.global_basis.x*.379+Vector3.UP*.19
 		var block=cast(a,goal)
 		cam.position=goal if block.is_empty() else block.position+a.direction_to(goal)*-.16
@@ -625,8 +639,9 @@ func camera_tick(dt):
 		arms.position=Vector3(.027,-1.569 if play.guarding else -1.466,-.107)
 	pose(dt)
 	if play.long_item() and lock in ["","swing","present"] and not held:
-		hand_view.get_child(0).position=Vector3(0,-1.573,-.17)
+		hand_view.get_child(0).position=Vector3(0,-1.546,-.248)
 	guns.view()
+	body_shadow.sync(self)
 func _physics_process(dt):
 	frames+=1
 	if running_tests or creator.visible:return
@@ -695,6 +710,7 @@ func action_hint(target):
 func auto_path():
 	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
 func start_life():
+	if field_test and fitting:creator.open();return
 	if field_test and OS.get_cmdline_user_args().has("--dusk"):
 		preload("res://field_test.gd").dusk(self);return
 	if field_test:preload("res://field_test.gd").start(self);return
@@ -758,6 +774,8 @@ func bag_preview():
 	goals=[true,true,true,false,false,false,false]
 	refresh();toggle_bag();ui.status()
 func verify():
+	if OS.get_cmdline_user_args().has("--motion"):
+		await preload("res://motion_review.gd").new().run(self);return
 	if OS.get_cmdline_user_args().has("--rifle"):
 		await guns.photos();return
 	if OS.get_cmdline_user_args().has("--cast"):

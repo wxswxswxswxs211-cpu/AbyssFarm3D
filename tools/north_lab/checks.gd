@@ -303,6 +303,8 @@ func run(owner):
 	await firearm_checks()
 	await winter_checks()
 	await range_checks()
+	await movement_checks()
+	await impact_checks()
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -722,6 +724,174 @@ func range_checks():
 	check(g.guns.ads,"aim immediately after drawing")
 	reload_key(true);mouse_press(MOUSE_BUTTON_LEFT);reload_key(false);g.guns.tick(.8)
 	check(g.guns.mode=="" and g.guns.ammo[0].loaded and g.guns.ammo[0].rounds==28,"release R during shot cannot cause delayed unload")
+	g.field_test=false
+
+func movement_checks():
+	var fx=g.guns
+	g.field_test=true
+	g.play.clear();g.cancel();fx.restore({})
+	g.active="";g.refresh()
+	preload("res://field_test.gd").start(g)
+	press_key(KEY_V);g.camera_tick(.1)
+	check(g.first and fx.views[0].visible,"V switches to first person after starting with M4")
+	var rig=fx.rigs[0]
+	var main=rig.find_bone("Main_j")
+	var mag=rig.find_bone("Mag1_j")
+	var rest=rig.get_bone_global_rest(main)
+	check(rig.get_bone_global_pose(main).origin.distance_to(rest.origin)<.01,"M4 ready after a skipped draw")
+	var world=g.rig.find_children("*","SkeletonModifier3D",false,false)[0]
+	var arms=g.hand_view.find_children("*","SkeletonModifier3D",true,false)[0]
+	for i in 2:
+		var id=fx.GUNS[i]
+		g.kit.select(id);fx.stop()
+		g.first=true;g.camera_tick(.15)
+		g.toggle_bag();await wait_frames(3)
+		var mannequin=g.ui.mannequin.find_children("*","SkeletonModifier3D",true,false)[0]
+		check(mannequin.display and is_instance_valid(mannequin.display_prop) and mannequin.display_prop!=g.hand_prop and g.ui.mannequin.is_ancestor_of(mannequin.display_prop),"private weapon on inventory body "+id)
+		check(mannequin.last_left.distance_to(mannequin.last_right)>.16 and mannequin.support_error<.035 and mannequin.primary_error<.035,"inventory grips with both hands "+id)
+		g.toggle_bag()
+		press_key(KEY_O);g.camera_tick(.22)
+		check(g.portrait and not g.first and not fx.views[i].visible,"portrait with equipped weapon "+id)
+		press_key(KEY_O);press_key(KEY_V);g.camera_tick(.3)
+		fx.inspect_weapon();fx.tick(.663);g.camera_tick(.1)
+		check(fx.mode=="inspect" and fx.views[i].visible and not fx.ads,"inspection from first person "+id)
+		fx.stop()
+		fx.ammo[i].rounds=0
+		fx.reload(false);fx.tick(fx.duration*.32);g.camera_tick(.15)
+		for frame in 3:await g.get_tree().process_frame
+		var before=fx.ammo.duplicate(true)
+		if i==0:
+			check(rig.get_bone_pose_position(mag).distance_to(rig.get_bone_rest(mag).origin)>16.,"magazine leaves receiver by more than 16 cm")
+			check(world.pull>.9,"world reload follows magazine exit")
+		else:
+			check(arms.joint_open>.76 and is_equal_approx(world.joint_open,arms.joint_open) and g.hand_view.visible and not fx.views[1].visible,"Romero opens the same hinge at both scales")
+			check(not fx.part_visible(),"spent casing hidden between extraction and insertion")
+		press_key(KEY_V);fx.tick(fx.duration*.11);g.camera_tick(.12);await wait_frames(2)
+		check(not g.first and fx.mode=="reload" and fx.ammo==before and fx.part_visible(),"switch during reload retains pending transaction "+id)
+		press_key(KEY_ESCAPE)
+		check(fx.mode=="" and fx.ammo==before and not g.frozen,"interrupt reload does not mint ammo "+id)
+		fx.reload(false);fx.tick(4.)
+		check(fx.ammo[i].rounds==(1 if i else 30),"complete reload "+id)
+		fx.reload(true);fx.tick(fx.duration*.83);g.camera_tick(.12);await wait_frames(2)
+		check(not fx.part_visible() and world.joint_open<.01 and fx.ammo[i].rounds>0,"unload clears model and returns before commit "+id)
+		fx.tick(1.)
+		check(fx.ammo[i].rounds==0 and not fx.part_visible(),"empty after unload "+id)
+		if not i:check(rig.get_bone_pose_position(mag).is_equal_approx(rig.get_bone_rest(mag).origin),"magazine bone returns to rest after unload")
+	g.slots.glove="hands";g.refresh()
+	var covered=fx.arms_palette.materials.size()==3
+	for mat in fx.arms_palette.materials:covered=covered and mat.get_shader_parameter("covered")
+	check(covered,"glove slot affects both gun rigs")
+	g.slots.glove="world";g.identity.style.skin=3;g.refresh()
+	var bare=true
+	for mat in fx.arms_palette.materials:
+		bare=bare and not mat.get_shader_parameter("covered") and mat.get_shader_parameter("tone")==Color(g.identity.SKINS[3])
+	check(bare,"selected skin on both bare arms after removing gloves")
+	g.kit.select("axe");g.first=true
+	g.play.click(true,true)
+	var length=g.anim.get_animation("swing").length
+	g.timeline(length*.26);g.camera_tick(.1);await wait_frames(3)
+	var overhead=arms.last_model.basis.y
+	check(not g.play.struck and overhead.y>.85,"axe wind-up before contact")
+	g.timeline(length*.238);g.camera_tick(.1);await wait_frames(3)
+	check(g.play.struck and arms.last_model.basis.y.z>.80 and arms.last_model.basis.x.y>.65,"broad axe edge leads through contact")
+	check(arms.last_left.distance_to(arms.last_right)<.21 and arms.last_model.basis.y.is_equal_approx(world.last_model.basis.y),"sliding support grip in both views")
+	g.timeline(length*.52);check(g.lock=="","swing ends ready for next strike")
+	g.field_test=false
+	await fitting_checks()
+
+func fitting_checks():
+	var before=FileAccess.get_file_as_string(g.auto_path())
+	g.field_test=true;g.fitting=true
+	g.first=false;g.identity.locked=false;g.active="";g.slots=g.play.defaults.items.duplicate()
+	g.start_life()
+	check(g.creator.visible and not g.identity.locked,"fitting starts in creation without loading a life")
+	g.creator.select_person(0)
+	g.creator.draft.hair=2;g.creator.draft.beard=3
+	g.creator.confirm()
+	check(g.identity.locked and g.owns("scissors") and g.owns("knife") and g.quick.slice(0,2)==["scissors","knife"],"trial outfit only after confirmation")
+	g.looks.grow(20000.)
+	press_key(KEY_K)
+	check(g.inspection and g.active=="scissors" and g.ui.buttons.crop.visible and g.ui.buttons.beard.visible,"K opens three tool actions")
+	var click=InputEventMouseButton.new()
+	click.button_index=MOUSE_BUTTON_LEFT;click.pressed=true;click.position=g.ui.buttons.crop.get_global_rect().get_center()
+	g.ui._input(click)
+	var style=g.identity.style
+	check(style.hair==1 and g.looks.profile().age==0 and style.beard==3 and g.looks.profile().trim>14400.,"scissors trim hair without resetting beard")
+	g.toggle_bag();press_key(KEY_2);press_key(KEY_K)
+	check(g.active=="knife" and g.looks.groom("beard") and style.beard==1,"knife trims beard")
+	g.slots.mask="face";g.refresh()
+	check(not g.looks.groom("shave") and style.beard==1,"mask prevents shaving")
+	g.slots.mask="p7";g.refresh()
+	check(g.looks.groom("shave") and style.beard==0 and not g.looks.beard.visible,"knife shaves after mask removed")
+	g.looks.grow(14401.)
+	check(g.looks.beard.visible,"stubble regrows")
+	g.toggle_bag();press_key(KEY_F8)
+	check(g.identity.style.life==style.life+1 and g.identity.style.id!=style.id and not g.owns("scissors") and g.identity.locked,"fitting death uses real random life with no replacement kit")
+	check(FileAccess.get_file_as_string(g.auto_path())==before,"trial death preserves previous autosave bytes")
+	g.field_test=false;g.fitting=false
+	var current=g.identity.style.duplicate()
+	press_key(KEY_F8)
+	check(current==g.identity.style,"F8 disabled outside fitting")
+
+func impact_checks():
+	var fx=g.guns
+	var impacts=fx.impacts
+	fx.restore({})
+	g.slots.sling1="back1";g.slots.sling2="back2"
+	g.field_test=true;g.first=true;g.zone.door_goal=false
+	g.zone.slide(1.,Vector3(8.,0.,8.))
+	head(Vector3(2.,.005,6.8),0,-.06)
+	check(g.kit.select("sling1") and fx.equipped==0,"rifle available on impact range")
+	fx.stop()
+	for j in 2:await g.get_tree().physics_frame
+	var aim_point=Vector3(1.987,1.39,4.1)
+	g.cam.look_at(aim_point)
+	fx.fire()
+	check(impacts.count==0 and fx.live.size()==1,"pulling trigger alone leaves no mark")
+	fx.flight(.002)
+	check(impacts.count==0,"projectile still in flight")
+	fx.tick(.32)
+	var mark=impacts.latest
+	check(impacts.count==1 and mark!=null and mark.get_parent()==g.zone.hinge,"rifle leaves one door decal at collision")
+	if mark:
+		check(mark.global_position.distance_to(aim_point)<.058 and mark.global_basis.y.dot(Vector3.BACK)>.99,"decal is surface aligned at physical hit")
+		var position=mark.global_position
+		var local=mark.transform
+		g.zone.door_goal=true;g.zone.slide(.27,g.pawn.position)
+		check(mark.transform==local and position.distance_to(mark.global_position)>.3 and mark.global_basis.y.dot(g.zone.hinge.global_basis.z)>.99,"door carries its own mark as it opens")
+		g.zone.door_goal=false;g.zone.slide(1.,g.pawn.position)
+		check(mark.global_position.distance_to(position)<.0001 and mark.size.y*.5<.096,"closed door returns to original position without projecting through panel")
+	g.kit.select("sling2");fx.stop();g.cam.look_at(aim_point)
+	await wait_frames(2)
+	fx.fire();fx.tick(1.2)
+	check(impacts.count==7 and impacts.latest.size.x<.09,"six smaller shotgun impacts for six pellet contacts")
+	fx.fire();fx.tick(1.2)
+	check(impacts.count==7,"dry fire leaves no mark")
+	fx.live.append({"v":Vector3.UP*114.,"p":Vector3(2.,40.,8.),"power":1,"life":.02})
+	fx.flight(.1)
+	check(impacts.count==7 and not fx.live,"no air decal on expiry")
+	var prey=g.life.hounds[0]
+	var old=prey[0].position
+	var dead=g.life.dead[0]
+	var hp=prey[2]
+	g.life.dead[0]=false;prey[2]=4
+	prey[0].position=Vector3(2.,1.121,5.31)
+	fx.live.append({"v":Vector3.FORWARD*140.,"p":Vector3(2.,1.371,6.8),"power":2,"life":1.})
+	fx.flight(.03)
+	check(prey[2]==2 and impacts.count==7,"a hit on the animal intercepts the wall shot")
+	prey[0].position=old;g.life.dead[0]=dead;prey[2]=hp
+	var wall=g.cast(Vector3(3.21,1.44,6.8),Vector3(3.21,1.44,3.))
+	check(not wall.is_empty(),"plaster fixture reached")
+	if wall:
+		impacts.stamp(wall,false)
+		check(impacts.latest.texture_albedo in impacts.textures.stone,"plaster receives chipped stone pattern")
+		var first=impacts.pool[0]
+		for j in impacts.LIMIT-impacts.count+1:impacts.stamp(wall,false)
+		check(impacts.pool.size()==impacts.LIMIT and first==impacts.latest and first.get_parent()==wall.collider,"bounded decal pool reuses oldest across surfaces")
+		for j in 420:impacts.stamp(wall,j%2==1)
+		check(impacts.pool.size()==128 and impacts.latest.global_basis.is_conformal(),"sustained impact stress retains normalized projection")
+	fx.restore({})
+	check(impacts.count==0 and impacts.pool.is_empty() and not is_instance_valid(mark),"restore clears visual traces without adding save fields")
 	g.field_test=false
 
 func winter_photos():

@@ -2,6 +2,13 @@ extends RefCounted
 
 const SPAWN=Vector3(-6.3,.003,11.41)
 
+# Outfit the confirmed initial character only. Respawns use the street rules.
+static func outfit(g):
+	if not (g.field_test and g.fitting):return
+	g.slots.merge({"scissors":"p0","knife":"p1","cap":"p2","glove":"p3","boots":"p4","cloth1":"p5","ruck":"p6","mask":"p7"},true)
+	g.quick=["scissors","knife","","",""]
+	g.refresh()
+
 # Called before the normal save lookup, with a fresh street and inventory.
 static func start(g):
 	g.identity.use_style(g.identity.choose(0))
