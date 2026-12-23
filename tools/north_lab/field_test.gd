@@ -51,3 +51,15 @@ static func dusk(g):
 	g.camera_tick(.2)
 	g.notify("试用模式不读写存档    进店靠右找炉子    Tab 添柴    L 手电",8.)
 	g.ui.status()
+
+static func patrol(g):
+	start(g)
+	g.pawn.position=Vector3(-1.,.005,10.48)
+	g.kit.previous=g.pawn.position
+	g.pitch=.123
+	g.slots.merge({"ruck":"pack","cap":"head","glove":"hands","flask":"p1","log0":"p24","log1":"p25","log2":"p26","log3":"p27","log4":"p28"},true)
+	g.loads.flask=true
+	g.quick[3]="log0";g.quick[4]="flask"
+	g.refresh();g.orbit.reset();g.camera_tick(.5)
+	g.notify("试用模式    直上楼梯    F 进入值班室    Tab 查看负重",5.)
+	g.ui.status()

@@ -229,7 +229,7 @@ func drive(g,clip,actual,speed,moving,landed,dt):
 		reverse=backwards
 		last_beat=-1
 	if step and speed>.01:
-		player.speed_scale=clampf(actual.length()/speed/g.identity.factor(),.35,1.3)
+		player.speed_scale=clampf(actual.length()/speed*g.burden.pace_ratio/g.identity.factor(),.35,1.3)
 	elif clip=="stride/air":
 		player.speed_scale=1.
 	if not step:last_beat=-1
@@ -240,7 +240,7 @@ func drive(g,clip,actual,speed,moving,landed,dt):
 		last_beat=beat
 	if sound:
 		var p=g.pawn.position
-		g.zone.step("Wood" if g.inside() else "Concrete" if abs(p.z-12.15)<3.8 else "Grass" if abs(p.x)>5 else "Gravel",g.run or landed)
+		g.zone.step("Stairs" if g.foot_step.on_stairs else "Wood" if g.inside() else "Concrete" if abs(p.z-12.15)<3.8 else "Grass" if abs(p.x)>5 else "Gravel",g.run or landed)
 
 func carry_motion(g,dt):
 	# Apply to the held rig, never to camera aim or a projectile.

@@ -70,6 +70,9 @@ var carry=""
 var jumped=false
 var run=false
 var gait=preload("res://stride.gd").new()
+var foot_step=preload("res://foot_step.gd").new()
+var burden=preload("res://burden.gd").new()
+var breath=preload("res://exertion.gd").new()
 var legs
 var orbit=preload("res://shoulder.gd").new()
 var slots={}
@@ -102,6 +105,7 @@ func _ready():
 	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter") or OS.get_cmdline_user_args().has("--motion")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--stride")
+	running_tests=running_tests or OS.get_cmdline_user_args().has("--field-review")
 	field_test=not running_tests and (fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
@@ -119,6 +123,7 @@ func _ready():
 	kit.setup(self)
 	add_child(guns);guns.setup(self)
 	add_child(life);life.setup(self)
+	zone.loft.stock(self)
 	for id in WORLD:
 		var entry=WORLD[id]
 		drops[id]=item(id,zone,entry[2],entry[3])
@@ -126,6 +131,7 @@ func _ready():
 		if id in CUP_ITEMS or slots[id]!="world":drops[id].hide()
 	for id in wild.ages:wild.color_fruit(id)
 	play.setup(self)
+	breath.setup(self)
 	actor_change()
 	add_child(ui);ui.setup(self)
 	ui.add_child(creator);creator.setup(self);guns.ui_setup()
@@ -256,6 +262,7 @@ func focused():
 	if eye().distance_to(zone.CUP)<1.88 and -cam.global_basis.z.dot(cam.position.direction_to(zone.CUP))>.54 and cast(eye(),zone.CUP).is_empty():return "cabinet"
 	var center=zone.hinge.to_global(Vector3(.68,1,0))
 	if minf(eye().distance_to(zone.FRONT),eye().distance_to(center))<2.44 and -cam.global_basis.z.dot(cam.position.direction_to(center))>.25 and cast(eye(),center,[zone.hinge]).is_empty():return "door"
+	if zone.loft.targeted(self):return "loft"
 	var cabin=street.door_target()
 	if cabin:return cabin
 	return wild.nearest()
@@ -386,7 +393,7 @@ func use(id):
 			return
 		if inspection:toggle_bag()
 		sequence("snack",id);show_prop(id)
-	elif id in ["kit","pills"]:
+	elif id in ["kit","pills","meds_loft"]:
 		if hp>=100:
 			if inspection:ui.tips.text="当前生命已满。"
 			return
@@ -449,7 +456,7 @@ func interact():
 	if portrait:portrait=false;return
 	if lock!="":return
 	var id=focused()
-	if id in ["door","cabinet"] or id.begins_with("home:"):sequence("reach",id)
+	if id in ["door","cabinet","loft"] or id.begins_with("home:"):sequence("reach",id)
 	elif id=="well":refill()
 	elif id!="":sequence("take",id)
 	elif life.nearby()>=0:
@@ -484,6 +491,8 @@ func timeline(dt):
 		match lock:
 			"reach":
 				if id.begins_with("home:"):street.turn_door(id)
+				elif id=="loft":
+					if zone.loft.targeted(self):zone.loft.opened=not zone.loft.opened
 				elif id=="cabinet":zone.cabinet_open=not zone.cabinet_open
 				else:zone.door_goal=not zone.door_goal
 			"take":
@@ -510,7 +519,7 @@ func timeline(dt):
 				else:food=mini(100,food+(18 if wild.state(id)==1 else 11));consume(id)
 				notify("已吃掉 "+WORLD[id][0])
 			"present":
-				if id in ["kit","pills"]:
+				if id in ["kit","pills","meds_loft"]:
 					hp=mini(100,hp+(35 if id=="kit" else 12));consume(id);notify("生命 "+str(hp))
 			"eat":
 				life.sound(id);food=mini(100,food+26);goals[4]=true
@@ -612,7 +621,9 @@ func route_input(e):
 					MOUSE_BUTTON_WHEEL_UP:street.wheel(-1)
 					MOUSE_BUTTON_WHEEL_DOWN:street.wheel(1)
 func camera_tick(dt):
+	play.axe_guard=move_toward(play.axe_guard,1. if play.guarding else 0.,dt*6.6) if active=="axe" and not lock else 0.
 	cam.rotation=Vector3(clampf(pitch+street.tilt,-1.21,1.025),yaw+street.glance,-.096*street.lean)
+	guns.prepare_view(dt)
 	cam.fov=lerpf(cam.fov,42 if portrait else 46 if focus else 71,minf(dt*14,1))
 	var a=street.leaning_eye()
 	a=orbit.height(self,a,dt)
@@ -651,10 +662,14 @@ func camera_tick(dt):
 	body_shadow.sync(self)
 func _physics_process(dt):
 	frames+=1
-	if running_tests or creator.visible:return
+	if running_tests:return
+	if creator.visible:
+		breath.tick(dt,energy,false,0.,true)
+		return
 	note_time-=dt
 	anim.speed_scale=0 if (inspection or frozen or play.atlas) else 1
 	if inspection or frozen or play.atlas:
+		breath.tick(dt,energy,false,burden.factor,true)
 		ui.status();return
 	var input=Vector2(float(Input.is_key_pressed(KEY_D))-float(Input.is_key_pressed(KEY_A)),float(Input.is_key_pressed(KEY_S))-float(Input.is_key_pressed(KEY_W))).normalized()
 	var moving=input.length()>.1
@@ -663,6 +678,7 @@ func _physics_process(dt):
 	play.advance(dt);guns.tick(dt)
 	street.view(dt)
 	travel(dt,input,Input.is_key_pressed(KEY_CTRL),Input.is_key_pressed(KEY_SHIFT))
+	breath.tick(dt,energy,run,burden.factor,false)
 	update_street(dt)
 
 func travel(dt,input,walking,sprint):
@@ -679,7 +695,7 @@ func travel(dt,input,walking,sprint):
 	pawn.rotation.y=yaw
 	pawn.velocity.y-=play.GRAVITY*dt
 	var fall=pawn.velocity.y
-	if lock!="climb":pawn.move_and_slide()
+	if lock!="climb":foot_step.move(self,dt)
 	var actual=pawn.get_real_velocity().slide(Vector3.UP)
 	var advancing=moving and actual.length()>.16
 	var landed=pawn.is_on_floor() and not ground and fall < -3. and lock=="" and play.stance==0
@@ -711,6 +727,7 @@ func update_street(dt):
 	ui.status()
 func action_hint(target):
 	match target:
+		"loft":return "F    关门" if zone.loft.opened else "F    开门"
 		"door":return "F    关门" if zone.door_goal else "F    开门"
 		"cabinet":return "F    关上木柜" if zone.cabinet_open else "F    打开木柜"
 		"well":return "F    压井取水"
@@ -734,6 +751,8 @@ func auto_path():
 	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
 func start_life():
 	if field_test and fitting:creator.open();return
+	if field_test and OS.get_cmdline_user_args().has("--patrol"):
+		preload("res://field_test.gd").patrol(self);return
 	if field_test and OS.get_cmdline_user_args().has("--dusk"):
 		preload("res://field_test.gd").dusk(self);return
 	if field_test:preload("res://field_test.gd").start(self);return
@@ -771,6 +790,10 @@ func restore(file_path=""):
 	var d=JSON.parse_string(FileAccess.get_file_as_string(file_path))
 	if not d is Dictionary or not d.has("night") or not zone.shift.valid(d):
 		notify("审核存档不完整");return
+	if d.get("p") is Array:
+		for n in d.p:
+			if typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n):
+				notify("审核存档不完整");return
 	if typeof(d)!=TYPE_DICTIONARY or (d.get("version")!=3 and d.get("version")!=4) or not d.has_all(["wild","hp","looks","loads","opened","hydration","cup","filter","p","yaw","pitch","first","female","items","quick","goals","food","energy","night","door","angle","light"]) or not d.items is Dictionary or not d.quick is Array or not d.goals is Array or not d.p is Array or d.quick.size()!=5 or d.goals.size()!=7 or d.p.size()!=3 or not guns.valid(d) or not identity.checked(d) or not street.valid(d) or not play.load_state(d):
 		notify("审核存档不完整");return
 	cancel()
@@ -797,6 +820,8 @@ func bag_preview():
 	goals=[true,true,true,false,false,false,false]
 	refresh();toggle_bag();ui.status()
 func verify():
+	if OS.get_cmdline_user_args().has("--field-review"):
+		await preload("res://field_review.gd").new().run(self);return
 	if OS.get_cmdline_user_args().has("--stride"):
 		await preload("res://stride_review.gd").new().run(self);return
 	if OS.get_cmdline_user_args().has("--motion"):

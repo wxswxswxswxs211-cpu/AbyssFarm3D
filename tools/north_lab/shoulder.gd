@@ -4,9 +4,14 @@ var radius=SphereShape3D.new()
 var reach=0.
 var height_delta=0.
 var previous=0
+var _tread=0.
+
+func tread(rise):
+	_tread=clampf(_tread-rise,-.24,.24)
 
 func reset():
 	reach=0.;height_delta=0.;previous=-1
+	_tread=0.
 	radius.radius=.117
 
 func height(g,eye,dt):
@@ -17,7 +22,8 @@ func height(g,eye,dt):
 		previous=stance
 	height_delta=lerpf(height_delta,0.,minf(1.,dt*14.))
 	var landing=g.play.landing_time
-	var offset=height_delta-.065*sin(PI*landing/.215)
+	_tread*=exp(-dt*16.)
+	var offset=height_delta+_tread-.065*sin(PI*landing/.215)
 	if absf(offset)<.001:return eye
 	var to=eye+Vector3.UP*offset
 	if offset>0.:

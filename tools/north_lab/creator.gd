@@ -13,11 +13,11 @@ const DARK=Color("151c1e")
 const FAINT=Color("3a4749")
 var g
 var idc
-var room=SubViewport.new()
-var camera=Camera3D.new()
+var room:SubViewport
+var camera:Camera3D
 var display:Node3D
 var anim:AnimationPlayer
-var stage=Node3D.new()
+var stage:Node3D
 var category=0
 var page=0
 var selected=0
@@ -41,6 +41,10 @@ func setup(game):
 func init_stage():
 	if built:return
 	built=true
+	# Restoring a life and loading the range both skip the editor entirely.
+	room=SubViewport.new()
+	camera=Camera3D.new()
+	stage=Node3D.new()
 	room.size=Vector2i(478,560);room.own_world_3d=true
 	room.transparent_bg=true;room.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	add_child(room);room.add_child(camera);room.add_child(stage)

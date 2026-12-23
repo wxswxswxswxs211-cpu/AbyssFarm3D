@@ -2,6 +2,7 @@ extends RefCounted
 var g
 var stance=0
 var guarding=false
+var axe_guard=0.
 var holding=""
 var hold=0.
 var exhausted=false
@@ -61,7 +62,7 @@ func posture(value,force=false):
 	g.portrait=false
 	clear()
 func clear():
-	holding="";hold=0.;guarding=false;g.focus=false
+	holding="";hold=0.;guarding=false;axe_guard=0.;g.focus=false
 func map_toggle():
 	if g.lock!="" or g.inspection or g.frozen:return
 	if not g.owns("paper") and not atlas:g.notify("还没找到地图，去店内桌上看看");return
@@ -105,8 +106,8 @@ func pace(moving,sprint,dt,walking=false):
 	if g.energy>=19.:exhausted=false
 	slow=walking
 	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted and not g.guns.ads
-	g.energy=clampf(g.energy+(-100./ENDURANCE if g.run else 8.)*dt,0,100)
-	return 0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else 1.6 if walking else 6.2 if g.run else 3.4
+	var base_speed=0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else 1.6 if walking else 6.2 if g.run else 3.4
+	return g.burden.pace(g,walking,dt,base_speed)
 func _path_blocked(start:Vector3,finish:Vector3):
 	var pose=g.pawn.global_transform
 	pose.origin=start
@@ -168,7 +169,7 @@ func timed():
 		pos=pos.lerp(lift,smoothstep(.19,.56,a))
 		pos=pos.lerp(high,smoothstep(.56,.87,a))
 		g.pawn.position=pos.lerp(target,smoothstep(.87,.98,a))
-	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(.495*g.anim.get_animation("swing").length if g.lock=="swing" else .232):
+	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(preload("res://axe_form.gd").CONTACT*g.anim.get_animation("swing").length if g.lock=="swing" else .232):
 		struck=true;g.life.hit()
 func load_state(d):
 	restored_legacy_stoves=false

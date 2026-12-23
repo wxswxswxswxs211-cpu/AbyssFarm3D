@@ -34,6 +34,7 @@ func finish():
 	await g.get_tree().create_timer(.21).timeout
 	g.get_tree().quit(1 if errors else 0)
 func run(owner):
+	check(not owner.creator.built and owner.creator.room==null and owner.creator.camera==null and owner.creator.stage==null,"no orphan preview nodes before the first visit to character creation")
 	g=owner
 	await wait_frames(4)
 	print("LOAD ",g.zone.cache.size()," bounds ",g.zone.bounds(g.actor)," animation ",g.anim.get_animation_list())
@@ -306,6 +307,9 @@ func run(owner):
 	await movement_checks()
 	await impact_checks()
 	await stride_checks()
+	await preload("res://wall_checks.gd").new().run(self)
+	await preload("res://step_checks.gd").run(self)
+	await preload("res://field_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -492,6 +496,12 @@ func street_checks():
 	write_fixture(migrated);press_key(KEY_F9)
 	check(not play.restored_legacy_stoves and g.life.stoves[0].on,"four-field roundtrip")
 	head(start,0,-.3)
+	# The previous phase has both guns, firewood and supplies equipped.
+	# Keep the original baseline assertions for a fresh character.
+	var saved_slots=g.slots
+	var supplies=[g.wild.twigs,g.wild.bark]
+	g.slots=play.defaults.items.duplicate()
+	g.wild.twigs=0;g.wild.bark=0
 	g.energy=100.
 	check(play.pace(true,false,.1)==3.4 and play.pace(true,true,.1,true)==1.6 and not g.run,"jog and quiet walk")
 	check(play.pace(true,true,1.)==6.2 and g.run,"sprint at 6.2 m/s")
@@ -504,6 +514,9 @@ func street_checks():
 	press_key(KEY_C);check(play.stance==1 and play.pace(true,true,.1)==1.2,"C crouch")
 	press_key(KEY_X);check(play.stance==2,"X prone")
 	press_key(KEY_X);check(play.stance==0,"X stand")
+	g.slots=saved_slots
+	g.wild.twigs=supplies[0];g.wild.bark=supplies[1]
+	g.burden.update(g)
 	mouse_press(MOUSE_BUTTON_MIDDLE);check(not g.first,"middle mouse view change")
 	mouse_press(MOUSE_BUTTON_MIDDLE)
 	g.quick=["sling1","","opener","","knife"]
@@ -706,7 +719,7 @@ func traversal_checks():
 	var near_car=Vector3(-6.3,.003,11.41)
 	await floor_start(Vector3(-6.3,.003,13.5));jump_case("distant car jumps")
 	await floor_start(near_car,PI);jump_case("facing away jumps")
-	await floor_start(Vector3(-1.018,.003,8.2));jump_case("high wall jumps")
+	await floor_start(Vector3(3.25,.003,4.77));jump_case("high shop wall jumps")
 	var roof=g.zone.collide(g.zone,Vector3(-6.3,2.41,9.5),Vector3(3,.14,2.98))
 	await floor_start(near_car);jump_case("low headroom rejects climb")
 	roof.free()
@@ -835,6 +848,7 @@ func movement_checks():
 	check(g.play.struck and arms.last_model.basis.y.z>.80 and arms.last_model.basis.x.y>.65,"broad axe edge leads through contact")
 	check(arms.last_left.distance_to(arms.last_right)<.21 and arms.last_model.basis.y.is_equal_approx(world.last_model.basis.y),"sliding support grip in both views")
 	g.timeline(length*.52);check(g.lock=="","swing ends ready for next strike")
+	await preload("res://axe_checks.gd").new().run(self,arms,world)
 	g.field_test=false
 	await fitting_checks()
 
@@ -844,6 +858,7 @@ func fitting_checks():
 	g.first=false;g.identity.locked=false;g.active="";g.slots=g.play.defaults.items.duplicate()
 	g.start_life()
 	check(g.creator.visible and not g.identity.locked,"fitting starts in creation without loading a life")
+	check(g.creator.room.get_parent()==g.creator and g.creator.camera.get_parent()==g.creator.room and g.creator.stage.get_parent()==g.creator.room,"creator owns all preview nodes when opened")
 	g.creator.select_person(0)
 	g.creator.draft.hair=2;g.creator.draft.beard=3
 	g.creator.confirm()

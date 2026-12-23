@@ -52,6 +52,9 @@ var cut_target=""
 var buttons={}
 var source=""
 var health:Label
+var pack_readout:Label
+var pack_timing:Label
+var pack_ticks=[]
 func rect(parent,x,y,w,h,c):
 	var r=ColorRect.new()
 	parent.add_child(r);r.position=Vector2(x,y);r.size=Vector2(w,h);r.color=Color(c)
@@ -130,6 +133,11 @@ func setup(g):
 	rect(bag,489,0,388,565,"2220262c")
 	preview_stage()
 	rect(bag,50,97,5,550,"141419a5")
+	var load_panel=rect(bag,59,45,360,44,"151619cb")
+	pack_readout=txt(load_panel,"",13,0,186,30,Pixel.BODY)
+	pack_timing=txt(load_panel,"",175,0,170,30,Pixel.BODY,DIM)
+	pack_timing.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	for i in 28:pack_ticks.append(rect(load_panel,13+i*12,31,10,4,"5d5c59"))
 	near_button=bar(bag,"附 近",59,97,240)
 	task_button=bar(bag,"任 务",300,97,119)
 	nearby=surface(bag);objectives=surface(bag);objectives.hide()
@@ -276,6 +284,13 @@ func show_tasks(on):
 	near_button.get_child(1).add_theme_color_override("font_color",Color(BONE if on else "131518"))
 	task_button.get_child(1).add_theme_color_override("font_color",Color("131518" if on else BONE))
 func redraw_bag():
+	var gear=game.burden
+	gear.update(game)
+	pack_readout.text="%s   /   %.1f kg"%[gear.caption(),gear.mass]
+	pack_timing.text="满体力冲刺  %.1f 秒"%gear.budget()
+	for i in pack_ticks.size():
+		var tint=SEA if i<12 else AMBER if i<24 else "e1856e"
+		pack_ticks[i].color=Color(tint if gear.mass>i else "494847")
 	show_tasks(task_on)
 	var counts=[0,0,0]
 	var visible_items=0
@@ -371,7 +386,7 @@ func _input(e):
 			if hover!="":
 				cells[hover].color=Color("818a8ac0")
 				var id=uid(hover)
-				if id:tips.text=game.label(id)+("   "+game.kit.STATES[game.kit.stage(id)] if id in game.kit.wet else "")+"\n拖动分配  ·  双击使用  ·  右键查看"
+				if id:tips.text=game.label(id)+("   "+game.kit.STATES[game.kit.stage(id)] if id in game.kit.wet else "")+"    %.2f kg"%game.burden.weigh(game,id)+"\n拖动分配  ·  双击使用  ·  右键查看"
 	if e is InputEventKey and e.keycode==KEY_ESCAPE and dragging:
 		clear_drag();redraw_bag();get_viewport().set_input_as_handled()
 	if not e is InputEventMouseButton:return

@@ -1,4 +1,5 @@
 extends SkeletonModifier3D
+const AXE_FORM=preload("res://axe_form.gd")
 # The imported viewmodel has its own hand rig. World weapons and melee use
 # two wrist targets in character space, applied after the locomotion clip.
 var game
@@ -149,12 +150,13 @@ func close_palm(sk,side,goal,axis,across):
 	var basis=axes(target.normalized(),rod)
 	pose.basis=basis*axes((a+b)*.5-rest.origin,b-a).inverse()*rest.basis
 	sk.set_bone_global_pose(hand,pose)
-	# Preserve the authored trigger finger. Curl the other available digits independently.
-	for finger in ["middle","ring","pinky"]:
+	# On the axe the index finger wraps the shaft too.
+	var digits=["index","middle","ring","pinky"] if game.active=="axe" else ["middle","ring","pinky"]
+	for finger in digits:
 		if missing_chains.has(finger+suffix):continue
 		var joint=sk.find_bone(finger+"_01"+suffix)
 		var tip=sk.find_bone(finger+"_02"+suffix)
-		var spread=.38 if finger=="middle" else (.29 if finger=="ring" else .22)
+		var spread=.44 if finger=="index" else .38 if finger=="middle" else (.29 if finger=="ring" else .22)
 		point(sk,joint,tip,inward+spread*forward)
 		point(sk,tip,sk.find_bone(finger+"_03"+suffix),-forward+(.16+spread)*inward)
 	if missing_chains.has("thumb"+suffix):return
@@ -196,6 +198,9 @@ func _process_modification():
 	var high=smoothstep(0.,.29,t)
 	var cut=smoothstep(.307,.626,t)
 	var settle=smoothstep(.61,.984,t)
+	if g.active=="axe" and g.lock=="swing":
+		var phases=AXE_FORM.swing(t)
+		high=phases.x;cut=phases.y;settle=phases.z
 	# Bring the support shoulder forward to leave room for the stock.
 	var rifle=gun and not first_person and g.guns.equipped==0
 	var torque=-.57 if rifle else 0.
@@ -242,6 +247,9 @@ func _process_modification():
 		if not look and not first_person and not fx.ads and not fx.mode:
 			rise-=.26*g.gait.carry
 			yaw+=.18*g.gait.carry
+		var tuck=0. if look else fx.clearance.tuck
+		rise=lerpf(rise,-1.475,tuck)
+		yaw=lerpf(yaw,.72,tuck)
 		var roll=.12 if look else -.42*angle+.43*check*cos((t-.29)*PI*2.)
 		var rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,roll)
 		var muzzle=rot.y
@@ -251,7 +259,7 @@ func _process_modification():
 		right+=Vector3(-.012,.046,.057)*check+Vector3(-.016,-.008,.109 if rifle else .057)*angle
 		if first_person:
 			right=shift+Vector3(-.107,1.325,.177)+Vector3(-.012,.073,.09)*angle
-			rot=Basis(Vector3.UP,.145+.967*angle)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,-.194*angle)
+			rot=Basis(Vector3.UP,lerpf(.145+.967*angle,.72,tuck))*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,-.194*angle)
 			muzzle=rot.y;up=-rot.z
 		var handle=Vector3(0.,.144,-.012) if shotgun else Vector3(.003,.291,.056)
 		if rifle and not look:
@@ -259,6 +267,7 @@ func _process_modification():
 			var seat=shoulder+Vector3(.034,-.046,.112)-muzzle*fx.kick*.36
 			var heel=Vector3(0.,.016,-.026)
 			right=right.lerp(seat+rot*(handle-heel),1.-maxf(maxf(draw,angle),check))
+		if not look:right=right.lerp(shift+Vector3(-.176,1.214,.074),tuck)
 		var front=Vector3(0.,.376,-.034) if shotgun else Vector3(0.,.526,-.009)
 		model=Transform3D(rot,right-rot*handle)
 		left=model*front
@@ -294,7 +303,10 @@ func _process_modification():
 		var edge=Vector3(.33,-.84,.34)
 		var spacing=.313
 		right=Vector3(-.206,1.31 if fp else 1.162,.315)
-		if g.play.guarding:
+		if g.active=="axe" and not inspect:
+			var form=AXE_FORM.pose(t,fp,g.play.axe_guard,g.lock=="swing",g.pitch)
+			dir=form[0];edge=form[1];right=form[2];spacing=form[3]
+		elif g.play.guarding:
 			dir=Vector3(.99,.136,.025).normalized()
 			right=Vector3(-.206,1.467 if fp else 1.39,.385)
 			spacing=.388
@@ -324,7 +336,7 @@ func _process_modification():
 		forward_l=forward_r
 		roff=-forward_r*.059-dir.cross(forward_r).normalized()*.034
 		loff=-forward_l*.059+dir.cross(forward_l).normalized()*.034
-		if not fp and turn>0.:
+		if (not fp or g.active=="axe") and turn>0.:
 			var follow=turn*smoothstep(.36,.54,t)
 			roff=roff.lerp(-dir*.047-forward_r*.04-dir.cross(forward_r).normalized()*.021,follow)
 			loff=loff.lerp(-dir*.05-forward_l*.035+dir.cross(forward_l).normalized()*.03,follow)
@@ -332,7 +344,7 @@ func _process_modification():
 		left=right+dir*spacing
 		r_axis=dir;l_axis=dir
 		model=Transform3D(Basis(blade,dir,blade.cross(dir)),right-dir*(.118 if g.active=="axe" else .298)+blade*(.021 if g.active=="axe" else 0.))
-	if not first_person:
+	if not first_person or g.active=="axe":
 		# Keep hands on the same rigid prop through the follow-through.
 		var nudge=reach_shift(sk,1,left+loff)
 		nudge+=reach_shift(sk,-1,right+roff+nudge)

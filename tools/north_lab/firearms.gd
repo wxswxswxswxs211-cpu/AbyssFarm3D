@@ -27,6 +27,7 @@ var body:Node3D
 var trace_id=0
 var arms_palette=preload("res://view_skin.gd").new()
 var impacts=preload("res://impacts.gd").new()
+var clearance=preload("res://muzzle_clearance.gd").new()
 var parts=[]
 var rigs=[]
 var breech:MeshInstance3D
@@ -133,6 +134,7 @@ func sync():
 		clip("draw")
 		mode="draw";duration=.65;remaining=duration
 func reset():
+	clearance.reset()
 	for ob in views:ob.hide()
 	equipped=-1;ads=false;r_time=-1.;remaining=0.;duration=0.;mode="";kick=0.;pulse=0.
 	g.focus=false;flash.hide()
@@ -147,8 +149,22 @@ func clip(k):
 	rigs[equipped].reset_bone_poses()
 	p.play(name,0.);p.seek(.006,true);p.advance(.001)
 func stop():
+	clearance.held=false
 	ads=false;g.focus=false;mode="";remaining=0.;r_time=-1.
 	if equipped>=0:clip("idle")
+
+func prepare_view(dt):
+	if equipped<0 or g.lock!="" or g.portrait:
+		clearance.reset()
+		return
+	clearance.probe(g,equipped,-g.cam.global_basis.z,dt)
+	if clearance.blocked and ads:
+		ads=false;g.focus=false
+		if not mode:clip("idle")
+	elif clearance.held and not ads and not mode and clearance.ready():
+		ads=true;g.focus=true
+		clip("sights" if equipped else "idle")
+
 func input(e):
 	if equipped<0 or g.lock!="" or g.play.atlas or g.frozen or g.inspection or g.portrait:return false
 	if e is InputEventKey and e.keycode==KEY_R:
@@ -161,7 +177,9 @@ func input(e):
 	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 		if e.button_index==MOUSE_BUTTON_RIGHT:
 			if e.pressed and mode=="draw":stop()
-			ads=e.pressed and (not mode or mode=="fire")
+			clearance.held=e.pressed and (not mode or mode=="fire")
+			if clearance.held:clearance.probe(g,equipped,-g.cam.global_basis.z,0.)
+			ads=clearance.held and clearance.ready()
 			g.focus=ads
 			if not mode:clip("sights" if ads else "idle")
 		elif e.pressed:
@@ -188,6 +206,7 @@ func reload(remove):
 	elif equipped==0:
 		if shell.rounds>=30 or shell.mags.is_empty() or shell.mags.max()<=0:g.notify("没有可更换的弹匣，或当前已满");return
 	elif shell.rounds or shell.reserve<1:g.notify("已装填，或没有备用弹");return
+	clearance.held=false
 	ads=false;g.focus=false;mode="unload" if remove else "reload"
 	clip("empty" if not shell.rounds else "reload")
 	duration=(1.67 if not equipped else 1.82) if remove else (2.92 if not equipped and not shell.rounds else 2.56 if not equipped else 2.85)
@@ -228,18 +247,29 @@ func fire():
 	if equipped<0 or mode or g.lock!="" or g.street.free_look:return
 	var state=ammo[equipped]
 	if state.rounds<=0:g.notify("已空仓   /   R 装填",1.1);return
-	r_time=-1.
-	state.rounds-=1
-	clip("aimfire" if ads and equipped else "fire")
-	mode="fire";duration=.24 if equipped==0 else 1.04;remaining=duration
-	sound.stream=load_wav("m4_report" if not equipped else "romero_report")
-	sound.volume_db=-11.;sound.pitch_scale=randf_range(.96,1.04);sound.play()
+	# Input can arrive between physics ticks. Check both the current barrel
+	# and the converged trajectory before committing ammo, recoil or sound.
+	prepare_view(0.)
 	var ray=-g.cam.global_basis.z
 	var from=g.street.leaning_eye()
 	var aim=g.cam.position+ray*190.
 	var impact=g.cast(g.cam.position,aim)
 	if impact:aim=impact.position
 	var forward=from.direction_to(aim)
+	if not clearance.blocked and not g.first and not ads and forward.dot(ray)>0.:
+		clearance.probe(g,equipped,forward,0.)
+	if clearance.blocked or forward.dot(ray)<=0.:
+		g.notify("枪口受阻   /   后退或转身",.85)
+		return
+	if not clearance.ready() and not ads:
+		g.notify("正在抬枪",.32)
+		return
+	r_time=-1.
+	state.rounds-=1
+	clip("aimfire" if ads and equipped else "fire")
+	mode="fire";duration=.24 if equipped==0 else 1.04;remaining=duration
+	sound.stream=load_wav("m4_report" if not equipped else "romero_report")
+	sound.volume_db=-11.;sound.pitch_scale=randf_range(.96,1.04);sound.play()
 	var spread=.0012 if ads else .008
 	if g.run:spread+=.029
 	for n in (6 if equipped else 1):
@@ -306,6 +336,7 @@ func view():
 	var prefix={"reload":"装填中","unload":"卸弹中","inspect":"检查中"}.get(mode,NAMES[equipped])
 	panel.text=prefix+"    "+str(a.rounds)+"  /  "+extra
 	mark.text=feedback if feedback_time>0 else "" if ads or mode in ["reload","unload"] else "·"
+	if clearance.blocked:mark.text="枪口受阻"
 	var t=progress()
 	var loading=mode in ["reload","unload"]
 	var u=load_phase() if loading else t
@@ -346,6 +377,7 @@ func view():
 			ob.basis=Basis.IDENTITY.slerp(corrected,k)
 			ob.position=Vector3(.019,-.035,-.123).lerp(center-ob.basis*(tr*breech.get_aabb().get_center()),k)
 		if not ads and not mode:g.gait.carry_view(ob)
+		if not ads:clearance.lower(ob)
 		if parts[equipped]:parts[equipped].visible=part_visible()
 func valid(data):
 	if not data.has("guns"):return true

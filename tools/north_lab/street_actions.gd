@@ -59,6 +59,7 @@ func turn_door(key):
 	panel.open=not panel.open
 
 func tick_doors(dt):
+	g.zone.loft.tick(g,dt)
 	for panel in doors:
 		var door=panel.body
 		var goal=1.54 if panel.open else 0.
@@ -155,10 +156,11 @@ func leaning_eye():
 func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
-	return {"doors":states,"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
+	return {"doors":states,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
+	if not g.zone.loft.adapt_save(d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:
@@ -190,6 +192,9 @@ func restore(d):
 	for id in dropped:
 		g.drops[id].position=g.WORLD[id][2]
 	var street=d.get("street",{})
+	var loft=street.get("loft",[false,0.])
+	g.zone.loft.opened=loft[0]
+	g.zone.loft.door.rotation.y=loft[1]
 	dropped=street.get("dropped",{})
 	last_weapon=street.get("weapon","")
 	for id in dropped:

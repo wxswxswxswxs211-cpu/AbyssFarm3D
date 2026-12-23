@@ -171,18 +171,41 @@ func gather_tree():
 		return
 func drop(id,p):
 	g.slots[id]="world";g.drops[id].position=p;g.drops[id].show()
-func hit():
+func melee_target():
+	# Aim from the player's body, not from the moving shoulder camera.
+	var forward=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
+	var feet:Vector3=g.pawn.position
+	var eye:Vector3=g.eye()
+	var chest=feet.lerp(eye,.72)
+	var reach=2.25 if g.active.begins_with("spear") or g.active.begins_with("pole") else 1.59 if g.active=="axe" else 1.43
+	var best=-1
+	var nearest=INF
 	for i in hounds.size():
 		if dead[i]:continue
-		var p=hounds[i][0].position
-		if p.distance_to(g.pawn.position)>2.25 or -g.cam.global_basis.z.dot(g.cam.position.direction_to(p+Vector3.UP*.26))<.55:continue
-		if not g.cast(g.eye(),p+Vector3.UP*.25,[g.pawn]).is_empty():continue
-		hounds[i][2]-=1 if g.active=="" else 2
-		if hounds[i][2]<=0:
-			dead[i]=true;hounds[i][0].hide()
-			drop("meat"+str(i),p+Vector3.UP*.035)
-			g.notify("附近有生肉")
-		return
+		var p:Vector3=hounds[i][0].position
+		var target=p+Vector3.UP*.25
+		var flat=(p-feet).slide(Vector3.UP)
+		var ahead=flat.dot(forward)
+		var distance=flat.length()
+		if ahead<=0. or ahead<distance*.82 or distance>reach or distance>=nearest:continue
+		if absf(p.y-feet.y)>.93 or target.distance_to(chest)>reach+.46:continue
+		# Include the radius of a running hare at short range. Do not let a
+		# clear camera ray bypass a low obstacle in the path of the weapon.
+		var elevation=atan2(target.y-eye.y,distance)
+		if absf(elevation-g.pitch)>.45+atan2(.18,distance):continue
+		if g.cast(eye,target) or g.cast(chest,target):continue
+		nearest=distance
+		best=i
+	return best
+
+func hit():
+	var i=melee_target()
+	if i<0:return
+	hounds[i][2]-=1 if g.active=="" else 2
+	if hounds[i][2]<=0:
+		dead[i]=true;hounds[i][0].hide()
+		drop("meat"+str(i),hounds[i][0].position+Vector3.UP*.035)
+		g.notify("附近有生肉")
 func tick(dt):
 	g.street.tick_doors(dt)
 	tempo+=dt

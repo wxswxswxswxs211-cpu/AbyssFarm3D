@@ -3,6 +3,7 @@ extends Node3D
 var cache={}
 var surfaces={}
 var hinge:StaticBody3D
+var loft=preload("res://watch_floor.gd").new()
 var night=false
 var shift=preload("res://shift.gd").new()
 var clouds:ShaderMaterial
@@ -330,25 +331,15 @@ func shop():
 	var home=make_asset("home")
 	add_child(home)
 	for mesh in home.find_children("*","MeshInstance3D",true,false):
-		if mesh.name.begins_with("houseStairs"):mesh.hide()
-	for i in range(12):
-		box(Vector3(-1.,.106+i*.215,7.472-i*.228),Vector3(1.255,.086,.252),"806c55","steel")
-	for x in [-1.608,-.393]:
-		beam(Vector3(x,.049,7.61),Vector3(x,2.505,4.81),.108,"624f44")
-		beam(Vector3(x,.985,7.61),Vector3(x,3.465,4.81),.066,"524137")
-		beam(Vector3(x,3.465,4.81),Vector3(x,3.465,4.031),.066,"524137")
-		for i in 8:
-			var q=Vector3(x,.049+.351*i,7.61-i*.4)
-			beam(q,q+Vector3.UP*.952,.034,"5b473d")
-			if i<7:beam(q+Vector3.UP*.502,q+Vector3(0,.853,-.4),.027,"584439")
+		if mesh.name.begins_with("houseStairs") or (mesh.name.begins_with("lowPHouse01") and mesh.mesh.get_aabb().size.x<2.):mesh.hide()
 	for par in [[.077,-3.98,8.1,.12],[-3.933,0,.12,8],[4.069,0,.12,8],[-1.31,3.94,5.34,.121],[3.41,3.94,1.34,.121]]:
-		var p=Vector3(par[0],1.31,par[1]);var sz=Vector3(par[2],2.62,par[3])
+		var p=Vector3(par[0],1.29,par[1]);var sz=Vector3(par[2],2.58,par[3])
 		var wall=collide(self,p,sz)
 		wall.set_meta("impact_depth",.23);wall.set_meta("impact_offset",.079)
 		for j in 2:box(Vector3(p.x,.65+j*1.31,p.z),Vector3(sz.x,1.305,sz.z),"738576" if j==0 else "c1baa8","plaster")
 		box(Vector3(p.x,1.31,p.z),Vector3(sz.x+.017,.069,sz.z+.017),"413d31","wood")
 	box(Vector3(0,-.021,0),Vector3(8.13,.05,7.99),"87806d","tile")
-	box(Vector3(0,2.574,0),Vector3(8.12,.093,7.995),"a39983","plaster",true)
+	box(Vector3(0,2.537,0),Vector3(8.12,.086,7.995),"a39983","plaster",true)
 	for x in [1.334,2.76]:
 		box(Vector3(x,1.14,3.998),Vector3(.079,2.34,.319),"52443a","steel")
 	box(Vector3(2.049,2.294,4),Vector3(1.502,.095,.302),"514138","steel")
@@ -368,7 +359,6 @@ func shop():
 	box(Vector3(2,2.345,4.288),Vector3(.493,.116,.196),"ffcb83","",false,self,true)
 	porch=light(Vector3(2.02,2.19,4.58),.93,3.62,"ffc283",true)
 	put("Conditioner",-2.91,4.22,.55,2.48)
-	collide(self,Vector3(-1.018,1.46,5.75),Vector3(1.235,3.,3.62))
 	for x in [-2.65,-1.29]:
 		var p=Vector3(x,.01,-3.22)
 		put("fridge2" if x==-2.65 else "book_case",x,-2.91 if x==-2.65 else -3.53,1.75,0.,0.,true)
@@ -400,12 +390,13 @@ func shop():
 		box(Vector3(x,2.39,0),Vector3(.195,.029,1.16),"fff1be","",false,self,true)
 		light(Vector3(x,2.246,0),1.42 if x>0 else .91,5.28,"ffe5bf" if x>0 else "d1d8d7",true)
 	light(Vector3(-.55,1.26,-1.389),.87,1.95,"ffb16f")
+	loft.build(self,home)
 func slide(dt:float,player:Vector3):
 	var next=move_toward(angle,1.69 if door_goal else 0.,dt*2.92)
 	if angle==next:return true
 	var q=Vector2(player.x-hinge.position.x,player.z-hinge.position.z)
 	var end=Vector2(cos(next),-sin(next))*1.37
-	if q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,end))<.387:
+	if player.y<2.27 and q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,end))<.387:
 		return false
 	angle=next;hinge.rotation.y=angle
 	return true

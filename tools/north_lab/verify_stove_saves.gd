@@ -23,6 +23,7 @@ class AuditProbe extends RefCounted:
 	func begin():
 		life.g=self
 		life.add_child(life.bite)
+		life.add_child(life.crackle)
 		kit.g=self
 		kit.home=kit.GEAR.duplicate()
 		kit.storage=["coat"]

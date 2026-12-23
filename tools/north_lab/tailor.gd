@@ -287,6 +287,17 @@ func attach():
 		var prop=g.zone.fit(id,spine,rest*offset,g.WORLD[id][3])
 		prop.basis=rest.basis*Basis(Vector3.BACK,[0.,.136,-.136][i])
 		if i==0:prop.basis=rest.basis*Basis(Vector3.UP,PI)
+		else:
+			# Keep the leather keepers on the gun node so drawing it hides
+			# both loops. The imported barrels sit off the mesh centre line.
+			for high in [false,true]:
+				var x=(.072 if i==1 else .044) if high else (.043 if i==1 else .019)
+				var y=(.486 if i==1 else .552) if high else (.265 if i==1 else .319)
+				var span=.095 if high else .136
+				g.zone.box(Vector3(x,y,-.026),Vector3(span,.034,.012),"60432e","cloth",false,prop)
+				for end in [-1.,1.]:
+					g.zone.box(Vector3(x+end*(span-.012)*.5,y,.032),Vector3(.012,.034,.117),"503823","cloth",false,prop)
+				g.zone.box(Vector3(x,y,-.035),Vector3(.032,.025,.009),"a38d63","steel",false,prop)
 		back.append(prop)
 func garments():
 	g.guns.arms_palette.update(g)
@@ -314,8 +325,11 @@ func garments():
 		if i:
 			var side=-1. if g.slots[id]=="back1" else 1.
 			var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
-			back[i].position=rest*Vector3(.159*side,.81,-.369 if back[0].visible else -.16)
-			back[i].basis=rest.basis*Basis(Vector3.BACK,-.131*side)
+			var packed=back[0].visible
+			var lane=.149 if packed else .105
+			var centre=.031 if i==1 else .008
+			back[i].position=rest*Vector3(lane*side-centre,.902 if i==1 else .846,-.37 if packed else -.146)
+			back[i].basis=rest.basis*Basis(Vector3.BACK,.089-.021*side)
 func data():
 	return {"wet":wet,"soles":soles,"temp":temperature,"rain":raining,"weather":next_weather,"walk":walk_total}
 func restore(d):

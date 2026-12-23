@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3F · 楼梯与负重
+
+[新版试玩](E:/codex/AbyssFarm3D/builds/TISHINA_P3F_Field/楼梯与负重.cmd) 在 12 号店的外楼梯前开始。上楼按 F 进入值班室，Tab 查负重。试贴墙机瞄、后退复瞄和双手挥斧。此入口使用 `-- --range --patrol`，跳过正式存档。正常游玩启动 TISHINA.exe。见[完整说明与测试记录](../../docs/北岸P3F楼梯与负重.md)。
+
 ## P3E · 动作与纸图
 
 参见[验证记录与限制](../../docs/北岸P3E动作与纸图.md)。在带 art 的独立目录使用 Godot 4.8。隔离用户目录后运行 `--headless -- --check`、`--headless --script res://verify_north_paper.gd` 和 `--headless --script res://verify_stove_saves.gd`。预建 proof 目录后用 `-- --stride` 和 `-- --motion` 对照实机。正式包也要检查完整日志，不能只看退出码和 RESULT。
