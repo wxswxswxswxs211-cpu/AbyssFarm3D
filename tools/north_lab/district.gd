@@ -4,6 +4,10 @@ var cache={}
 var surfaces={}
 var hinge:StaticBody3D
 var night=false
+var shift=preload("res://shift.gd").new()
+var clouds:ShaderMaterial
+var glass:StandardMaterial3D
+var porch:OmniLight3D
 var sun:DirectionalLight3D
 var env:Environment
 var lamps=[]
@@ -49,6 +53,7 @@ func make_asset(id:String)->Node3D:
 			var external={"bush01_winter":"bush1_winter","bush03_winter":"bush3_winter","bush02":"bush2_fall","tree03":"tree03_fall","tree04_winter":"tree04_winter"}
 			if external.has(id):
 				var leaf=StandardMaterial3D.new()
+				leaf.albedo_color=Color("c1bcb1" if id.ends_with("_winter") else "998675")
 				var im=Image.load_from_file(ProjectSettings.globalize_path("res://art/"+external[id]+".png"))
 				im.generate_mipmaps()
 				leaf.albedo_texture=ImageTexture.create_from_image(im)
@@ -64,10 +69,14 @@ func make_asset(id:String)->Node3D:
 					mat.roughness=0.94
 					mat.metallic=0.
 					mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+					if id in ["tree7","tree3","tree4","tree10"]:
+						mat.albedo_color*=Color("9a7052")
+					if id in ["tree12","tree5"]:
+						mat.albedo_color*=Color("afa99e")
 					if id=="home" and mat.resource_name.begins_with("lowHouse01"):
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=.45
-					if id.begins_with("tree") or mat.transparency!=0:
+					if id.begins_with("tree") or id=="pine_tree_snow" or mat.transparency!=0:
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=0.42
 		if id=="ref_m4":
@@ -183,29 +192,52 @@ func light(p:Vector3,power:float,r:float,c:String,shadow:=false)->OmniLight3D:
 	add_child(l);l.position=p;l.light_color=Color(c);l.light_energy=power;l.omni_range=r;l.shadow_enabled=shadow
 	return l
 func daylight(dark:bool):
-	night=dark
-	sun.light_energy=.14 if dark else .441
-	sun.light_color=Color("a8c8e2" if dark else "ffead8")
-	env.ambient_light_color=Color("697e95" if dark else "bbc8d1")
-	env.ambient_light_energy=.34 if dark else .245
-	env.background_color=Color("121c2a" if dark else "c1c9c9")
-	env.fog_light_color=Color("223445" if dark else "b2b9b9")
-	env.fog_density=.037 if dark else .013
-	for l in streetlights:l.light_energy=4.1 if dark else .68
+	shift.set_time(shift.NIGHT if dark else shift.START)
+	paint_sky()
+func paint_sky():
+	shift.last_paint=shift.minute
+	var d=shift.daylight
+	var rain=shift.overcast
+	var twilight=4.*d*(1.-d)*(1.-rain)
+	night=d<.5
+	var phase=shift.minute/1440.*TAU
+	sun.rotation=Vector3(-.26-.49*pow(cos(phase),2.),phase-4.27,0.)
+	sun.light_energy=lerpf(.095,.395,d)*(1.-.78*rain)
+	sun.light_color=Color("87a3c0").lerp(Color("ffe9ca"),d).lerp(Color("ffb17b"),twilight)
+	env.ambient_light_color=Color("758a9b").lerp(Color("b0bcc0"),d)
+	env.ambient_light_energy=lerpf(.134,.349,d)*(1.-.25*rain)*(1.-.58*shift.interior)
+	var horizon=Color("3a4957").lerp(Color("c7c5bb"),d).lerp(Color("d6ac8c"),twilight*.76).darkened(rain*.22)
+	env.fog_light_color=horizon
+	env.fog_light_energy=lerpf(.36,.77,d)
+	env.fog_depth_end=lerpf(76.,106.,d)-rain*32.
+	clouds.set_shader_parameter("horizon",horizon)
+	clouds.set_shader_parameter("ceiling",Color("101924").lerp(Color("6f7b81"),d).darkened(.38*rain))
+	clouds.set_shader_parameter("light",lerpf(.32,.83,d))
+	var power=1.-smoothstep(.16,.81,d)
+	for l in streetlights:l.light_energy=4.4*power
+	if glass:glass.emission_energy_multiplier=.015+power*2.45
+	if porch:porch.light_energy=lerpf(.93,1.98,power)
 func street():
 	env=Environment.new()
-	env.background_mode=Environment.BG_COLOR
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	clouds=ShaderMaterial.new()
+	clouds.shader=Shader.new()
+	clouds.shader.code=FileAccess.get_file_as_string("res://overcast.gdshader")
+	env.sky.sky_material=clouds
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled=true
-	env.fog_sky_affect=.43
-	env.fog_depth_begin=9.0
-	env.fog_depth_end=90.
-	env.tonemap_exposure=.82
-	env.fog_light_energy=.85
+	env.fog_mode=Environment.FOG_MODE_DEPTH
+	env.fog_sky_affect=0.
+	env.fog_depth_begin=7.5
+	env.fog_depth_curve=1.18
+	env.fog_density=.98
+	env.tonemap_exposure=.94
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.ssao_enabled=true
 	env.ssao_radius=.85
-	env.ssao_intensity=2.1
+	env.ssao_intensity=1.48
 	var world=WorldEnvironment.new()
 	world.environment=env
 	add_child(world)
@@ -214,22 +246,16 @@ func street():
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
-	box(Vector3(0,-.12,0),Vector3(240,.2,240),"c0c2b7","snow")
+	box(Vector3(0,-.12,0),Vector3(240,.2,240),"d0d4cc","snow")
 	collide(self,Vector3(0,-.28,0),Vector3(240,.56,240))
 	for pair in [[0,31,64,1],[0,-21,64,1],[-31,5,1,56],[31,5,1,56]]:
 		collide(self,Vector3(pair[0],2,pair[1]),Vector3(pair[2],6,pair[3]))
 	var rng=RandomNumberGenerator.new();rng.seed=771
-	for i in 46:
-		var a=i*TAU/46
-		var peak=MeshInstance3D.new()
-		var m=SphereMesh.new();m.rings=4;m.radial_segments=8
-		peak.mesh=m;peak.material_override=surf("737773","snow")
-		add_child(peak);peak.position=Vector3(79*sin(a),-6,79*cos(a))
-		peak.scale=Vector3(58,rng.randf_range(19,39),63)
+	preload("res://skyline.gd").build(self)
 	for i in 137:
 		var x=rng.randf_range(-53,53)
 		var z=rng.randf_range(-41,49)
-		if abs(x)<24 and z>-14 and z<25:continue
+		if abs(x)<31 and z>-14 and z<30:continue
 		put("tree5" if i%2 else "tree12",x,z,rng.randf_range(6,13),-.12,rng.randf_range(-PI,PI))
 	for i in range(-8,9):
 		var rd=make_asset("road")
@@ -242,8 +268,8 @@ func street():
 			box(Vector3(x,2.74,7.68),Vector3(.14,5.48,.16),"574e48","steel",true)
 			beam(Vector3(x,5.34,7.69),Vector3(x,5.9,9.33),.096,"56473c")
 			box(Vector3(x,5.85,9.43),Vector3(.41,.13,.91),"4d4541","steel")
-			box(Vector3(x,5.767,9.43),Vector3(.319,.04,.778),"ffd694","",false,self,true)
-			streetlights.append(light(Vector3(x,5.53,9.44),2.,10.,"ffb872"))
+			glass=box(Vector3(x,5.767,9.43),Vector3(.319,.04,.778),"ffd694","",false,self,true).material_override
+			streetlights.append(light(Vector3(x,5.53,9.44),2.,10.,"ffbb7a",absf(x)<.5))
 			for j in range(10):
 				var p=Vector3(x+j*1.467,5.38-.65*sin(j*.1*PI),7.68)
 				beam(p,Vector3(p.x+1.467,5.38-.65*sin((j+1)*.1*PI),7.68),.026,"272727")
@@ -252,6 +278,13 @@ func street():
 	put("Cargo_1_close",11,5.2,2.4,0.,.24,true)
 	put("car",-6.3,9.5,1.43,.041,-.12,true)
 	put("busstop_graffiti",-7.2,17.859,2.64,0.,PI,false)
+	box(Vector3(-9.7,1.42,17.12),Vector3(.066,2.84,.066),"8b8377","steel")
+	box(Vector3(-9.7,2.75,17.12),Vector3(.635,.84,.072),"34506b","steel")
+	box(Vector3(-9.7,2.79,17.074),Vector3(.518,.496,.033),"d6d3bb")
+	box(Vector3(-9.7,2.81,17.051),Vector3(.4,.23,.025),"202426")
+	for dx in [-.132,0.,.132]:
+		box(Vector3(-9.7+dx,2.848,17.029),Vector3(.102,.081,.021),"b5bdbd")
+		if dx:box(Vector3(-9.7+dx,2.69,17.042),Vector3(.068,.079,.048),"1b1a16")
 	collide(self,Vector3(-7.2,2.55,17.859),Vector3(4.31,.16,1.73))
 	collide(self,Vector3(-7.2,1.235,18.61),Vector3(4.31,2.47,.104))
 	put("metaltrashcan_beaten_filled",-3.93,17.84,.97,0.,0.,true)
@@ -275,7 +308,9 @@ func street():
 	for i in 96:
 		var x=rng.randf_range(-18,18)
 		if x>-.7 and x<3.7:continue
-		put(["tree7","tree3","tree4","tree10"][i%4],x,rng.randf_range(4.56,7.49),rng.randf_range(.143,.52),-.045,rng.randf_range(0,TAU))
+		var p=Vector3(x,-.045,rng.randf_range(4.56,7.49))
+		if Vector2(p.x-5.15,p.z-6.12).length()<.93 or (x>-.3 and x<3.7):continue
+		put(["tree7","tree3","tree4","tree10"][i%4],x,p.z,rng.randf_range(.143,.42),p.y,rng.randf_range(0,TAU))
 	daylight(false)
 func shop():
 	var home=make_asset("home")
@@ -315,7 +350,7 @@ func shop():
 	box(Vector3(3.604,1.124,4.126),Vector3(.375,.413,.216),"415862","steel")
 	box(Vector3(3.604,1.223,4.244),Vector3(.264,.033,.025),"212325")
 	box(Vector3(2,2.345,4.288),Vector3(.493,.116,.196),"ffcb83","",false,self,true)
-	light(Vector3(2.02,2.19,4.58),1.9,3.62,"ffc283",true)
+	porch=light(Vector3(2.02,2.19,4.58),.93,3.62,"ffc283",true)
 	put("Conditioner",-2.91,4.22,.55,2.48)
 	collide(self,Vector3(-1.018,1.46,5.75),Vector3(1.235,3.,3.62))
 	for x in [-2.65,-1.29]:
@@ -347,8 +382,8 @@ func shop():
 	for x in [-1.94,1.93]:
 		box(Vector3(x,2.454,0),Vector3(.247,.109,1.28),"665d51","steel")
 		box(Vector3(x,2.39,0),Vector3(.195,.029,1.16),"fff1be","",false,self,true)
-		light(Vector3(x,2.246,0),1.18,4.88,"ffe6bd",true)
-	light(Vector3(-.55,1.12,-1.389),.65,1.6,"ffa450")
+		light(Vector3(x,2.246,0),1.42 if x>0 else .91,5.28,"ffe5bf" if x>0 else "d1d8d7",true)
+	light(Vector3(-.55,1.26,-1.389),.87,1.95,"ffb16f")
 func slide(dt:float,player:Vector3):
 	var next=move_toward(angle,1.69 if door_goal else 0.,dt*2.92)
 	if angle==next:return true
@@ -426,7 +461,6 @@ func act(ap,clip):
 			return
 func life(dt,player):
 	time+=dt
-	sun.rotation_degrees.y=-28.+sin(time*.027)*27.
 	shutter=move_toward(shutter,1. if cabinet_open else 0.,dt*2.25)
 	cabinet.position.x=.342-.983*shutter
 	if flight<0.:flight=minf(0.,flight+dt)
@@ -446,7 +480,10 @@ func life(dt,player):
 func camera_filter(camera):
 	var shader=Shader.new()
 	shader.code=FileAccess.get_file_as_string("res://art/camera.txt")
-	shader.code=shader.code.replace("ALBEDO = final_color;","vec2 off=SCREEN_UV-vec2(0.5); ALBEDO=mix(vec3(dot(final_color,vec3(.299,.587,.114))),final_color,.80)*vec3(.941,.978,.985)*(1.-.51*dot(off,off));")
+	# One bilinear sample at the centre of each 2x2 block retains thin wires.
+	shader.code=shader.code.replace("repeat_disable, filter_nearest","repeat_disable, filter_linear")
+	shader.code=shader.code.replace("depth_draw_never;","depth_draw_never, fog_disabled;")
+	shader.code=shader.code.replace("ALBEDO = final_color;","vec2 off=SCREEN_UV-vec2(0.5); ALBEDO=mix(vec3(dot(final_color,vec3(.299,.587,.114))),final_color,.73)*vec3(.974,.993,.986)*(1.-.62*dot(off,off));")
 	var mat=ShaderMaterial.new();mat.shader=shader
 	var options={"enable_fog":false,"enable_noise":false,"color_levels":62,"enable_dithering":false,"dither_strength":0.}
 	for key in options:mat.set_shader_parameter(key,options[key])

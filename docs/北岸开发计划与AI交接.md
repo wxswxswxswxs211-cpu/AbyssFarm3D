@@ -1,5 +1,9 @@
 # TISHINA · 北岸开发交接
 
+## 2026-12-23 · P3C
+
+独立街区版本与[逐项记录](北岸P3C逐项记录.md)对应，首批覆盖 001–010 的可试玩部分。完整工程在 TISHINA_P3，Git 存脚本、审计工具和交接资料。正式存档仍用原用户目录，两个试用入口均跳过读写。P3C 的 426 项与 23 项专项已通过，玩家反馈另记。开工已核对远端 ed7b58c。继续 011–022 时关注外部模型握持、初始服装、剪刀和刀具修剪。
+
 **P3B Windows Demo**　[快速测试](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/快速测试.cmd) · [正常启动](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/TISHINA.exe) · [完整 ZIP](E:/codex/AbyssFarm3D/builds/TISHINA_P3B.zip)
 
 废车旁的快速测试入口使用 `--range`，不读写正式存档。1、2、3 分别选择 M4、Romero、消防斧。正常入口沿用 P3A 存档。打包版与独立解压版各通过 362 项检查，旧炉火专项另通过 23 项，等待玩家复测。

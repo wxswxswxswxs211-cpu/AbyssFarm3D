@@ -6,9 +6,13 @@ const LIMITS={"id":37,"hair":3,"beard":3,"skin":4,"coat":5,"jaw":4,"brow":4,"nos
 const NAMES=["伊利亚","米拉","老猎人","特勤队员","鬼面","旅人","幸存者","秘书","防化哨兵","夜行者","侦察员","熊皮猎人","梅丽尔","骑士"]
 const EXTRA=["安娜","佐娅","妮娜","薇拉","娜塔莎","柳达","索菲娅","叶莲娜","伊娃","伊琳娜","塔季扬娜","卡佳","安东","维克多","马克","谢尔盖","阿列克谢","瓦西里","列夫","罗曼","尼古拉","米沙","彼得","帕维尔"]
 const IDS=[0,1,2,3,4,5,7,8,9,10,11,13]
+# Imported faces use coarse triangles. Keep the extreme settings below
+# the point where the lips and eyes fold over the surrounding skin.
+const SHAPE_STEP={"Jaw":.31,"Brow":.26,"Nose":.25,"Chest":.48}
 var style=BASE.duplicate()
 var g
 var bound=[]
+var watchcap=preload("res://watchcap.gd").new()
 var tint=Shader.new()
 var locked=false
 var auto_timer=45.
@@ -95,6 +99,7 @@ func factor():
 	return float(style.height)/175. if fitted else (.963 if g.female else 1.)
 func install():
 	bound.clear()
+	watchcap.attach(g,style.id if fitted else int(g.female))
 	if not fitted:return
 	if style.id>=2:
 		var template=g.zone.make_asset(model(style.id))
@@ -110,38 +115,58 @@ func install():
 		template.free()
 		g.skin.visible=bound.is_empty()
 	update()
+# The scout export lost the Blender suit colours. Restore them in linear
+# RGB, then convert to sRGB for the shader's source_color uniform.
+func rescue_color(label:String):
+	if label=="Visor":return Color(.032,.042,.046)
+	var part=label.to_lower()
+	for tag in ["foot","hand","neck","base","calf"]:
+		if tag in part:return Color(.063,.088,.095)
+	if "arm" in part or "chest" in part:return Color(.36,.159,.062)
+	return Color(.124,.17,.18)
 func paint(mesh,i,base,skin_only=false,cloth_only=false):
 	if not base is BaseMaterial3D:return
+	var rescue=style.id==10 and (base.resource_name.begins_with("Rescue_") or base.resource_name=="Visor")
+	var color=rescue_color(base.resource_name).linear_to_srgb() if rescue else base.albedo_color
 	var sh=ShaderMaterial.new();sh.shader=tint
 	sh.set_shader_parameter("textured",base.albedo_texture!=null)
 	sh.set_shader_parameter("atlas",base.albedo_texture)
 	sh.set_shader_parameter("alpha_cut",base.transparency!=0)
-	sh.set_shader_parameter("base",base.albedo_color)
+	sh.set_shader_parameter("base",color)
 	sh.set_shader_parameter("uniform_skin",skin_only)
-	sh.set_shader_parameter("uniform_cloth",cloth_only)
+	sh.set_shader_parameter("uniform_cloth",cloth_only or rescue)
 	sh.set_shader_parameter("tone",Color(SKINS[style.skin]))
-	sh.set_shader_parameter("dye",Color(DYES[style.coat]))
+	sh.set_shader_parameter("dye",Color.WHITE if rescue and base.resource_name=="Visor" else Color(DYES[style.coat]))
 	sh.set_shader_parameter("fit",(style.chest-2)*.5 if cloth_only else 0.)
 	mesh.set_surface_override_material(i,sh)
+func dress_limbs():
+	# The original Forearm/Shin/Gloves textures are winter clothing.
+	# Use the same bare base as looks.dress() and tint it like the face.
+	var base=g.zone.surf("bd896e")
+	var gloves=g.kit.equipped("hands")
+	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
+	for m in [g.skin,hands]:
+		for i in m.mesh.get_surface_count():
+			var part=m.mesh.surface_get_material(i).resource_name
+			if part=="Forearm" or (part=="Shin" and m==g.skin) or (part=="Gloves" and not gloves):
+				if fitted:paint(m,i,base,true)
+				else:m.set_surface_override_material(i,base)
 func update():
+	dress_limbs()
 	if not fitted:return
 	g.actor.scale=Vector3.ONE*factor()
 	g.looks.face_mat.set_shader_parameter("complexion",Color(SKINS[style.skin]))
 	g.looks.hair.visible=style.hair>0 and not g.cap.visible
 	for m in bound:
+		watchcap.wear(m,g.cap.visible)
 		for j in m.mesh.get_surface_count():
 			paint(m,j,m.mesh.surface_get_material(j))
-		for attr in ["Jaw","Brow","Nose","Chest"]:
+		for attr in SHAPE_STEP:
 			var k=m.find_blend_shape_by_name(attr)
-			if k>=0:m.set_blend_shape_value(k,(style[attr.to_lower()]-2)*.48)
-	for m in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
-		for i in m.mesh.get_surface_count():
-			var mat=m.mesh.surface_get_material(i)
-			if m==g.skin and mat.resource_name in ["Shirt","Jacket","Shorts"]:
-				paint(m,i,m.get_active_material(i),false,true)
-			elif mat.resource_name in ["Forearm","Shin","Gloves"] and (m==g.skin or mat.resource_name!="Shin"):
-				if mat.resource_name=="Gloves" and g.kit.equipped("hands"):continue
-				paint(m,i,mat,true)
+			if k>=0:m.set_blend_shape_value(k,(style[attr.to_lower()]-2)*SHAPE_STEP[attr])
+	for i in g.skin.mesh.get_surface_count():
+		if g.skin.mesh.surface_get_material(i).resource_name in ["Shirt","Jacket","Shorts"]:
+			paint(g.skin,i,g.skin.get_active_material(i),false,true)
 	g.looks.grow(0.)
 func choose(index):
 	var d=BASE.duplicate()

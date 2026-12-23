@@ -144,8 +144,10 @@ func button(k,t,r,on=false):
 	var hot=hit(k,r)
 	draw_rect(r,GOLD if on else Color("44504d") if hot else Color("283336"))
 	label(t,r.position.x,r.position.y+r.size.y*.5+5,r.size.x,DARK if on else GOLD if hot else WHITE,12,HORIZONTAL_ALIGNMENT_CENTER)
+func portrait_path(index):
+	return "res://art/portrait_scout.png" if index==10 else "res://art/portrait_%02d.png"%index
 func icon(index):
-	var key="res://art/portrait_%02d.png"%index
+	var key=portrait_path(index)
 	if not icons.has(key) and FileAccess.file_exists(key):
 		var im=Image.load_from_file(ProjectSettings.globalize_path(key))
 		if im:icons[key]=ImageTexture.create_from_image(im)
@@ -300,13 +302,13 @@ func bake():
 	baking=true;open()
 	for index in 38:
 		select_person(index);zoom=true;frame()
-		camera.size=.68*idc.factor()
-		camera.position.y=1.493*idc.factor()
+		camera.size=(.735 if index==10 else .68)*idc.factor()
+		camera.position.y=(1.555 if index==10 else 1.493)*idc.factor()
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var img=room.get_texture().get_image().get_region(Rect2i(0,38,478,478))
 		img.resize(132,132,Image.INTERPOLATE_LANCZOS)
-		img.save_png(ProjectSettings.globalize_path("res://art/portrait_%02d.png"%index))
+		img.save_png(ProjectSettings.globalize_path(portrait_path(index)))
 	icons.clear();baking=false
 func photos():
 	if OS.get_cmdline_user_args().has("--bake"):await bake()

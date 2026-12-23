@@ -145,7 +145,7 @@ func setup(g):
 	for j in 10:
 		var key=["head","face","hands","belt","feet","top","legs","pack","back1","back2"][j]
 		add_cell(bag,key,925+j%5*76,58+floori(j/5.)*73,74,72,["头部","面部","手套","照明","鞋子","上衣","裤子","背包","背枪 1","背枪 2"][j])
-		var stencil=picture(cells[key],tex("thumb_"+["knit","GasMask","mitts","Flashlight","sneakers","fold_red","fold_pants","ruck","sling1","sling2"][j]),16,4,42,42)
+		var stencil=picture(cells[key],tex("thumb_"+["watchcap","GasMask","mitts","Flashlight","sneakers","fold_red","fold_pants","ruck","sling1","sling2"][j]),16,4,42,42)
 		stencil.modulate=Color(.59,.59,.59,.37);overlays[key]=stencil
 	for i in 3:
 		var top=209+136*i
@@ -218,6 +218,10 @@ func avatar():
 	var key=str([game.identity.style,game.female,game.slots,game.active,game.looks.profile()])
 	if mannequin and outfit==key:return
 	outfit=key
+	var camera=room.get_camera_3d()
+	var factor=maxf(1.,game.identity.factor())
+	camera.size=2.05*factor
+	camera.position.y=1.187+.91*(factor-1.)
 	if mannequin:mannequin.free()
 	mannequin=game.actor.duplicate(7)
 	room.add_child(mannequin);mannequin.show()
@@ -294,12 +298,20 @@ func redraw_bag():
 	badge.text+="      木材   "+str(game.kit.count("log"))
 	var shoe=game.kit.equipped("feet")
 	health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.kit.temperature,game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
+	var protection="火边" if game.life.warm() else "屋内" if game.inside() or game.life.enclosed() else "避雨" if game.kit.shelter else "雨中" if game.kit.raining else "室外"
+	health.text=game.zone.shift.clock_text()+"   "+protection+"    "+health.text
+	health.add_theme_color_override("font_color",Color("e8ad76" if game.kit.temperature<35. else BONE))
 	if cut_target!=game.active:cut_target=""
 	for k in buttons:
 		if k in ["gauze","mitt","wrap"]:buttons[k].visible=cut_target!=""
 		elif k=="wring":buttons[k].visible=cut_target=="" and game.active in game.kit.wet and game.kit.stage(game.active)>0
 		else:buttons[k].visible=game.life.nearby()>=0 or game.wild.near_camp() or game.wild.twigs>=2
 	tips.text="拖放物品  ·  双击使用  ·  双击长木棍折枝\n1–5 或滚轮切换手持    G 丢弃    F 交互"
+	var stove=game.life.nearby()
+	if stove>=0:
+		var s=game.life.stoves[stove]
+		tips.text=("炉火燃烧中    剩余 %d 秒"%ceili(s.f) if s.on else "点燃炉子    放入短枝 → 加木材或树皮 → 点燃")
+		tips.text+="\n引火枝  %s    燃料  %s    火源  %s"%["已放入" if s.kind else "未放入","已放入" if s.loaded else "未放入","就绪" if game.owns("lighter") or game.owns("flip") or (game.wild.twigs>0 and game.wild.bark>0) else "缺少"]
 	if cut_target:tips.text="选择一件制品，制作将消耗手持衣物"
 	if game.inspection:avatar()
 func status():

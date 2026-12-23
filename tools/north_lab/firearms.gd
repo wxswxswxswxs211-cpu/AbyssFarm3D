@@ -42,9 +42,54 @@ func setup(game):
 				if (not i and name.begins_with("Armature") and pattern in name) or (i and name.ends_with(pattern)):names[k]=name
 		views.append(ob);players.append(ap);clips.append(names)
 		ap.play(names.idle);ap.advance(.006)
+		if i==1:fit_view_sleeves(ob)
 		static_gun(i,ob)
 		g.WORLD[GUNS[i]][0]=NAMES[i]
 		g.WORLD[GUNS[i]][3]=.88 if i==0 else .6
+func fit_view_sleeves(ob):
+	# The source arms end at the shoulder. Continue the upper sleeve past the
+	# eye even when the gun is turned sideways. Preserve all finger weights.
+	var arms
+	for mesh in ob.find_children("*","MeshInstance3D",true,false):
+		if mesh.skin:arms=mesh;break
+	if not arms:return
+	var rig=arms.get_node(arms.skeleton)
+	var arrays=arms.mesh.surface_get_arrays(0)
+	var bones=arrays[Mesh.ARRAY_BONES]
+	var weights=arrays[Mesh.ARRAY_WEIGHTS]
+	var colors=PackedColorArray()
+	var shoulder=[]
+	for i in arms.skin.get_bind_count():
+		var label=String(arms.skin.get_bind_name(i))
+		if label=="" and arms.skin.get_bind_bone(i)>=0:label=rig.get_bone_name(arms.skin.get_bind_bone(i))
+		if label.ends_with("UpperArm"):shoulder.append(i)
+	if shoulder.size()!=2 or bones.size()!=arrays[Mesh.ARRAY_VERTEX].size()*4:return
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var influence=0.
+		for j in 4:
+			if bones[i*4+j] in shoulder:influence+=weights[i*4+j]
+		colors.append(Color(influence,0.,0.,1.))
+	arrays[Mesh.ARRAY_COLOR]=colors
+	var old=arms.mesh.surface_get_material(0)
+	var copy=ArrayMesh.new()
+	copy.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	arms.mesh=copy
+	arms.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cloth=ShaderMaterial.new()
+	cloth.shader=Shader.new()
+	cloth.shader.code="""shader_type spatial;
+	render_mode cull_disabled;
+	uniform sampler2D tex : source_color, filter_nearest_mipmap;
+	void vertex() {
+		vec3 extend = vec3(0., -.34, .52) * smoothstep(.14, 1., COLOR.r);
+		VERTEX += (inverse(MODELVIEW_MATRIX) * vec4(extend, 0.)).xyz;
+	}
+	void fragment() {
+		ALBEDO = texture(tex, UV).rgb;
+		ROUGHNESS = .97;
+	}"""
+	cloth.set_shader_parameter("tex",old.albedo_texture)
+	arms.material_override=cloth
 func ui_setup():
 	panel=g.ui.txt(g.ui.hud,"",998,669,328,55,24,"ebddbd")
 	panel.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -240,8 +285,17 @@ func view():
 			if ads:
 				ob.basis=Basis(Vector3.RIGHT,.147)*ob.basis
 				ob.position=Vector3(-.078,-.026,-.207)
-		ob.position+=Vector3(.038,.072,-.214)*inspect
-		if mode in ["reload","unload"]:ob.position+=(Vector3(-.031,.125,-.02) if equipped else Vector3(-.068,.201,-.195))*phase
+		if equipped:
+			# Keep the breech in frame, away from the near plane.
+			if inspect>0.:
+				ob.basis=Basis(Vector3.FORWARD,.36*turn)*Basis(Vector3.UP,.98*inspect)*Basis(Vector3.RIGHT,.16*inspect)
+				ob.position+=Vector3(.085,.073,-.24)*inspect
+			if mode in ["reload","unload"]:
+				ob.position+=Vector3(-.115,.158,-.156)*phase
+				ob.basis=Basis(Vector3.RIGHT,.14*phase)*ob.basis
+		else:
+			ob.position+=Vector3(.038,.072,-.214)*inspect
+			if mode in ["reload","unload"]:ob.position+=Vector3(-.068,.201,-.195)*phase
 		for mesh in ob.find_children("Mag1","MeshInstance3D",true,false):
 			mesh.visible=a.get("loaded",true) or mode=="reload"
 func valid(data):

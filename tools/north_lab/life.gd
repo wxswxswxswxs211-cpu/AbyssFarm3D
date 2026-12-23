@@ -13,9 +13,15 @@ var stove_index=-1
 var bite=AudioStreamPlayer.new()
 var sounds=[]
 var ready_heat=false
+var crackle=AudioStreamPlayer3D.new()
 func setup(game):
 	g=game;z=g.zone
 	add_child(bite)
+	add_child(crackle)
+	crackle.stream=preload("res://hearth_audio.gd").make_loop()
+	crackle.max_distance=6.
+	crackle.volume_db=-9.
+	crackle.unit_size=1.55
 	for i in range(1,8):sounds.append(AudioStreamOggVorbis.load_from_file("res://art/crunch."+str(i)+".ogg"))
 	furnace(Vector3(3.48,0.,.94),-PI*.5)
 	for side in [1,-1]:
@@ -31,6 +37,7 @@ func setup(game):
 		rock.scale.x=1.45
 func _exit_tree():
 	bite.stop();bite.stream=null
+	crackle.stop();crackle.stream=null
 func sound(id):
 	var index=0
 	if id in g.wild.ages:index=int(id[5])
@@ -50,25 +57,45 @@ func cabin(p,s):
 		z.box(Vector3(2.38*a,1.58,3.63),Vector3(1.52,1.41,.07),"2a3135","steel",false,r)
 		for dx in [-.75,0.,.75]:z.box(Vector3(2.38*a+dx,1.58,3.69),Vector3(.086,1.64,.075),"b7afa1","wood",false,r)
 		for y in [.83,1.9,2.32]:z.box(Vector3(2.38*a,y,3.69),Vector3(1.7,.084,.099),"b7afa1","wood",false,r)
-		z.box(Vector3(0,3.63,1.96*a),Vector3(8.62,.185,4.35),"aeaead","snow",false,r).rotation.x=.321*a
-		z.box(Vector3(0,3.63,1.96*a),Vector3(8.62,.17,4.28),"4e4740","wood",false,r).rotation.x=.321*a
-		for y in [.26,.59,2.61,2.88]:z.box(Vector3(a*2.32,y,3.631),Vector3(3.24,.032,.038),"332f2e","wood",false,r)
+		z.box(Vector3(0,3.71,1.98*a),Vector3(8.63,.092,4.26),"d7d9d4","snow",false,r).rotation.x=.321*a
+		z.box(Vector3(0,3.589,1.96*a),Vector3(8.62,.174,4.28),"4e4740","wood",false,r).rotation.x=.321*a
+		for y in [.21,.48,.72,2.55,2.78]:z.box(Vector3(a*2.32,y,3.61),Vector3(3.24,.022,.038),"423b33","wood",false,r)
+		z.box(Vector3(a*2.38,.80,3.75),Vector3(1.8,.09,.25),"695b4a","wood",false,r)
+		z.box(Vector3(a*2.38,.865,3.76),Vector3(1.75,.045,.24),"c0c7c5","snow",false,r)
+		z.box(Vector3(3.96*a,1.48,3.58),Vector3(.15,2.96,.15),"453e35","wood",false,r)
+		z.box(Vector3(2.33*a,.103,3.604),Vector3(3.26,.24,.154),"706859","concrete",false,r)
+		z.box(Vector3(a*.73,1.225,3.65),Vector3(.121,2.45,.112),"87745f","wood",false,r)
+	z.box(Vector3(0,2.45,3.65),Vector3(1.58,.115,.11),"87745f","wood",false,r)
+	z.box(Vector3(0,.04,3.84),Vector3(1.66,.094,.65),"594b3e","wood",false,r)
+	z.box(Vector3(0,4.397,0),Vector3(8.72,.121,.32),"c7cfce","snow",false,r)
+	# The ridge runs along X. Close the two ends under the sloping roof.
+	for a in [-1,1]:
+		for i in 8:
+			z.box(Vector3(3.94*a,3.045+.14*i,0),Vector3(.16,.141,6.81-.84*i),tint,"wood",false,r)
+	var metal=["3a5259","6b3329","385044"][homes.size()%3]
+	z.box(Vector3(1.131,1.275,3.704),Vector3(.398,.444,.182),metal,"steel",false,r)
+	z.box(Vector3(1.131,1.504,3.704),Vector3(.432,.051,.23),"c9d3cf","snow",false,r)
+	z.box(Vector3(1.131,1.396,3.799),Vector3(.32,.046,.01),"1a1818","",false,r)
+	z.box(Vector3(1.131,1.244,3.8),Vector3(.178,.06,.011),"baaa8c","",false,r)
 	z.box(Vector3(0,1.47,-3.52),Vector3(8,2.94,.17),tint,"wood",true,r)
 	z.box(Vector3(0,2.725,3.52),Vector3(1.4,.49,.185),tint,"wood",true,r)
 	z.box(Vector3(0,-.021,0),Vector3(8,.06,7.),"776558","wood",false,r)
 	z.box(Vector3(0,2.955,0),Vector3(8.33,.13,7.48),"433635","wood",true,r)
-	for j in 10:
-		z.box(Vector3(0,3.+.135*j,0),Vector3(8.-.78*j,.14,7.19),tint,"wood",false,r)
 	g.street.add_door(r)
 	z.fit("couch_green",r,Vector3(-2.28,0,-2.72),.95,0,true)
 	z.fit("desk1_weathered",r,Vector3(-2.36,0,.19),.82,0,true)
 	z.fit("armchair_red",r,Vector3(-2.46,0,1.72),.94,PI-.38,true)
 	z.fit("mug",r,Vector3(-2.33,.83,.19),.115)
 	z.box(Vector3(-.5,.017,-.35),Vector3(2.9,.013,3.37),"6f3833","cloth",false,r)
-	z.light(p+Vector3(0,2.6,0),1.,5.1,"ffc890")
+	z.box(Vector3(0,2.817,0),Vector3(.08,.32,.08),"4a4440","steel",false,r)
+	z.box(Vector3(0,2.644,0),Vector3(.32,.061,.32),"48534c","steel",false,r)
+	z.box(Vector3(0,2.555,0),Vector3(.125,.119,.125),"ffdf9d","",false,r,true)
+	z.light(p+Vector3(0,2.457,0),.84,4.28,"ffc890")
 	if homes.size()<=8:
 		furnace(r.to_global(Vector3(2,0,-2.92)),r.rotation.y)
-		z.box(Vector3(2,4.,-2.9),Vector3(.54,2.08,.54),"624538","concrete",false,r)
+		z.box(Vector3(2,3.77,-2.9),Vector3(.5,1.7,.5),"7e6354","brick",false,r)
+		z.box(Vector3(2,4.628,-2.9),Vector3(.63,.102,.63),"5a4a40","concrete",false,r)
+		z.box(Vector3(2,4.707,-2.9),Vector3(.642,.061,.642),"c1c7c2","snow",false,r)
 func furnace(p,heading):
 	var room=z.put("hearth",p.x,p.z,1.27,0.,heading)
 	var front=Vector3.BACK.rotated(Vector3.UP,heading)
@@ -76,7 +103,7 @@ func furnace(p,heading):
 	z.box(Vector3(0,2.03,-.154),Vector3(.216,1.62,.216),"463e39","steel",false,room)
 	var flame=g.wild.embers.duplicate()
 	room.add_child(flame);flame.position=Vector3(0,.306,.068);flame.scale=Vector3(.94,.8,.96);flame.hide()
-	var light=z.light(p+front*.61+Vector3.UP*.56,2.4,5.5,"ff9e52")
+	var light=z.light(p+front*.57+Vector3.UP*.46,2.4,4.48,"ff9e52",true)
 	light.hide()
 	var logs=Node3D.new();room.add_child(logs)
 	for a in [-1,1]:
@@ -162,9 +189,15 @@ func tick(dt):
 	for i in 4:chopped[i]=maxf(0,chopped[i]-dt)
 	for s in stoves:
 		if not s.on:continue
-		s.f=maxf(0,s.f-dt);s.light.light_energy=3.3+.52*sin(tempo*14.)
+		s.f=maxf(0,s.f-dt);s.light.light_energy=2.05+.32*sin(tempo*14.)+.14*sin(tempo*23.)
 		s.flame.scale.y=.8+.12*sin(tempo*11.)
 		if s.f==0.:s.kind=false;s.loaded=false;s.on=false;sync_stove(s)
+	# Reuse one local source and the same line-of-sight rules as warming.
+	if warm():
+		var i=nearby()
+		crackle.position=stoves[i].p+Vector3.UP*.47 if i>=0 and stoves[i].on else g.wild.camp.position+Vector3.UP*.3
+		if not crackle.playing:crackle.play()
+	elif crackle.playing:crackle.stop()
 	for i in hounds.size():
 		if dead[i]:continue
 		var rabbit=hounds[i][0];var a=tempo*.71+i*2.47

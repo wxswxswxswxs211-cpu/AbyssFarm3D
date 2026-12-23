@@ -1,5 +1,11 @@
 # TISHINA · 站前街 12 号商店
 
+## P3C · 第一夜
+
+[试玩入口与验证记录](../../docs/北岸P3C逐项记录.md)。在含 art 的独立工程目录操作。常规启动沿用 P3A / B 存档，`-- --dusk` 为黄昏试用，`-- --range` 为枪械试用，均跳过正式存档。`-- --winter` 截取十张实机图，须在可写开发目录中备好 proof。内部测试另设 APPDATA 和 LOCALAPPDATA，`--headless -- --check` 运行 426 项。
+
+新帽子和图标用 Blender 后台执行 `pipeline/bake_watchcap.py -- <art目录>` 生成，侦察员头像由独立副本的 `-- --cast --bake` 生成。打包入口 `--headless --script res://package_demo.gd -- <输出PCK> <轻量副本目录>`。后一个目录使用仓库 tools 下的 compact_medical_glbs.gd 和 repair_cow_hooves.gd 生成，参数依次为源 art 和输出目录。文件名保留，原件不动。
+
 **P3B Windows Demo**　[快速测试](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/快速测试.cmd) · [正常启动](E:/codex/AbyssFarm3D/builds/TISHINA_P3B/TISHINA.exe) · [完整 ZIP](E:/codex/AbyssFarm3D/builds/TISHINA_P3B.zip)
 
 废车旁的快速测试入口使用 `--range`，不读写正式存档。1、2、3 分别选择 M4、Romero、消防斧。正常入口沿用 P3A 存档。打包版与独立解压版各通过 362 项检查，旧炉火专项另通过 23 项，等待玩家复测。

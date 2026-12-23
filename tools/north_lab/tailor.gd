@@ -211,6 +211,24 @@ func wettest():
 	for id in wet:
 		if g.slots[id] in WORN:high=maxi(high,stage(id))
 	return high
+func cooling(level:int,indoors:bool,hot:bool)->float:
+	if hot:return .19
+	if indoors:return .024 if level==0 else -.005*level
+	var chill=1.-g.zone.shift.daylight
+	var insulation=0.
+	for id in wet:
+		if not g.slots[id] in WORN:continue
+		var rating=0.
+		match g.slots[id]:
+			"head":rating=.26
+			"hands":rating=.18 if id=="glove" else .09
+			"feet":rating=.16 if id=="boots" else .06
+			"top":rating=.41 if id in ["cloth1","cloth4"] else .19 if id.begins_with("cloth") else .07
+			"legs":rating=.06
+		insulation+=rating*(1.-.8*float(wet[id])*.01)
+	var cold=chill*(.018-.021*minf(1.,insulation))
+	return .023*(1.-chill)-cold if level==0 else -.014*level-cold
+
 func tick(dt):
 	next_weather-=dt
 	if next_weather<=0:weather(not raining)
@@ -234,10 +252,14 @@ func tick(dt):
 		if hot:wet[id]=maxf(0,wet[id]-dt*6.)
 		elif not outdoors and home[id]!="feet":wet[id]=maxf(0,wet[id]-dt*.14)
 	var level=wettest()
-	temperature=clampf(temperature+dt*(.19 if hot else .023 if level==0 else -.014*level),32.,36.8)
+	var before=temperature
+	temperature=clampf(temperature+dt*cooling(level,g.inside() or g.life.enclosed(),hot),32.,36.8)
+	if before>=35. and temperature<35.:
+		g.notify("体温过低    进屋避风，靠火烘干衣物",5.)
 	if temperature<34.5:
 		phase+=dt
 		if phase>8.:g.hp=maxi(1,g.hp-1);phase=0.
+	else:phase=0.
 	var state=""
 	for id in wet:
 		if g.slots[id] in WORN:state+=str(stage(id))

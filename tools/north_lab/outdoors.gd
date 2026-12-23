@@ -24,7 +24,7 @@ func grow(owner):
 	g=owner;z=g.zone
 	for i in 4:
 		var p=TREES[i]
-		z.put("tree04_winter" if i%2 else "tree03",p.x,p.z,4.62,-.08,float(i))
+		z.put("tree03" if i==2 else "tree04_winter",p.x,p.z,4.62,-.08,float(i))
 		z.collide(z,p+Vector3.UP,Vector3(.305,2.,.305))
 		z.beam(p+Vector3.UP*1.17,p+Vector3(.58,1.565,.244),.059,"674330")
 		for j in 2:

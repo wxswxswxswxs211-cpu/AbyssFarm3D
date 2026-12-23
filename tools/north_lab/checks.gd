@@ -62,6 +62,10 @@ func run(owner):
 	check(radar.zoom==8. and radar.origin.is_equal_approx(Vector2(1.7,1.35)),"indoor map and tracking")
 	head(g.START,0,-.108);g.ui.status()
 	check(radar.zoom==4. and radar.values==[g.hp,int(g.energy),g.hydration,g.food],"outdoor map and live meters")
+	if OS.get_cmdline_user_args().has("--winter"):
+		await winter_photos()
+		await finish()
+		return
 	if OS.get_cmdline_user_args().has("--shots"):
 		await preload("res://icons.gd").new().bake(g)
 		g.frames=500;g.ui.status()
@@ -297,6 +301,7 @@ func run(owner):
 	await street_checks()
 	await creation_checks()
 	await firearm_checks()
+	await winter_checks()
 	await range_checks()
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
@@ -555,6 +560,16 @@ func creation_checks():
 	for i in 38:
 		ui.select_person(i)
 		check(ui.display!=null and (g.skin.visible if i<2 else not life.bound.is_empty() and not g.skin.visible and life.bound[0].skin==g.skin.skin) and g.anim.has_animation("run"),"bound playable preset "+str(i))
+		var before=g.slots.cap
+		g.slots.cap="head";g.refresh()
+		var rest=g.rig.get_bone_global_rest(g.rig.find_bone("head"))*g.cap.transform
+		var box=rest*g.zone.bounds(g.cap)
+		var fitted=g.cap.visible and not g.looks.hair.visible and box.position.is_equal_approx(life.watchcap.origin-Vector3(box.size.x*.5,0,box.size.z*.5)) and box.size.is_equal_approx(life.watchcap.size)
+		g.slots.cap=before;g.refresh()
+		for m in life.bound:
+			if before!="head" and m.mesh!=life.watchcap.bare[m]:fitted=false
+		check(fitted,"hat fit and removal "+str(i))
+		if i==10:check(ui.icon(10)!=null and ui.portrait_path(10).ends_with("portrait_scout.png"),"restored scout portrait available")
 	for tab in [1,2,3]:
 		ui.set_category(tab)
 		for i in ui.LISTS[tab].size():
@@ -594,6 +609,8 @@ func reload_key(down):
 	g.route_input(key)
 func firearm_checks():
 	var fx=g.guns
+	var sleeves=fx.views[1].find_child("FPS_Arms",true,false)
+	check(sleeves and sleeves.material_override is ShaderMaterial and sleeves.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=null,"Romero upper sleeve correction active")
 	var m=fx.ammo[0]
 	g.slots.sling1="back1";g.slots.sling2="back2";g.quick=["sling1","sling2","","",""]
 	g.active="";g.refresh()
@@ -705,4 +722,111 @@ func range_checks():
 	check(g.guns.ads,"aim immediately after drawing")
 	reload_key(true);mouse_press(MOUSE_BUTTON_LEFT);reload_key(false);g.guns.tick(.8)
 	check(g.guns.mode=="" and g.guns.ammo[0].loaded and g.guns.ammo[0].rounds==28,"release R during shot cannot cause delayed unload")
+	g.field_test=false
+
+func winter_photos():
+	g.frames=500;g.ui.status()
+	await snap("p3c_street")
+	g.ui.hud.hide()
+	aim(Vector3(4.3,1.72,11.25),Vector3(22.,4.,11.9))
+	await snap("p3c_line")
+	g.field_test=true
+	preload("res://field_test.gd").dusk(g)
+	g.ui.hud.hide()
+	await snap("p3c_evening")
+	aim(g.pawn.position+Vector3(.99,1.72,-1.24),g.pawn.position+Vector3.UP*1.46)
+	await snap("p3c_hat")
+	g.toggle_bag();await snap("p3c_bag");g.toggle_bag()
+	g.ui.hud.hide()
+	g.zone.daylight(true)
+	aim(Vector3(-4.,1.66,13.7),Vector3(3.,2.35,3.2))
+	await snap("p3c_night")
+	g.zone.door_goal=true;g.zone.slide(1.,g.pawn.position)
+	g.first=true
+	head(Vector3(1.7,0,2.76),.51,-.264)
+	g.zone.shift.tick(g,1.)
+	await snap("p3c_inside")
+	head(Vector3(1.71,0,.92),-PI*.5,-.41)
+	g.toggle_bag();await snap("p3c_help");g.toggle_bag();g.ui.hud.hide()
+	g.life.fire_action("tinder");g.life.fire_action("log");g.life.fire_action("light")
+	g.life.tick(.21)
+	await snap("p3c_fire")
+	g.zone.daylight(false)
+	g.first=false
+	head(g.life.homes[0]+Vector3(.05,0,7.3),0,-.05)
+	g.zone.shift.tick(g,1.)
+	await snap("p3c_home")
+
+func winter_checks():
+	g.guns.stop();g.play.clear();g.active="";g.cancel()
+	g.restore()
+	var shift=g.zone.shift
+	var z=g.zone
+	var original=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
+	var legacy=original.duplicate(true)
+	legacy.erase("shift")
+	legacy.night=true
+	write_fixture(legacy)
+	var old=FileAccess.get_file_as_string(g.path_save())
+	g.restore()
+	check(z.night and shift.clock_text()=="22:00" and old==FileAccess.get_file_as_string(g.path_save()),"pre-clock save keeps night, untouched on disk")
+	g.pawn.position=g.START
+	g.kit.weather(false)
+	shift.set_time(1439.5);shift.tick(g,1.)
+	check(shift.clock_text()=="00:00" and z.night,"midnight wraps without toggling daylight")
+	var lights=z.streetlights[0].light_energy
+	shift.set_time(839.);shift.tick(g,1.)
+	check(not z.night and shift.clock_text()=="14:00" and lights>4. and z.streetlights[0].light_energy==0.,"daytime lamps off")
+	var sky=z.sun.light_energy
+	g.kit.weather(true);shift.tick(g,7.)
+	check(z.sun.light_energy<sky*.3 and z.env.fog_depth_begin>7.,"storm darkens distant view only")
+	g.pawn.position=Vector3(1.,0.,1.);shift.tick(g,1.)
+	check(shift.interior==1. and z.wind.volume_db==-35.,"indoor sound and lighting transition")
+	g.pawn.position=g.START;g.kit.weather(false);shift.tick(g,7.)
+	check(shift.interior==0. and is_equal_approx(z.wind.volume_db,-16.),"outdoor bed returns")
+	z.daylight(true)
+	var slots=g.slots.duplicate()
+	var wet=g.kit.wet.duplicate()
+	for id in g.kit.wet:
+		g.kit.wet[id]=0.;g.slots[id]="used"
+	g.slots.merge({"shirt":"top","trousers":"legs","shoes":"feet"},true)
+	var unprotected=g.kit.cooling(0,false,false)
+	g.slots.merge({"shirt":"used","cloth1":"top","cap":"head","glove":"hands","shoes":"used","boots":"feet"},true)
+	check(unprotected<0. and g.kit.cooling(0,false,false)>0.,"dry coat, cap, boots and gloves insulate")
+	var damp=g.kit.cooling(2,false,false)
+	g.kit.wet.cloth1=55.
+	check(g.kit.cooling(2,false,false)<damp and g.kit.cooling(2,true,false)>damp,"wet coat loses insulation, roof stops wind")
+	check(g.kit.cooling(3,true,true)>0. and g.kit.cooling(0,true,false)>0.,"fire and dry shelter restore heat")
+	g.slots=slots;g.kit.wet=wet
+	shift.set_time(1050.25);z.paint_sky()
+	g.identity.hunger_clock=42.;g.identity.thirst_clock=29.;g.identity.damage_clock=2.;g.kit.phase=3.
+	g.store_game()
+	var valid=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
+	z.daylight(false);g.identity.thirst_clock=0.;g.kit.phase=0.
+	g.restore()
+	check(shift.save(g)==[1050.25,42.,29.,2.,3.] and shift.clock_text()=="17:30","clock and survival counters round trip")
+	for bad in [null,[0.,0.],[-1,0,0,0,0],[1440,0,0,0,0],[1,"a",0,0,0],[1,0,40,0,0],[1,0,0,7,0],[1,0,0,0,9]]:
+		valid.shift=bad
+		var hp=g.hp;valid.hp=1
+		write_fixture(valid);g.restore()
+		check(g.note=="审核存档不完整" and g.hp==hp and shift.minute==1050.25,"invalid clock rejected before changes "+str(bad))
+	write_fixture(original);g.restore()
+	g.field_test=true
+	g.slots=g.play.defaults.items.duplicate()
+	preload("res://field_test.gd").dusk(g)
+	check(g.cap.visible and g.kit.equipped("head")=="cap" and g.owns("log0") and g.wild.twigs==2,"dusk equipment")
+	var data=FileAccess.get_file_as_string(g.path_save())
+	g.store_game();g.restore()
+	check(shift.clock_text()=="17:26" and data==FileAccess.get_file_as_string(g.path_save()),"dusk does not read or alter normal save")
+	head(Vector3(1.71,0,.92),-PI*.5,-.41)
+	g.life.stoves[0].on=false
+	g.life.fire_action("tinder");g.life.fire_action("log");g.life.fire_action("light")
+	check(g.life.warm() and g.life.stoves[0].on and not g.owns("log0") and g.wild.twigs==0,"field kit can light shop stove")
+	var cold=g.kit.temperature
+	g.kit.tick(2.)
+	check(g.kit.temperature>cold,"live stove radiates heat")
+	g.life.tick(.05)
+	check(g.life.crackle.playing and g.life.crackle.stream.loop_end>0,"crackle in reach")
+	g.pawn.position=g.START;g.life.tick(.05)
+	check(not g.life.crackle.playing,"crackle stops away from fire")
 	g.field_test=false

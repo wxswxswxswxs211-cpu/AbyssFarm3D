@@ -29,7 +29,7 @@ var WORLD={
 	"pet":["饮料瓶","pet",Vector3(.94,.854,-.428),.267],
 	"glass":["玻璃瓶","glass",Vector3(-1.893,.852,-.777),.267],
 	"flask":["水壶","flask",Vector3(.596,.958,-3.312),.267],
-	"cap":["针织帽","knit",Vector3(.284,1.402,-3.331),.171],
+	"cap":["针织帽","watchcap",Vector3(.284,1.402,-3.331),.171],
 	"can_a":["肉罐头","tin0",Vector3(1.61,.85,.01),.094],
 	"can_b":["蔬菜罐头","tin3",Vector3(2.104,.85,-.02),.094],
 	"can_c":["旅行罐头","tin6",Vector3(-.69,.853,-.879),.094],
@@ -95,7 +95,8 @@ var field_test=false
 var fixture=OS.get_cmdline_user_args().has("--bag")
 func _ready():
 	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
-	field_test=not running_tests and OS.get_cmdline_user_args().has("--range")
+	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter")
+	field_test=not running_tests and (OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
 	add_child(pawn);pawn.position=START
@@ -159,7 +160,7 @@ func actor_change():
 	belt_lamp.basis=low
 	var head=BoneAttachment3D.new();rig.add_child(head);head.bone_name="head"
 	var basis=rig.get_bone_global_rest(rig.find_bone("head")).basis
-	cap=zone.fit("knit",head,basis.inverse()*Vector3(0,.128,.011),.144)
+	cap=zone.fit("watchcap",head,basis.inverse()*Vector3(0,.128,.011),.144)
 	cap.basis=basis.inverse()
 	mask=zone.fit("GasMask",head,basis.inverse()*Vector3(0,-.007,.122),.232)
 	mask.basis=basis.inverse()*Basis(Vector3.UP,0.)
@@ -656,7 +657,7 @@ func _physics_process(dt):
 		if step_delay<=0:
 			zone.step("Wood" if inside() else "Concrete" if abs(pawn.position.z-12.15)<3.8 else "Grass" if abs(pawn.position.x)>5 else "Gravel",run)
 			step_delay=.31 if run else .59 if walking or play.stance else .404
-	if zone.wind:zone.wind.volume_db=move_toward(zone.wind.volume_db,-36 if inside() or life.enclosed() else -16,dt*21)
+	zone.shift.tick(self,dt)
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
 	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and (id in street.dropped or zone.shutter>.94)
@@ -694,6 +695,8 @@ func action_hint(target):
 func auto_path():
 	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
 func start_life():
+	if field_test and OS.get_cmdline_user_args().has("--dusk"):
+		preload("res://field_test.gd").dusk(self);return
 	if field_test:preload("res://field_test.gd").start(self);return
 	if FileAccess.file_exists(auto_path()):
 		restore(auto_path())
@@ -712,6 +715,7 @@ func store_game(file_path=""):
 		return
 	if lock!="":return
 	var d={"version":4,"guns":guns.ammo,"survivor":identity.style if identity.fitted else identity.choose(1 if female else 0),"street":street.save_data(),"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
+	d.shift=zone.shift.save(self)
 	if file_path=="":file_path=path_save()
 	var f=FileAccess.open(file_path,FileAccess.WRITE)
 	if not f:notify("存档失败");return
@@ -726,6 +730,8 @@ func restore(file_path=""):
 	if file_path=="":file_path=path_save()
 	if not FileAccess.file_exists(file_path):notify("尚无审核存档");return
 	var d=JSON.parse_string(FileAccess.get_file_as_string(file_path))
+	if not d is Dictionary or not d.has("night") or not zone.shift.valid(d):
+		notify("审核存档不完整");return
 	if typeof(d)!=TYPE_DICTIONARY or (d.get("version")!=3 and d.get("version")!=4) or not d.has_all(["wild","hp","looks","loads","opened","hydration","cup","filter","p","yaw","pitch","first","female","items","quick","goals","food","energy","night","door","angle","light"]) or not d.items is Dictionary or not d.quick is Array or not d.goals is Array or not d.p is Array or d.quick.size()!=5 or d.goals.size()!=7 or d.p.size()!=3 or not guns.valid(d) or not identity.checked(d) or not street.valid(d) or not play.load_state(d):
 		notify("审核存档不完整");return
 	cancel()
@@ -736,7 +742,7 @@ func restore(file_path=""):
 	wild.restore(d.wild);wild.long_wood=kit.count("pole");looks.restore(d.looks);identity.restore(d);guns.restore(d);play.posture(int(d.stance),true);hp=int(d.hp)
 	loads=d.loads;opened=d.opened;hydration=int(d.hydration);zone.cabinet_open=d.cup
 	zone.shutter=1. if d.cup else 0.;zone.life(0.,pawn.position);zone.post.visible=d.filter
-	food=int(d.food);energy=d.energy;zone.daylight(d.night)
+	food=int(d.food);energy=d.energy;zone.shift.restore(self,d)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
 	lit=d.light;flash.visible=lit
 	pawn.rotation.y=yaw;actor_change();camera_tick(.1)
