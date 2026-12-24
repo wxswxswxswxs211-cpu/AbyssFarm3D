@@ -26,7 +26,7 @@ func run(suite):
 	e.restore(LEGACY)
 	g.pawn.position=g.START
 	e.populate()
-	t.check(not e.yard and e.mob.size()==3,"no extra actor on the original street")
+	t.check(not e.yard and e.mob.size()==3+e.outposts.size(),"original street and near reinforcements only")
 	await bypass()
 	for spot in [LOCKER,Vector3(-6.5,.004,111.49),Vector3(-6.1,.004,111.64),Vector3(-7.14,.004,111.24)]:
 		await investigate(spot)
@@ -43,12 +43,12 @@ func bypass():
 	e.tick(DT)
 	await t.wait_frames(2)
 	var z=e.yard
-	t.check(z!=null and z.kind==1 and e.mob.size()==4 and e.mob[3]==z,"one runner added when approaching the yard")
+	t.check(z!=null and z.kind==1 and e.mob.size()==4+e.outposts.size() and z in e.mob,"one runner added when approaching the yard")
 	for x in [6.5,-21.]:
 		for i in 81:
 			g.pawn.position=Vector3(x,.004,107.35+.5*i)
 			e.tick(DT)
-		t.check(z.state=="idle" and z.memory==0. and e.yard==z and e.mob.size()==4,"quiet bypass at x="+str(x))
+		t.check(z.state=="idle" and z.memory==0. and e.yard==z and e.mob.size()==4+e.outposts.size(),"quiet bypass at x="+str(x))
 	g.pawn.position=ROAD
 	g.run=true
 	e.tick(DT)

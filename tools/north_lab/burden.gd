@@ -8,7 +8,7 @@ const MASS={
 	"kit":.58,"pills":.064,"scissors":.11,"lighter":.02,"flip":.07,"opener":.091,
 	"pet":.04,"glass":.38,"flask":.25,"cap":.13,"mask":.83,"glove":.21,"torch":.29,
 	"paper":.07,"shirt":.2,"trousers":.31,"shoes":.59,"boots":1.42,"ruck":1.16,
-	"sling1":3.28,"sling2":3.45,"knife":.21,"axe":1.95,"winter_pants":.79
+	"pistol":.83,"double12":3.12,"sling1":3.28,"sling2":3.45,"knife":.21,"axe":1.95,"winter_pants":.79
 }
 const PREFIX={
 	"scissors_":.11,"lighter_":.02,
@@ -32,6 +32,12 @@ func contents(g,id):
 	var w=0.
 	if id in LIQUID and g.loads.get(id,false):w+=LIQUID[id]
 	if id in g.kit.wet:w+=kg[id]*.52*clampf(float(g.kit.wet[id])/100.,0.,1.)
+	var rounds=g.guns.stock(id)
+	if rounds>=0:w+=rounds*(.011 if g.WORLD[id][1] in ["ammo9","mag9"] else .043)
+	if id=="pistol" and g.guns.ammo[2].mag:w+=.18+g.guns.ammo[2].rounds*.011
+	if id=="double12":w+=g.guns.ammo[3].rounds*.043
+	if id in ["double12","sling2"]:
+		for loose in g.guns.ammo[3 if id=="double12" else 1].loose.values():w+=loose*.043
 	if id=="sling1":
 		var mag=g.guns.ammo[0]
 		var total=int(mag.rounds)

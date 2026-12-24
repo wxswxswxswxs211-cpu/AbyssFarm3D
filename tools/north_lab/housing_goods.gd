@@ -60,7 +60,7 @@ static func adapt_hut(d):
 	if d.version!=3:
 		# A damaged current save must never respawn taken supplies. The two
 		# older layouts have neither a hut stove nor any of its four IDs.
-		if d.scene.fires.size()==11:
+		if d.scene.fires.size() in [11,12]:
 			for id in HEARTH:
 				if not d.items.has(id) or (d.items[id]=="world")!=drops.has(id):return false
 			return true

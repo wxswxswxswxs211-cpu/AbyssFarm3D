@@ -3,6 +3,7 @@ var g
 var stance=0
 var guarding=false
 var axe_guard=0.
+var knife_guard=0.
 var holding=""
 var hold=0.
 var exhausted=false
@@ -65,7 +66,22 @@ func posture(value,force=false):
 	g.portrait=false
 	clear()
 func clear():
-	holding="";hold=0.;guarding=false;axe_guard=0.;g.focus=false
+	holding="";hold=0.;guarding=false;axe_guard=0.;knife_guard=0.;g.focus=false
+func guard_tick(dt):
+	var target=1. if guarding else 0.
+	axe_guard=move_toward(axe_guard,target,dt*6.6) if g.active=="axe" and not g.lock else 0.
+	knife_guard=move_toward(knife_guard,target,dt*7.6) if g.active in ["","knife"] and not g.lock else 0.
+func body_clip(action):
+	# Keep the attack clock, but leave the pelvis and legs on the low clip.
+	if stance and (action in ["punch","swing"] or (action=="present" and g.active=="knife")):
+		return "stride/prone" if stance==2 else "stride/low"
+	return action
+func weapon_view():
+	if g.active not in ["","knife"] or g.lock not in ["","punch","present"] or g.held:return
+	var arms=g.hand_view.get_child(0)
+	# The ready, guard and strike poses share a single camera-space origin.
+	arms.position=Vector3(0.,-1.566,-.281)
+	if not guarding and not g.lock:arms.position+=g.gait.sway
 func map_toggle():
 	if g.lock!="" or g.inspection or g.frozen:return
 	if not g.owns("paper") and not atlas:g.notify("还没找到地图，去店内桌上看看");return
@@ -82,10 +98,10 @@ func click(left,down):
 	if g.lock!="" or atlas or g.frozen or g.inspection:return
 	var melee=g.active in ["","knife"] or long_item()
 	if not left:
-		guarding=melee and stance==0;g.focus=not melee or g.active==""
+		guarding=melee;g.focus=not melee or g.active==""
 	elif edible():
 		holding=g.active;hold=0.
-	elif melee and not guarding and stance==0:
+	elif melee and not guarding:
 		struck=false;g.sequence("swing" if long_item() else "punch")
 func advance(dt):
 	if holding:
@@ -177,7 +193,7 @@ func timed():
 		pos=pos.lerp(lift,smoothstep(.19,.56,a))
 		pos=pos.lerp(high,smoothstep(.56,.87,a))
 		g.pawn.position=pos.lerp(target,smoothstep(.87,.98,a))
-	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(preload("res://axe_form.gd").CONTACT*g.anim.get_animation("swing").length if g.lock=="swing" else .232):
+	elif g.lock in ["punch","swing"] and not struck and g.elapsed>=(preload("res://axe_form.gd").CONTACT*g.anim.get_animation("swing").length if g.lock=="swing" else preload("res://knife_form.gd").CONTACT):
 		struck=true;g.life.hit()
 func load_state(d):
 	restored_legacy_stoves=false
@@ -196,7 +212,7 @@ func load_state(d):
 	if not d.clothes is Dictionary or not d.scene is Dictionary or not d.clothes.has_all(defaults.kit.keys()) or not d.scene.has_all(defaults.life.keys()):return false
 	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(g.kit.wet.keys()) or not d.clothes.soles.has_all(g.kit.soles.keys()):return false
 	if not g.kit.valid_condition(d.clothes):return false
-	if defaults.life.fires.size()==11:
+	if defaults.life.fires.size()>=11:
 		if not d.scene.fires is Array or not d.scene.timers is Array or not d.get("wild") is Dictionary or not d.wild.get("timers") is Array:return false
 		var legacy=d.version==3 or d.scene.fires.size()<11
 		if legacy and d.scene.timers.size()==4:d.scene.timers.append(0.)
@@ -209,7 +225,7 @@ func load_state(d):
 	if not d.scene.fires is Array or not d.scene.drops is Dictionary:return false
 	var count=defaults.life.fires.size()
 	var saved_count=d.scene.fires.size()
-	if count==11:
+	if count>=11:
 		if not preload("res://housing_goods.gd").adapt_hut(d):return false
 	elif saved_count!=count:return false
 	if not d.items.has_all(g.WORLD.keys()):return false

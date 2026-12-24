@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3O · 北线供暖站与街区生存
+
+[试玩与存档说明](../../docs/北岸P3O街区生存.md)。在带素材的审核副本运行 Combat_Preview.cmd。供暖站巡览使用 `-- --seasons --plant`，战斗用 `-- --range --outbreak --arsenal`。同步代码时包括 portraits 和 sfx 两个子目录。主回归使用 `--headless -- --check`，指定独立 APPDATA 和 LOCALAPPDATA。
+
 ## P3N · 双角色塑形
 
 在带素材的审核工程双击 [Character_Preview.cmd](E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/tools/north_lab/Character_Preview.cmd) 试穿。A / D 切换初始男女，滚轮切近景，拖动人物旋转。Ctrl+Z 撤销，Enter 确认，Tab 查看背包，F8 在试穿中演练重生。[换装、存档及屏幕对比检查](../../docs/北岸P3N双角色塑形.md)

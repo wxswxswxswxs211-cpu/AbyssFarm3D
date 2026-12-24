@@ -1,8 +1,16 @@
 extends Node
-const GUNS=["sling1","sling2"]
-const SRC=["ref_m4","ref_romero"]
-const NAMES=["M4","Romero"]
-const DEFAULT=[{"rounds":30,"mags":[30,30],"loaded":true},{"rounds":1,"reserve":12}]
+const GUNS=["sling1","sling2","pistol","double12"]
+const SRC=["ref_m4","ref_romero","","ref_romero"]
+const NAMES=["M4","Romero","K9","并列双管"]
+const SUPPLY=preload("res://range_supply.gd")
+const FORMS=preload("res://range_forms.gd")
+const DEFAULT=SUPPLY.DEFAULT
+const RECOVERY=[.102,1.04,.215,.37]
+const RECOIL=[.016,.033,.021,.038]
+const BRACE=[1.,.37,.57]
+var trigger_held=false
+var supply=SUPPLY.new()
+var reports=[]
 var g
 var ammo=DEFAULT.duplicate(true)
 var views=[]
@@ -30,13 +38,22 @@ var impacts=preload("res://impacts.gd").new()
 var clearance=preload("res://muzzle_clearance.gd").new()
 var parts=[]
 var rigs=[]
-var breech:MeshInstance3D
-var closed:Basis
+var breech={}
+var closed={}
 func setup(game):
 	g=game
 	add_child(sound)
 	flash=OmniLight3D.new();g.cam.add_child(flash);flash.omni_range=3.45;flash.light_color=Color("ffb354");flash.position=Vector3(.15,.02,-.91);flash.hide()
-	for i in 2:
+	var forms=FORMS.new()
+	forms.build(g.zone)
+	reports=[load_wav("m4_report"),load_wav("romero_report"),load_wav("catch")]
+	sound.max_polyphony=5
+	for i in GUNS.size():
+		if i==2:
+			# The compact sidearm is driven by the avatar's own two-hand rig.
+			views.append(g.hand_view);players.append(null);clips.append({})
+			rigs.append(null);parts.append(null)
+			continue
 		var ob=g.zone.make_asset(SRC[i])
 		g.cam.add_child(ob);ob.hide()
 		var ap=ob.find_children("*","AnimationPlayer",true,false)[0]
@@ -51,14 +68,22 @@ func setup(game):
 		ap.play(names.idle);ap.advance(.006)
 		rigs.append(ob.find_children("*","Skeleton3D",true,false)[0])
 		if i:
-			breech=ob.find_child("Receiver",true,false)
-			closed=(ob.global_basis.inverse()*breech.global_basis).orthonormalized()
-		if i==1:fit_view_sleeves(ob)
+			breech[i]=ob.find_child("Receiver",true,false)
+			closed[i]=(ob.global_basis.inverse()*breech[i].global_basis).orthonormalized()
+		if i==1:
+			fit_view_sleeves(ob)
+			arms_palette.setup(g)
+		if i==3:
+			var source=views[1].find_child("FPS_Arms",true,false)
+			var arms=ob.find_child("FPS_Arms",true,false)
+			arms.mesh=source.mesh;arms.material_override=source.material_override
+			arms.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			forms.twin_barrels(ob)
 		static_gun(i,ob)
-		g.WORLD[GUNS[i]][0]=NAMES[i]
-		g.WORLD[GUNS[i]][3]=.88 if i==0 else .6
+		if i<2:
+			g.WORLD[GUNS[i]][0]=NAMES[i]
+			g.WORLD[GUNS[i]][3]=.88 if i==0 else .6
 		parts.append(ob.find_child("Mag1" if not i else "##Shells_0",true,false))
-	arms_palette.setup(g)
 	impacts.setup(g)
 func fit_view_sleeves(ob):
 	# The source arms end at the shoulder. Continue the upper sleeve past the
@@ -135,12 +160,14 @@ func sync():
 		mode="draw";duration=.65;remaining=duration
 func reset():
 	clearance.reset()
-	for ob in views:ob.hide()
+	for ob in views:
+		if ob!=g.hand_view:ob.hide()
+	trigger_held=false
 	equipped=-1;ads=false;r_time=-1.;remaining=0.;duration=0.;mode="";kick=0.;pulse=0.
 	g.focus=false;flash.hide()
 	if panel:panel.text="";mark.text=""
 func clip(k):
-	if equipped<0:return
+	if equipped<0 or equipped==2:return
 	var p=players[equipped]
 	var name=clips[equipped].get(k,clips[equipped].idle)
 	# Idle omits static channels. Without a reset Main_j retains the
@@ -149,6 +176,7 @@ func clip(k):
 	rigs[equipped].reset_bone_poses()
 	p.play(name,0.);p.seek(.006,true);p.advance(.001)
 func stop():
+	trigger_held=false
 	clearance.held=false
 	ads=false;g.focus=false;mode="";remaining=0.;r_time=-1.
 	if equipped>=0:clip("idle")
@@ -166,7 +194,14 @@ func prepare_view(dt):
 		clip("sights" if equipped else "idle")
 
 func input(e):
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:trigger_held=false
 	if equipped<0 or g.lock!="" or g.play.atlas or g.frozen or g.inspection or g.portrait:return false
+	if e is InputEventKey and e.keycode==KEY_B and equipped in [1,3]:
+		if e.pressed and not e.echo and not mode:
+			var a=ammo[equipped]
+			a.choice=SUPPLY.next_kind(a.choice)
+			g.notify("下次装填  "+SUPPLY.TITLES[a.choice]+"   /   R 装填",1.25)
+		return true
 	if e is InputEventKey and e.keycode==KEY_R:
 		if not e.pressed:
 			var tapped=r_time>=0.
@@ -184,6 +219,7 @@ func input(e):
 			if not mode:clip("sights" if ads else "idle")
 		elif e.pressed:
 			if mode=="draw":stop()
+			trigger_held=equipped==0 and mode in ["","fire"]
 			fire()
 		return true
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -198,18 +234,28 @@ func input(e):
 	return false
 func inspect_weapon():
 	stop();mode="inspect";duration=1.4;remaining=duration;clip("idle")
+func in_use(id):
+	return id==ammo[2].mag or id in ammo[2].packs
+func replenish(id):
+	# The loot system owns location and visibility. New boxes get their
+	# default count as soon as that system moves them back into the world.
+	if g.slots.get(id)!="used" or id==ammo[2].mag:return false
+	if supply.type_of(g,id) not in ["ammo9","buck12","slug12","bird12"]:return false
+	ammo[2].packs.erase(id)
+	return true
+func stock(id):
+	return supply.stock(g,ammo,id)
 func reload(remove):
 	if equipped<0 or mode or g.lock!="":return
 	var shell=ammo[equipped]
-	if remove:
-		if (equipped==0 and not shell.loaded) or (equipped==1 and not shell.rounds):g.notify("已卸空");return
-	elif equipped==0:
-		if shell.rounds>=30 or shell.mags.is_empty() or shell.mags.max()<=0:g.notify("没有可更换的弹匣，或当前已满");return
-	elif shell.rounds or shell.reserve<1:g.notify("已装填，或没有备用弹");return
+	var reason=supply.check(g,ammo,equipped,remove)
+	if reason:g.notify(reason);return
+	trigger_held=false
 	clearance.held=false
 	ads=false;g.focus=false;mode="unload" if remove else "reload"
 	clip("empty" if not shell.rounds else "reload")
 	duration=(1.67 if not equipped else 1.82) if remove else (2.92 if not equipped and not shell.rounds else 2.56 if not equipped else 2.85)
+	if equipped==2:duration=1.2 if remove else 1.9
 	remaining=duration
 func progress():
 	return clampf(1.-remaining/duration,0.,1.) if duration>0. else 1.
@@ -223,30 +269,23 @@ func load_phase():
 	return .635+(t-.70)*.365/.30
 func part_visible():
 	var a=ammo[equipped]
-	var had=a.loaded if not equipped else a.rounds>0
+	var had=a.loaded if not equipped else a.mag!="" if equipped==2 else a.rounds>0
 	if mode not in ["reload","unload"]:return had
 	var t=load_phase()
-	if t<(.33 if not equipped else .30):return had or (equipped==1 and mode=="reload")
-	return mode=="reload" and t>=(.354 if not equipped else .345)
+	if t<(.33 if equipped in [0,2] else .30):return had or (equipped in [1,3] and mode=="reload")
+	return mode=="reload" and t>=(.354 if equipped in [0,2] else .345)
 func break_action():
-	return equipped==1 and mode in ["reload","unload"]
+	return equipped==2 or (equipped in [1,3] and mode in ["reload","unload"])
 func commit_reload():
-	var state=ammo[equipped]
-	if not equipped:
-		var next=-1 if mode=="unload" else state.mags.find(state.mags.max())
-		if state.loaded:state.mags.append(state.rounds)
-		state.loaded=next>=0
-		state.rounds=state.mags.pop_at(next) if state.loaded else 0
-	else:
-		state.reserve+=1 if mode=="unload" else -1
-		state.rounds=0 if mode=="unload" else 1
-	sound.stream=load_wav("catch");sound.play()
+	if not supply.commit(g,ammo,equipped,mode=="unload"):return
+	sound.stream=reports[2];sound.volume_db=-11.;sound.pitch_scale=1.;sound.play()
 func load_wav(name):
 	return AudioStreamWAV.load_from_file("res://art/"+name+".wav")
 func fire():
-	if equipped<0 or mode or g.lock!="" or g.street.free_look:return
+	if equipped<0 or mode or g.lock!="" or g.street.free_look or g.play.atlas or g.frozen or g.inspection or g.portrait:return
 	var state=ammo[equipped]
-	if state.rounds<=0:g.notify("已空仓   /   R 装填",1.1);return
+	if state.rounds<=0:
+		trigger_held=false;g.notify("已空仓   /   R 装填",1.1);return
 	# Input can arrive between physics ticks. Check both the current barrel
 	# and the converged trajectory before committing ammo, recoil or sound.
 	prepare_view(0.)
@@ -268,19 +307,27 @@ func fire():
 		return
 	r_time=-1.
 	state.rounds-=1
+	var shotgun=equipped in [1,3]
+	var kind=state.kind if shotgun else "pistol" if equipped==2 else "rifle"
+	if equipped==1:state.builtin=false
 	g.encounter.alert()
-	clip("aimfire" if ads and equipped else "fire")
-	mode="fire";duration=.24 if equipped==0 else 1.04;remaining=duration
-	sound.stream=load_wav("m4_report" if not equipped else "romero_report")
-	sound.volume_db=-11.;sound.pitch_scale=randf_range(.96,1.04);sound.play()
-	var spread=.0012 if ads else .008
+	clip("aimfire" if ads and shotgun else "fire")
+	mode="fire";duration=RECOVERY[equipped];remaining=duration
+	var report=reports[1 if shotgun else 0]
+	if sound.stream!=report:sound.stream=report
+	sound.volume_db=-14. if equipped==2 else -11.
+	sound.pitch_scale=randf_range(.96,1.04)*[1.,1.,1.23,.91][equipped];sound.play()
+	var brace=BRACE[g.play.stance]
+	var spread=(.0012 if ads else .008)*sqrt(brace)
 	if g.run:spread+=.029
-	for n in (6 if equipped else 1):
-		var variance=spread+(.021 if equipped and n>0 else 0.)
+	var loadout=SUPPLY.SHOTS[kind]
+	for n in loadout.count:
+		var variance=spread+(loadout.cone if n>0 else 0.)
 		var v=(forward+g.cam.global_basis.x*randf_range(-variance,variance)+g.cam.global_basis.y*randf_range(-variance,variance)).normalized()
-		live.append({"p":from,"v":v*(110. if equipped else 159.),"life":1.42,"power":1 if equipped else 2})
-	flash.show();flash.light_energy=2.3;pulse=.053;kick=.085 if equipped else .048
-	g.pitch=minf(g.pitch+(.016 if not equipped else .033),1.025)
+		live.append({"p":from,"v":v*loadout.speed,"life":1.42,"power":loadout.power,"damage":loadout.damage})
+	flash.show();flash.light_energy=2.3;pulse=.053
+	kick=(.085 if shotgun else .048)*brace
+	g.pitch=minf(g.pitch+RECOIL[equipped]*brace,1.025)
 func flight(dt):
 	for i in range(live.size()-1,-1,-1):
 		var shot=live[i]
@@ -302,7 +349,7 @@ func flight(dt):
 				g.life.dead[j]=true;prey[0].hide();g.life.drop("meat"+str(j),prey[0].position+Vector3.UP*.036)
 			break
 		if enemy and not used:
-			g.encounter.apply_hit(enemy.target,end,shot.v.normalized(),enemy.zone,15 if shot.power==1 else 39,true)
+			g.encounter.apply_hit(enemy.target,end,shot.v.normalized(),enemy.zone,shot.get("damage",15 if shot.power==1 else 39),true)
 			used=true
 		if hit and not used:impacts.stamp(hit,shot.power==1)
 		if hit or shot.life<=0. or used:live.remove_at(i)
@@ -313,34 +360,42 @@ func tick(dt):
 	pulse-=dt;flash.visible=pulse>0.;feedback_time-=dt
 	kick=move_toward(kick,0.,dt*.35)
 	if equipped<0:return
-	if g.lock!="" or g.portrait:
-		if mode or ads:stop()
+	if g.lock!="" or g.portrait or g.play.atlas or g.frozen or g.inspection:
+		if mode or ads or trigger_held:stop()
 		return
+	# Release can be intercepted by a menu or outside the window.
+	if trigger_held and (not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or g.street.free_look):trigger_held=false
 	if r_time>=0.:
 		r_time+=dt
 		if r_time>=.56:r_time=-1.;reload(true)
 	var p=players[equipped]
 	if mode:
 		remaining-=dt
-		if mode in ["reload","unload"]:
+		if p and mode in ["reload","unload"]:
 			p.seek(load_phase()*p.current_animation_length,true)
-		elif mode!="inspect":
+		elif p and mode!="inspect":
 			p.advance(dt*p.current_animation_length/duration if mode=="draw" else dt)
 		if remaining<=0.:
 			if mode in ["reload","unload"]:commit_reload()
 			mode="";clip("sights" if ads and equipped else "idle")
-	elif equipped:
+	elif p and equipped:
 		if not p.is_playing():clip("sights" if ads else "idle")
 		p.advance(dt)
+	if trigger_held and not mode:
+		var overshoot=clampf(-remaining,0.,RECOVERY[0]*.5)
+		fire()
+		if mode=="fire":remaining-=overshoot
+		else:trigger_held=false
 func view():
 	if not panel:return
 	var shown=equipped>=0 and g.lock=="" and not g.portrait
 	var fps=shown and (g.first or ads)
-	for i in views.size():views[i].visible=fps and i==equipped
+	for i in views.size():
+		if i!=2:views[i].visible=fps and i==equipped
 	panel.visible=shown;mark.visible=shown
 	if not shown:return
 	var a=ammo[equipped]
-	var extra=str(a.reserve) if equipped else " · ".join(a.mags.map(func(n):return str(n)))
+	var extra=supply.hud(g,ammo,equipped)
 	var prefix={"reload":"装填中","unload":"卸弹中","inspect":"检查中"}.get(mode,NAMES[equipped])
 	panel.text=prefix+"    "+str(a.rounds)+"  /  "+extra
 	mark.text=feedback if feedback_time>0 else "" if ads or mode in ["reload","unload"] else "·"
@@ -353,11 +408,19 @@ func view():
 	if fps:
 		g.hand_view.hide();g.actor.hide()
 		if break_action():
-			views[1].hide()
+			views[equipped].hide()
 			g.hand_view.show()
-			g.hand_view.get_child(0).position=Vector3(0,-1.517,-.164)
+			if is_instance_valid(g.pov_prop):g.pov_prop.show()
+			var arms=g.hand_view.get_child(0)
+			arms.position=Vector3(0,-1.54,-.30) if equipped==2 else Vector3(0,-1.517,-.164)
+			if equipped==2 and not g.first:
+				var ap=arms.find_children("*","AnimationPlayer",true,false)[0]
+				if ap.assigned_animation!="present":
+					ap.play("present",0.);ap.seek(.45,true);ap.pause()
 			return
 		var ob=views[equipped]
+		if equipped==3:
+			ob.find_child("##Shells_1",true,false).visible=a.rounds>1
 		# Inspect about the receiver. Present the side first, then roll the
 		# top toward the eye before settling back on the fore-end.
 		var turn=(smoothstep(.03,.32,t)*.43-smoothstep(.36,.70,t)*.77+smoothstep(.73,1.,t)*.34) if mode=="inspect" else 0.
@@ -376,32 +439,22 @@ func view():
 		ob.position=pivot+move+spin*(ob.position-pivot)
 		ob.basis=spin*ob.basis
 		if equipped and inspect>0.:
-			var tr=ob.global_transform.affine_inverse()*breech.global_transform
-			var steady=closed*tr.basis.orthonormalized().inverse()
+			var tr=ob.global_transform.affine_inverse()*breech[equipped].global_transform
+			var steady=closed[equipped]*tr.basis.orthonormalized().inverse()
 			var control=Basis(Vector3.UP,.78*inspect)*Basis(Vector3.RIGHT,.047*inspect)*Basis(Vector3.FORWARD,turn)
 			var corrected=control*steady
 			var center=Vector3(.041,-.056,-.514)
 			var k=inspect
 			ob.basis=Basis.IDENTITY.slerp(corrected,k)
-			ob.position=Vector3(.019,-.035,-.123).lerp(center-ob.basis*(tr*breech.get_aabb().get_center()),k)
+			ob.position=Vector3(.019,-.035,-.123).lerp(center-ob.basis*(tr*breech[equipped].get_aabb().get_center()),k)
 		if not ads and not mode:g.gait.carry_view(ob)
 		if not ads:clearance.lower(ob)
 		if parts[equipped]:parts[equipped].visible=part_visible()
 func valid(data):
-	if not data.has("guns"):return true
-	var pair=data.guns
-	if not pair is Array or pair.size()!=2 or not pair[0] is Dictionary or not pair[1] is Dictionary:return false
-	var m=pair[0];var s=pair[1]
-	if not m.get("loaded") is bool or not m.get("mags") is Array or m.mags.size()!=(2 if m.loaded else 3):return false
-	for n in m.mags+[m.get("rounds"),s.get("rounds"),s.get("reserve")]:
-		if typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n) or n<0 or n>30 or floor(n)!=n:return false
-	return (m.loaded or m.rounds==0) and s.rounds<=1 and s.reserve+s.rounds<=13
+	return supply.valid(g,data)
 func restore(d):
 	reset();live.clear();impacts.clear()
-	ammo=d.get("guns",DEFAULT).duplicate(true)
-	for j in 2:ammo[j].rounds=int(ammo[j].rounds)
-	ammo[1].reserve=int(ammo[1].reserve)
-	ammo[0].mags=ammo[0].mags.map(func(n):return int(n))
+	ammo=supply.restore(d)
 func photos():
 	g.pawn.position=g.START;g.first=true;g.pitch=-.045;g.camera_tick(1.)
 	for i in 2:

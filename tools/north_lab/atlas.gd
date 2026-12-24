@@ -228,7 +228,7 @@ func _north_strip(focus):
 	var hint=["沿北路行 232 m，左转向西","从门厅左侧上楼，在平台右转","西户封闭，从东户原路返回"]
 	if game.zone.beacons.powered:hint[0]="向东到路口，右转回商店" if center.x<North.BEND.x-8. else "沿北路向南回商店"
 	if focus==North.HUT_SITE:hint[0]="北路 %d m 处往东，从西门进屋"%North.distance_along(focus)
-	if focus==4:hint[0]="沿灯向东，再右转回商店" if game.zone.beacons.powered else "管桥东侧，路南合闸开雾灯"
+	if focus==4:hint[0]="沿灯向东，再右转回商店" if game.zone.beacons.powered else "管桥东侧合闸，烟囱东边进北门"
 	tag(167,620,hint[house_level],Route.RETURN_INK,15)
 	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
 		marker(self,_north_point(here()),6.)
@@ -283,7 +283,12 @@ func _detail():
 	c.draw_circle(local(North.HUT_STOVE),3,PALE)
 	_note(North.HUT_STOVE+Vector2(6,0),"炉火已燃" if lit else "火炉未点燃",RED if lit else INK)
 	_note(North.BEND+Vector2(-7,-6.7),"向南回商店" if game.zone.beacons.powered else "向西至居民楼",RED)
-	_note(North.STACK+Vector2(0,4.2),"供暖烟囱")
+	_note(North.STACK+Vector2(0,4.2),"供暖站",RED)
+	var boiler_on=game.life.stoves[11].on
+	c.draw_circle(local(North.PLANT_FIRE),5,RED if boiler_on else INK)
+	c.draw_circle(local(North.PLANT_FIRE),2,PALE)
+	_note(North.PLANT_FIRE+Vector2(3,4.7),"炉火已燃" if boiler_on else "炉火未点",RED if boiler_on else INK)
+	_note(North.PLANT_GATE+Vector2(3,-2.6),"北门",Route.RETURN_INK)
 	var feed=game.zone.beacons
 	var ink=Route.RETURN_INK if feed.powered else RED
 	c.draw_rect(Rect2(local(feed.SITE)-Vector2(5,5),Vector2(10,10)),ink)

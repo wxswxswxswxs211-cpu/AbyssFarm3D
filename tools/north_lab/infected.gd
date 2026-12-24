@@ -1,15 +1,18 @@
 extends CharacterBody3D
 
-const LABEL=["滞行者","疾行者","蛮力者"]
-const SPEED=[1.38,2.62,1.14]
-const REACH=[1.23,1.16,1.54]
-const SWING=[1.12,.85,1.67]
-const DAMAGE=[17,13,32]
-const GUARD_COST=[19.,15.,42.]
-const VITALS=[100,92,166]
-const SIZE=[1.,.95,1.095]
-const NOTICE=[9.,11.,8.5]
-const TURN=[4.8,7.,3.7]
+const LABEL=["滞行者","疾行者","蛮力者","独臂者","匍行者","伏奔者"]
+const SPEED=[1.38,2.62,1.14,1.73,.86,3.36]
+const REACH=[1.04,1.16,1.54,1.33,1.01,1.39]
+const SWING=[1.12,.85,1.67,.96,1.21,.92]
+const DAMAGE=[17,13,32,15,11,19]
+const GUARD_COST=[19.,15.,42.,17.,12.,24.]
+const VITALS=[100,92,166,93,79,96]
+const SIZE=[1.,.95,1.095,1.01,.99,.92]
+const NOTICE=[7.8,9.1,7.5,8.,6.4,9.6]
+const TURN=[4.8,7.,3.7,5.4,3.6,6.8]
+const ATTACK=["撕咬","抓挠","重击","抓挠","咬踝","扑咬"]
+const INNATE=[0,0,0,1,12,0]
+const CONE_COS=cos(deg_to_rad(80.))
 # Spring, summer, autumn, winter. Keep the original winter pavement pace.
 const SEASON_PACE=[1.08,1.17,1.08,1.]
 var arena
@@ -22,6 +25,13 @@ var phase=0.
 var hp=100
 var leg=false
 var arm=false
+var cuts=0
+var capsule=CollisionShape3D.new()
+var voice=preload("res://fever_voice.gd").new()
+var next_call=0.
+var stagger_time=.38
+var attack=""
+var low=false
 var cooldown=0.
 var memory=0.
 var tracking=false
@@ -48,21 +58,48 @@ func setup(owner_fight,index,spawn_point):
 	hp=VITALS[kind]
 	sight=NOTICE[kind]
 	scale_factor=SIZE[kind]
-	personal_space=[.28,.245,.345][kind]
-	var c=CollisionShape3D.new()
-	c.shape=CapsuleShape3D.new()
-	c.shape.radius=personal_space
-	c.shape.height=1.73*scale_factor
-	c.position.y=c.shape.height*.5+.002
-	add_child(c)
+	personal_space=[.28,.245,.345,.265,.27,.315][kind]
+	capsule.shape=CapsuleShape3D.new()
+	capsule.shape.radius=personal_space
+	add_child(capsule)
+	add_child(voice)
+	next_call=1.5+fposmod(position.x*1.61+position.z*.73,5.)
 	model=preload("res://fever_body.gd").new()
 	add_child(model);model.kind=index;model.setup(g)
 	model.scale*=scale_factor
 	var toward=g.pawn.position-position
 	rotation.y=atan2(-toward.x,-toward.z)
-	model.pose("idle",0.,0.,.01)
+	set_cuts(INNATE[kind])
 	floor_snap_length=.17
 	flank=1. if position.x<0 else -1.
+
+func set_cuts(mask:int):
+	# Right and left arms use bits 0 and 1, legs use bits 2 and 3.
+	# A lost leg forces a crawl. A wounded leg alone only slows the gait.
+	cuts=mask|INNATE[kind]
+	low=bool(cuts&12) or (kind==5 and bool(cuts&3))
+	attack="咬踝" if low else "撕咬" if (cuts&3)==3 else ATTACK[kind]
+	capsule.shape.height=(.61 if low else .98 if kind==5 else 1.73)*scale_factor
+	capsule.position.y=capsule.shape.height*.5+.002
+	voice.position.y=capsule.shape.height*.83
+	model.set_cuts(cuts,low,attack)
+	model.pose(state,phase,0.,0.)
+
+func call_out(cue:String):
+	if position.distance_squared_to(g.pawn.position)<=26.*26.:
+		voice.play(kind,cue)
+	next_call=5.+fposmod(position.x+position.z*1.4,4.)
+
+func pace_limit()->float:
+	if low:return (.42 if (cuts&3)==3 else .7 if cuts&3 else .86)
+	return SPEED[kind]*(.46 if leg else 1.)
+
+func reach()->float:
+	return REACH[4] if low else REACH[0] if attack=="撕咬" else REACH[kind]
+
+func visual_range()->float:
+	var stance=.34 if g.play.stance==2 else .56 if g.play.stance else .79 if g.play.slow else 1.22 if g.run else 1.
+	return sight*stance*lerpf(.54,1.,g.zone.shift.daylight)*lerpf(1.,.48,g.zone.shift.fog)
 
 func notice(point):
 	if state=="dead":return
@@ -76,14 +113,16 @@ func notice(point):
 			search_path.clear()
 	memory=maxf(5.,memory) if not search_path.is_empty() else 5.
 	last_seen=point
-	if state=="idle":state="chase"
+	if state=="idle":
+		state="chase"
+		call_out("alert")
 
 func investigate(point:Vector3):
 	if hp<=0:return
 	notice(point)
 	# A single sound must last long enough to reach its source, including
 	# for a limping walker. It never grants a longer visual range.
-	var speed=SPEED[kind]*travel_scale()*(.46 if leg else 1.)
+	var speed=pace_limit()*travel_scale()
 	memory=maxf(memory,position.distance_to(point)/speed+1.)
 
 func enter(next):
@@ -96,26 +135,35 @@ func enter(next):
 		velocity=Vector3.ZERO
 	if next=="strike":
 		strike_dir=-basis.z
-		cooldown=SWING[kind]+[.75,.62,1.25][kind]
+		cooldown=SWING[kind]+[.75,.62,1.25,.66,.82,1.14][kind]
+		call_out("strike")
 	if next=="stagger":
 		stagger_lock=.78
 		cooldown=maxf(cooldown,.49)
 
-func damage(zone:String,power:int,bullet:bool):
+func damage(zone:String,power:int,bullet:bool,cut:int=0):
 	if hp<=0:return
 	# alert() already recorded the muzzle's location at firing time.
 	# A later projectile impact cannot reveal the shooter's new position.
 	if not bullet:notice(g.pawn.position)
+	cut&=~cuts
+	if cut:
+		model.shed(cut,g)
+		set_cuts(cuts|cut)
 	if bullet and zone=="head":
 		hp=0
 	else:
 		if zone=="leg":leg=true
 		if zone=="arm":arm=true
-		hp-=maxi(1,roundi(power*float({"leg":.62,"arm":.68}.get(zone,1.))))
+		hp-=maxi(1,roundi(power*float({"head":2.,"leg":.62,"arm":.68}.get(zone,1.))))
 	if hp<=0:
+		call_out("dead")
 		enter("dead")
-	elif stagger_lock<=0. and (kind!=2 or power>=45 or zone=="leg"):
-		enter("stagger")
+	else:
+		call_out("hurt")
+		if cut or (stagger_lock<=0. and (kind!=2 or power>=45 or zone=="leg")):
+			stagger_time=.88 if cut else .38
+			enter("stagger")
 
 func steer(toward,dt):
 	# The body sweep covers shoulder height. A step, car or wall is never a ramp.
@@ -144,6 +192,7 @@ func travel_scale()->float:
 	return SEASON_PACE[shift.season]*lerpf(1.,.94,snow)
 
 func tick(dt:float):
+	if not model.pieces.is_empty():model.fall_pieces(dt)
 	if state=="dead":
 		if phase<1.:
 			phase=minf(1.,phase+dt/1.04)
@@ -152,18 +201,22 @@ func tick(dt:float):
 	var victim:Vector3=g.pawn.position
 	var d=(victim-position).slide(Vector3.UP)
 	var dist=d.length()
-	var chest=position+Vector3.UP*1.24*scale_factor
+	if dist>36. and state=="idle" and self!=arena.estate:return
+	next_call-=dt
+	if next_call<=0. and state in ["idle","chase"]:call_out("idle")
+	var chest=position+Vector3.UP*voice.position.y
 	var target=victim.lerp(g.eye(),.73)
 	# Keep a small margin for a target already in view. Once the line is
 	# broken, neither a remembered sighting nor a sound extends vision.
-	var fog=clampf(g.zone.shift.fog,0.,1.)
-	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)*lerpf(1.,.48,fog)
-	var limit=lerpf(17.,detect*1.12,fog) if tracking else detect
-	var clear=dist<maxf(limit,REACH[kind]) and g.cast(chest,target).is_empty()
+	var limit=visual_range()*(1.14 if tracking else 1.)
+	var arc=(-basis.z).dot(d.normalized())>=CONE_COS
+	var range_m=reach()
+	var clear=arc and dist<maxf(limit,range_m) and g.cast(chest,target).is_empty()
 	# A glance through a broken pane does not let the body lunge through
 	# its masonry sill. Recheck both rays at the strike's contact frame.
-	var in_reach=clear and dist<REACH[kind] and absf(victim.y-position.y)<.72 and g.cast(position+Vector3.UP*.74,victim+Vector3.UP*.74).is_empty()
-	tracking=clear and dist<limit and can_follow(victim)
+	var height=minf(.74,voice.position.y*.67)
+	var in_reach=clear and dist<range_m and absf(victim.y-position.y)<.72 and g.cast(position+Vector3.UP*height,victim+Vector3.UP*height).is_empty()
+	tracking=clear and (dist<limit or in_reach) and can_follow(victim)
 	if tracking:notice(victim)
 	else:memory=maxf(0.,memory-dt)
 	cooldown=maxf(0.,cooldown-dt)
@@ -172,11 +225,14 @@ func tick(dt:float):
 	if state=="strike":
 		var old=phase
 		phase=minf(phase+dt/SWING[kind],1.)
-		if old<.6 and phase>=.6 and in_reach and absf(d.normalized().dot(strike_dir)-1.)<.37:
-			arena.hurt(position,roundi(DAMAGE[kind]*(.56 if arm else 1.)),GUARD_COST[kind],LABEL[kind])
+		var facing=.53 if attack=="抓挠" else .82 if attack in ["撕咬","咬踝","扑咬"] else .63
+		if old<.6 and phase>=.6 and in_reach and d.normalized().dot(strike_dir)>facing:
+			var power=DAMAGE[4] if low else DAMAGE[kind]
+			if arm and attack in ["抓挠","重击"]:power=roundi(power*.56)
+			arena.hurt(position,power,GUARD_COST[4 if low else kind],LABEL[kind]+" · "+attack)
 		if phase>=1.:enter("chase")
 	elif state=="stagger":
-		phase=minf(1.,phase+dt/.38)
+		phase=minf(1.,phase+dt/stagger_time)
 		if phase>=1.:enter("chase")
 	elif state=="chase":
 		# While investigating a sound, turn only after clearing each corner.
@@ -194,14 +250,14 @@ func tick(dt:float):
 				if windup<0.:move=dash*4.65
 				if windup<-.54 or leg:
 					dash=Vector3.ZERO;cooldown=.8;move=Vector3.ZERO
-			if in_reach and dist<REACH[kind]-.19 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
+			if in_reach and dist<range_m-.15 and cooldown<=0. and (-basis.z).dot(d.normalized())>.82:
 				enter("strike");move=Vector3.ZERO
 			elif not dash:
-				if kind==1 and not leg and tracking and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
-					dash=dir;windup=.34
-				elif (not search_path.is_empty() or delta.length()>.79) and (not tracking or dist>REACH[kind]-.26):
+				if kind in [1,5] and not leg and not low and tracking and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
+					dash=dir;windup=.19 if kind==5 else .34
+				elif (not search_path.is_empty() or delta.length()>.68) and (not tracking or dist>range_m-.23):
 					dir=steer(dir,dt)
-					move=dir*SPEED[kind]*(.46 if leg else 1.)
+					move=dir*pace_limit()
 			if dir.length_squared()>.01 and state=="chase":
 				rotation.y=rotate_toward(rotation.y,atan2(-dir.x,-dir.z),dt*TURN[kind])
 	if state=="idle":move=idle_step(dt)
@@ -218,11 +274,11 @@ func tick(dt:float):
 		var travel=stride.length()
 		if travel>.0005 and travel<.42:
 			step_length+=travel
-			var span=(.34 if leg else .58)*scale_factor
+			var span=(.34 if leg or low else .58)*scale_factor
 			if step_length>=span:
 				step_length-=span
 				if not g.kit.covered_pixel(position):
-					g.terrain.trail.stamp(Vector2(position.x,position.z),stride/travel,next_foot,true,leg)
+					g.terrain.trail.stamp(Vector2(position.x,position.z),stride/travel,next_foot,true,leg or low)
 					next_foot=-next_foot
 	else:step_length=0.
 	pace=get_real_velocity().slide(Vector3.UP).length()

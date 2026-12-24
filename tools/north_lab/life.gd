@@ -1,6 +1,6 @@
 extends Node3D
 const HUT=preload("res://road_hut.gd")
-const LIGHTERS=["lighter","flip","lighter_hut"]
+const LIGHTERS=["lighter","flip","lighter_hut","lighter_works"]
 var g
 var z
 var homes=[]
@@ -37,6 +37,7 @@ func setup(game):
 	var smoke=HUT.flue()
 	add_child(smoke)
 	stoves.back().smoke=smoke
+	furnace(preload("res://boiler_room.gd").HEARTH,PI)
 	for p in [Vector3(4,0,11.5),Vector3(-3,0,16.5),Vector3(11,0,13)]:
 		var rabbit=z.fit("hare",self,p,.515)
 		hounds.append([rabbit,p,2]);dead.append(false)
@@ -50,10 +51,11 @@ func _exit_tree():
 func sound(id):
 	var index=0
 	if id in g.wild.ages:index=int(id[5])
-	elif id.begins_with("can"):index=5 if g.WORLD[id][1]=="tin3" else 4
+	elif id.begins_with("can"):index={"tin0":4,"tin3":5,"tin6":2}[g.WORLD[id][1]]
 	else:index=6
 	bite.stream=sounds[index];bite.pitch_scale=[1.07,.96,1.2,.94,.72,.86,.78][index]
-	bite.volume_db=-10.;bite.play(.013)
+	if id.begins_with("can") and g.WORLD[id][1]=="tin6":bite.pitch_scale=.83
+	bite.volume_db=-9.;bite.play(.013)
 func cabin(p,s):
 	homes.append(p)
 	var r=Node3D.new();z.add_child(r);r.position=p
@@ -123,6 +125,7 @@ func furnace(p,heading):
 	residual.append(0.)
 func enclosed():
 	var feet:Vector3=g.pawn.position
+	if feet.y<6.5 and preload("res://boiler_room.gd").BOUNDS.has_point(Vector2(feet.x,feet.z)):return true
 	if feet.y<2.85 and HUT.BOUNDS.has_point(Vector2(feet.x,feet.z)):return true
 	if preload("res://housing_block.gd").indoor(g.pawn.position):return true
 	if preload("res://south_line.gd").interior(g.pawn.position):return true

@@ -13,6 +13,15 @@ func run(suite):
 	t.press_key(KEY_F5)
 	var before=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
 	var old=before.duplicate(true)
+	# Strip exactly the P3O additions before reconstructing P3K below.
+	# A partially stripped modern save must still be refused.
+	old.erase("stockroom")
+	t.check(not g.street.valid(old.duplicate(true)),"modern boiler stock without timers is corrupt")
+	old.street.erase("boiler")
+	old.scene.fires.pop_back()
+	old.scene.warmth.pop_back()
+	for id in g.stockroom.nodes:
+		old.items.erase(id);old.scene.drops.erase(id)
 	old.scene.timers.resize(4)
 	old.wild.timers.resize(6)
 	old.scene.fires.pop_back()
@@ -29,6 +38,7 @@ func run(suite):
 	var safe=GOODS.HUT.DOOR+Vector3(-1.55,.008,0)
 	t.check(g.pawn.position.is_equal_approx(safe) and g.drops.cloth7.position.x<GOODS.HUT.PORCH.position.x and not g.life.enclosed(),"P3K survivor and old drop clear the new hut and porch")
 	t.check(g.life.stoves[9].on and g.life.stoves[9].f==62. and g.life.residual[9]==.75 and not g.life.stoves[10].on and g.life.residual[10]==0.,"ten P3K fires and their warmth stay in order, new hut cold")
+	t.check(not g.life.stoves[11].on and g.life.residual[11]==0. and not g.street.boiler.open,"legacy boiler starts cold and closed")
 	var stocked=true
 	for id in GOODS.HEARTH:
 		stocked=stocked and g.slots[id]=="world" and g.drops[id].position.is_equal_approx(GOODS.HEARTH[id][1])

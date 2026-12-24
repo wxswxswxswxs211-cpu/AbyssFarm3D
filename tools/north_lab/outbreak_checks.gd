@@ -49,6 +49,8 @@ func defense():
 	t.check(g.hp==57 and g.energy==0 and not g.play.guarding,"exhausted guard breaks")
 	var z=e.mob[0]
 	z.position=here+Vector3.LEFT*1.16
+	# Aim at the jacket. A level blow at this range now reaches the head.
+	g.pitch=-.24
 	g.play.click(true,true)
 	var contact=g.anim.get_animation("swing").length*preload("res://axe_form.gd").CONTACT
 	g.timeline(contact-.02)

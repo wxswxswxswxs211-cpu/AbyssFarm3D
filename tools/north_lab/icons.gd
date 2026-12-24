@@ -19,6 +19,8 @@ func bake(g):
 		if model in baked:continue
 		baked.append(model)
 		var obj=g.item(id,stage,Vector3.ZERO,g.WORLD[id][3])
+		if model in ["pistol","double12"]:
+			obj.rotation=Vector3(0.,PI*.5,-.49)
 		var b=g.zone.bounds(stage)
 		var look=b.get_center()
 		cam.size=maxf(b.size.x,maxf(b.size.y,b.size.z))*1.37

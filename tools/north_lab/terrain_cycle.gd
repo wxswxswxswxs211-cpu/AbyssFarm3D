@@ -9,12 +9,15 @@ var ground:ShaderMaterial
 var trail=preload("res://snow_trail.gd").new()
 var pavement:ShaderMaterial
 var verge:MultiMeshInstance3D
+var meadow=preload("res://warm_verge.gd").new()
+var rain_marks:ShaderMaterial
 var foliage=[]
 var caps=[]
 var last_season=-1
 var last_snow=-1.
 var last_ice=-1.
 var last_water=-1.
+var last_storm=-1.
 
 static func road(p:Vector3)->bool:
 	if p.y>.55 or p.y<-.32:return false
@@ -157,6 +160,12 @@ func setup(g):
 	verge=_tufts(z)
 	pavement=_material("season_asphalt")
 	pavement.set_shader_parameter("grain",snow)
+	rain_marks=_material("season_ripple")
+	rain_marks.set_shader_parameter("grain",snow)
+	rain_marks.render_priority=1
+	for key in ["roofs","bounds"]:
+		rain_marks.set_shader_parameter(key,g.kit.rain.mesh.material.get_shader_parameter(key))
+	meadow.setup(g,_material("season_meadow"))
 	var leaves=_material("season_leaves")
 	var overrides={}
 	for mesh in z.weather_meshes:
@@ -212,6 +221,21 @@ func tick(g):
 	var depth=snappedf(clampf(s.snow_depth,0.,.36),.002)
 	var ice=snappedf(s.ice,.01)
 	var wet=snappedf(s.wetness,.01)
+	var storm=snappedf(s.overcast,.025) if g.kit.raining and s.air>0. else 0.
+	if s.season!=last_season or wet!=last_water or storm!=last_storm or depth!=last_snow:
+		meadow.update(s.season,depth,wet,storm)
+		for m in foliage:
+			m.set_shader_parameter("storm",storm)
+			m.set_shader_parameter("wet",wet)
+		last_storm=storm
+	# Draw expanding drops on wet, thawed asphalt only. The original road
+	# pass remains untouched when dry, under snow or on black ice.
+	var raining=storm>.01 and wet>.04 and depth<.013 and ice<.15
+	if raining:
+		if pavement.next_pass==null:pavement.next_pass=rain_marks
+		rain_marks.set_shader_parameter("strength",storm*smoothstep(.04,.70,wet))
+		rain_marks.set_shader_parameter("light_level",s.daylight)
+	elif pavement.next_pass!=null:pavement.next_pass=null
 	if s.season!=last_season or depth!=last_snow:
 		verge.visible=depth<.11
 		verge.material_override.albedo_color=Color(["8c8a50","637443","ae793e","876947"][s.season])

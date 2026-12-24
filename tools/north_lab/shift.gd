@@ -154,7 +154,7 @@ func tick(g,dt:float):
 	if prior!=interior or sky!=overcast or haze!=fog or absf(minute-last_paint)>=.25:
 		g.zone.paint_sky()
 	if g.zone.wind:
-		g.zone.wind.volume_db=lerpf(-16.+overcast*2.,-35.,interior)
+		g.zone.gust(dt,lerpf(-16.+overcast*2.,-35.,interior),overcast)
 	if g.zone.score:
 		g.zone.score.volume_db=lerpf(-26.,-20.,1.-daylight)-interior*3.
 

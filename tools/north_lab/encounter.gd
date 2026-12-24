@@ -8,7 +8,29 @@ const YARD=Vector3(-1.35,.03,127.35)
 const YARD_KIND=1
 const NEST=Vector3(-14.,3.6,6.4)
 const RANGE=Vector3(6.5,.015,14.45)
-const ROUTES=["滞行者","疾行者","蛮力者","敌对乌鸦","混合遭遇"]
+const ROUTES=["滞行者","疾行者","蛮力者","敌对乌鸦","混合遭遇","独臂者","匍行者","伏奔者"]
+const INFECTED=preload("res://infected.gd")
+# Stable IDs, independent of the legacy three street rows.
+const OUTPOSTS={
+	"stop":[3,Vector3(-8.1,.03,15.),1.35],
+	"lorry":[4,Vector3(12.4,.03,8.9),-.5],
+	"crossing":[5,Vector3(5.5,.03,24.5),-.41],
+	"fence":[3,Vector3(7.6,.03,-17.3),2.3],
+	"south":[4,Vector3(4.2,.03,45.8),-1.2],
+	"post":[3,Vector3(8.6,.03,68.2),2.2],
+	"rail":[5,Vector3(4.4,.03,85.4),-1.5],
+	"platform":[4,Vector3(8.8,.03,157.6),1.2],
+	"pines":[4,Vector3(8.9,.03,-44.5),1.68],
+	"fork":[5,Vector3(4.2,.03,-85.5),-1.24],
+	"north":[3,Vector3(8.7,.03,-113.4),2.26],
+	"fir":[4,Vector3(4.1,.03,-148.9),-.4],
+	"bend":[5,Vector3(7.7,.03,-200.3),1.5],
+	"west":[3,Vector3(-38.,.03,-218.),-.45],
+	"boiler":[3,Vector3(-91.95,.03,-210.45),PI],
+	"flats":[4,Vector3(-132.,.03,-221.),2.8],
+}
+var outposts={}
+var residents={}
 var g
 var fx=preload("res://fight_fx.gd").new()
 var mob=[]
@@ -38,6 +60,7 @@ func setup(game):
 func reset():
 	for z in mob:z.free()
 	mob.clear()
+	outposts.clear();residents.clear()
 	yard=null
 	estate=null
 	worker=null
@@ -74,6 +97,13 @@ func valid(d):
 		if not valid_row(data.street[i],i):return false
 	if data.has("yard") and not valid_row(data.yard,YARD_KIND):return false
 	if data.has("works") and not valid_row(data.works,0):return false
+	if not data.get("roam",{}) is Dictionary or not data.get("cuts",{}) is Dictionary:return false
+	for id in data.get("roam",{}):
+		if not OUTPOSTS.has(id) or not valid_row(data.roam[id],OUTPOSTS[id][0]):return false
+	for id in data.get("cuts",{}):
+		if not OUTPOSTS.has(id) and id not in ["0","1","2","works","yard","estate"]:return false
+		var mask=data.cuts[id]
+		if typeof(mask) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(mask) or floor(mask)!=mask or mask<1 or mask>15:return false
 	return not data.has("estate") or valid_row(data.estate,ESTATE.KIND)
 
 func save_into(d):
@@ -83,6 +113,15 @@ func save_into(d):
 			var z=mob[i]
 			rows.append([z.hp,z.arm,z.leg])
 		d.infected={"street":rows,"crow":bird.dead}
+		var roam=saved.get("roam",{}).duplicate(true)
+		var cuts=saved.get("cuts",{}).duplicate()
+		for id in residents:
+			var z=residents[id]
+			if z.cuts!=INFECTED.INNATE[z.kind]:cuts[id]=z.cuts
+			if id in OUTPOSTS and (z.hp<INFECTED.VITALS[z.kind] or z.arm or z.leg):
+				roam[id]=[z.hp,z.arm,z.leg]
+		if not roam.is_empty():d.infected.roam=roam
+		if not cuts.is_empty():d.infected.cuts=cuts
 		# Keep the original three street rows even when the south actor is live.
 		if yard:d.infected.yard=[yard.hp,yard.arm,yard.leg]
 		elif saved.has("yard"):d.infected.yard=saved.yard.duplicate()
@@ -101,12 +140,31 @@ func restore_row(z,entry):
 	if z.hp==0:
 		z.enter("dead");z.hide()
 
+func register(z,id:String):
+	residents[id]=z
+	if saved.get("cuts",{}).has(id):z.set_cuts(int(saved.cuts[id]))
+
+func near_outposts():
+	if practice or g.field_test or g.night_walk:return
+	for id in OUTPOSTS:
+		if id in outposts:continue
+		var site=OUTPOSTS[id]
+		var dist=g.pawn.position.distance_squared_to(site[1])
+		# A load on top of a spawn must not trap the player.
+		if dist>32.*32. or dist<4.*4.:continue
+		var z=spawn(site[0],site[1])
+		z.rotation.y=site[2]
+		outposts[id]=z
+		register(z,id)
+		if saved.get("roam",{}).has(id):restore_row(z,saved.roam[id])
+
 func populate():
 	active=true
 	foot_beat=g.gait.last_beat
 	g.pawn.set_collision_mask_value(2,true)
 	for i in SITES.size():
 		var z=spawn(i,SITES[i])
+		register(z,str(i))
 		if not saved.is_empty():restore_row(z,saved.street[i])
 	airborne(NEST)
 	if saved.get("crow",false):
@@ -114,6 +172,7 @@ func populate():
 	near_yard()
 	near_estate()
 	near_works()
+	near_outposts()
 	breathing_room=2.
 
 func near_works():
@@ -129,6 +188,7 @@ func post_worker():
 		if g.pawn.position.distance_squared_to(origin)<25.:
 			origin.x+=5.2 if g.pawn.position.x<=origin.x else -5.2
 	worker=spawn(0,origin)
+	register(worker,"works")
 	worker.sight=6.3
 	if saved.has("works"):restore_row(worker,saved.works)
 
@@ -152,6 +212,7 @@ func near_estate():
 	if g.pawn.position.distance_squared_to(ESTATE.LOOP[0])>10000.:return
 	var start=0 if g.pawn.position.distance_squared_to(ESTATE.LOOP[0])>16. else 2
 	estate=spawn(ESTATE.KIND,ESTATE.LOOP[start],ESTATE)
+	register(estate,"estate")
 	estate.corner=(start+1)%ESTATE.LOOP.size()
 	estate.sight=5.6
 	if saved.has("estate"):restore_row(estate,saved.estate)
@@ -166,7 +227,10 @@ func listen_for_pump():
 
 func foot_radius()->float:
 	var metres=1. if g.play.stance==2 else 1.75 if g.play.stance else 2.7 if g.play.slow else 9. if g.run else 5.
-	return metres*lerpf(1.,1.32,g.burden.factor)
+	return metres*lerpf(1.,1.32,g.burden.factor)*hearing()
+
+func hearing()->float:
+	return lerpf(1.32,1.,g.zone.shift.daylight)
 
 func listen_for_steps():
 	# Consume the same grounded foot contacts as stride.drive(). Button
@@ -181,12 +245,13 @@ func listen_for_steps():
 		if z.hp<=0:continue
 		var distance=z.position.distance_to(source)
 		if distance>radius:continue
-		if distance>radius*.38 and g.cast(z.position+Vector3.UP*1.24,source+Vector3.UP*.38):continue
+		if distance>radius*.38 and g.cast(z.position+Vector3.UP*z.voice.position.y,source+Vector3.UP*.38):continue
 		z.investigate(source)
 
 func near_yard():
 	if yard or not active or practice or g.night_walk or g.pawn.position.distance_squared_to(YARD)>10000.:return
 	yard=spawn(YARD_KIND,YARD)
+	register(yard,"yard")
 	# Quiet road users are 7.85 m away. Running, firing or rummaging is risky.
 	yard.sight=7.1
 	if g.pawn.position.distance_squared_to(YARD)<1.44:yard.position.z-=2.5
@@ -215,8 +280,11 @@ func drill(index):
 	g.identity.last_death="";g.kit.temperature=36.8
 	preload("res://field_test.gd").start(g)
 	g.quick[3]="knife"
+	if OS.get_cmdline_user_args().has("--arsenal"):
+		g.slots.merge({"pistol":"p2","mag9":"p3","ammo9":"p4","double12":"p5","buck12":"p6","slug12":"p7","bird12":"p8","mag9_far":"p9"},true)
+		g.quick=["sling1","double12","axe","knife","pistol"]
 	g.pawn.position=RANGE;g.kit.previous=RANGE
-	g.pawn.rotation.y=PI*.5;g.yaw=PI*.5;g.pitch=-.045
+	g.pawn.rotation.y=PI*.5;g.yaw=PI*.5;g.pitch=-.15 if course==6 else -.1 if course==7 else -.045
 	g.pawn.set_collision_mask_value(2,true)
 	g.refresh();g.orbit.reset();g.camera_tick(.5)
 	if course<3:spawn(course,RANGE+Vector3.LEFT*9.7)
@@ -224,9 +292,12 @@ func drill(index):
 		spawn(0,RANGE+Vector3(-9.,0.,1.))
 		spawn(1,RANGE+Vector3(-13.,0.,-.7))
 		spawn(2,RANGE+Vector3(-17.,0.,.15))
-	if course>=3:airborne(RANGE+Vector3(-4.,3.6,0.))
+	if course in [3,4]:airborne(RANGE+Vector3(-4.,3.6,0.))
+	if course>=5:spawn(course-2,RANGE+Vector3.LEFT*7.6)
 	delay=2.2
 	g.notify(ROUTES[course]+"     F6  换对手     F7  重试     3  消防斧",4.)
+	if OS.get_cmdline_user_args().has("--arsenal"):
+		g.notify(ROUTES[course]+"   F6 换敌   2 双管   5 手枪   R 装填   B 切弹",5.)
 	g.ui.status()
 
 func tick(dt):
@@ -236,6 +307,7 @@ func tick(dt):
 	near_yard()
 	near_estate()
 	near_works()
+	near_outposts()
 	listen_for_pump()
 	listen_for_steps()
 	fx.tick(dt)
@@ -276,16 +348,16 @@ func alert():
 	near_yard()
 	near_estate()
 	near_works()
+	near_outposts()
 	for z in mob:
-		if z==estate:
-			if z.position.distance_to(g.pawn.position)<30.:z.investigate(g.pawn.position)
-		elif z.position.distance_to(g.pawn.position)<22.:z.investigate(g.pawn.position)
+		var audible=(30. if z==estate else 22.)*hearing()
+		if z.position.distance_to(g.pawn.position)<audible:z.investigate(g.pawn.position)
 
 func hurt(source:Vector3,amount:int,cost:float,reason:String):
 	if g.hp<=0 or recovery>0. or breathing_room>0. or g.frozen or g.play.atlas or g.inspection or g.creator.visible:return
 	var incoming_dir=(source-g.pawn.position).slide(Vector3.UP).normalized()
 	var front=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
-	var braced=g.play.guarding and not g.lock and not g.jumped and g.play.stance==0 and (g.active in ["","knife"] or g.play.long_item()) and front.dot(incoming_dir)>.48
+	var braced=g.play.guarding and not g.lock and not g.jumped and (g.active in ["","knife"] or g.play.long_item()) and front.dot(incoming_dir)>.48
 	var blocked=braced and g.energy>=cost
 	if braced:g.energy=maxf(0.,g.energy-cost)
 	if blocked:
@@ -304,23 +376,32 @@ func hurt(source:Vector3,amount:int,cost:float,reason:String):
 func melee(limit:float):
 	var feet:Vector3=g.pawn.position
 	var forward=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
-	var source=feet.lerp(g.eye(),.77)
+	var aim=forward*cos(g.pitch)+Vector3.UP*sin(g.pitch)
+	var eye=g.eye()
+	var source=feet.lerp(eye,.77)
 	var best=null
 	var point=Vector3.ZERO
-	var reach=2.13 if g.active.begins_with("spear") or g.active.begins_with("pole") else 1.61 if g.active=="axe" else 1.26
+	var zone="torso"
+	var axe=g.active in ["axe","hatchet"]
+	var reach=2.13 if g.active.begins_with("spear") or g.active.begins_with("pole") else 1.61 if axe else 1.26
 	for z in mob+([bird] if bird else []):
 		var flying=z==bird
 		if (z.dead if flying else z.hp<=0):continue
-		var to=z.position if flying else z.position+Vector3.UP*1.21*z.scale_factor
 		if not flying and absf(feet.y-z.position.y)>.78:continue
-		var path=to-source
+		var path=(z.position-feet).slide(Vector3.UP)
 		var dist=path.length()
 		if dist>=minf(limit,reach) or forward.dot(path.normalized())<.69:continue
-		if g.cast(source,to) or g.cast(g.eye(),to):continue
-		best=z;point=to;limit=dist
+		var regions=[["torso",z.position]] if flying else targets(z)
+		var score=-1.
+		for t in regions:
+			var to:Vector3=t[1]
+			var facing=eye.direction_to(to).dot(aim)
+			if facing<=score or facing<(.69 if t[0]=="torso" else .968):continue
+			if source.distance_to(to)>reach+.42 or g.cast(source,to) or g.cast(eye,to):continue
+			score=facing;best=z;point=to;zone=t[0];limit=dist
 	if not best:return false
-	var power=61 if g.active=="axe" else 40 if g.active.begins_with("spear") else 34 if g.active=="knife" else 24 if g.active else 17
-	apply_hit(best,point,forward,"torso",power,false)
+	var power=61 if axe else 40 if g.active.begins_with("spear") else 34 if g.active=="knife" else 24 if g.active else 17
+	apply_hit(best,point,aim,zone,power,false)
 	return true
 
 func apply_hit(z,point,dir,zone,power,bullet):
@@ -328,8 +409,17 @@ func apply_hit(z,point,dir,zone,power,bullet):
 	var lethal=z==bird
 	if lethal:z.fall()
 	else:
-		z.damage(zone,power,bullet)
+		var cut=0
+		if not bullet and g.active in ["axe","hatchet"] and zone in ["arm","leg"]:
+			var gap=INF
+			for t in targets(z):
+				if t[0]!=zone:continue
+				var dist=point.distance_squared_to(t[1])
+				if dist<gap:gap=dist;cut=t[3]
+		z.damage(zone,power,bullet,cut)
 		lethal=z.hp<=0
+		if cut and not lethal:g.notify("断臂 · 僵直" if zone=="arm" else "断腿 · 匍行",.83)
+		elif zone=="head" and not lethal:g.notify("头部命中",.76)
 	fx.hit(point,dir,zone,lethal)
 	g.guns.feedback="×";g.guns.feedback_time=.17
 	if lethal:g.notify("击落乌鸦" if z==bird else "头部命中" if zone=="head" else "感染者倒下",.9)
@@ -348,6 +438,28 @@ func entry(a:Vector3,b:Vector3,center:Vector3,radii:Vector3):
 	var fraction=(-dv-sqrt(root))/vv
 	return fraction if fraction>=0. and fraction<=1. else INF
 
+func targets(z)->Array:
+	var m=z.model
+	var f=z.scale_factor
+	var flat=z.low or z.kind==5
+	var torso=m.joint("pelvis").lerp(m.joint("neck_01"),.44)
+	var size=Vector3(.214*m.WIDTH[z.kind],.193,.33) if flat else Vector3(.208*m.WIDTH[z.kind],.348,.186)
+	var list=[["head",m.head_point(),Vector3(.122,.145,.126)*f,0],["torso",torso,size*f,0]]
+	for side in 2:
+		var s="_r" if side==0 else "_l"
+		var bit=1<<side
+		if not z.cuts&bit:
+			var elbow=m.joint("lowerarm"+s)
+			list.append(["arm",m.joint("upperarm"+s).lerp(elbow,.63),Vector3(.093,.156,.127)*f,bit])
+			list.append(["arm",elbow.lerp(m.joint("hand"+s),.56),Vector3(.101,.142,.147)*f,bit])
+		bit<<=2
+		if not z.cuts&bit:
+			var knee=m.joint("calf"+s)
+			var r=(Vector3(.116,.138,.244) if flat else Vector3(.117,.25,.157))*f
+			list.append(["leg",m.joint("thigh"+s).lerp(knee,.57),r,bit])
+			list.append(["leg",knee.lerp(m.joint("foot"+s),.48),r,bit])
+	return list
+
 func trace(start:Vector3,end:Vector3):
 	var near=INF
 	var victim=null
@@ -357,17 +469,12 @@ func trace(start:Vector3,end:Vector3):
 		if near!=INF:victim=bird;region="torso"
 	for z in mob:
 		if z.hp<=0:continue
-		var a=z.to_local(start)/z.scale_factor
-		var b=z.to_local(end)/z.scale_factor
-		var head=z.to_local(z.model.head_point())/z.scale_factor
-		var wide=[1.,.91,1.25][z.kind]
-		var targets=[["head",head,Vector3(.122,.145,.126)],
-			["torso",Vector3(0,1.14,head.z*.35),Vector3(.205*wide,.355,.17)]]
-		for side in [-1.,1.]:
-			targets.append(["arm",Vector3(side*.26*wide,1.177,-.085),Vector3(.082,.287,.17)])
-			targets.append(["leg",Vector3(side*.117,.51,0),Vector3(.113,.49,.158)])
-		for t in targets:
-			var time=entry(a,b,t[1],t[2])
+		var center=z.position+Vector3.UP*.87
+		if center.distance_squared_to(Geometry3D.get_closest_point_to_segment(center,start,end))>2.56:continue
+		var a=z.to_local(start)
+		var b=z.to_local(end)
+		for t in targets(z):
+			var time=entry(a,b,z.to_local(t[1]),t[2])
 			if time<near:
 				near=time;victim=z;region=t[0]
 	return {"target":victim,"point":start.lerp(end,near),"zone":region} if victim else {}

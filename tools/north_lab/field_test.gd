@@ -90,6 +90,14 @@ static func seasons(g):
 		g.kit.next_weather=360. # Enough to walk to the shop in this exercise.
 		g.season_spot=STOPS.size()-2
 	seek(g,KEY_F4)
+	if OS.get_cmdline_user_args().has("--plant"):
+		var gate=preload("res://boiler_room.gd").GATE
+		g.pawn.position=gate+Vector3(.24,.02,-3.93)
+		g.kit.previous=g.pawn.position;g.pawn.velocity=Vector3.ZERO
+		g.first=true;g.yaw=PI;g.pitch=.025;g.pawn.rotation.y=PI
+		g.orbit.reset();g.camera_tick(.5)
+		g.notify("供暖站    F 开门    进门向左看    靠近炉子按 Tab    F1–F4 巡览",9.)
+		return
 	if night_route:
 		g.encounter.preview_works()
 		g.night_walk=preload("res://night_walk.gd").new()

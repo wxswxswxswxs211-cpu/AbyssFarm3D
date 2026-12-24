@@ -44,8 +44,8 @@ func setup(game):
 	add("shoes","运动鞋","sneakers",.126,"feet",Vector3.ZERO,"feet")
 	add("boots","皮靴","boots",.171,"world",Vector3(-1.45,.02,1.83),"feet")
 	add("ruck","帆布背包","ruck",.504,"world",Vector3(-1.96,.03,1.18),"pack")
-	add("sling1","长枪 A","sling1",.913,"world",Vector3(-3.45,.02,1.85),"back1")
-	add("sling2","长枪 B","sling2",1.04,"world",Vector3(-3.42,.02,2.14),"back2")
+	add("sling1","M4 卡宾枪","sling1",.913,"world",Vector3(-3.45,.02,1.85),"back1")
+	add("sling2","Romero 单管猎枪","sling2",1.04,"world",Vector3(-3.42,.02,2.14),"back2")
 	add("knife","小刀","utility",.233,"world",Vector3(-.52,.854,-.95))
 	add("axe","消防斧","tool_fire_axe",.805,"world",Vector3(-1.24,.035,2.75))
 	for i in 6:
@@ -124,6 +124,7 @@ func cover_roofs():
 		Rect2(entry.x-12.15,entry.z-12.15,24.3,12.36),
 		Rect2(entry.x-1.88,entry.z,3.76,1.94),
 		preload("res://north_works.gd").SHELTER,
+		preload("res://boiler_room.gd").BOUNDS,
 		preload("res://road_hut.gd").BOUNDS,
 		preload("res://road_hut.gd").PORCH,
 		preload("res://south_chart.gd").STORE,
@@ -159,7 +160,7 @@ func space(except=""):
 			if key not in g.slots.values():return key
 	return ""
 func allowed(id,key):
-	if key in ["back1","back2"]:return id in ["sling1","sling2"]
+	if key in ["back1","back2"]:return id in ["sling1","sling2","double12"]
 	if key in WORN:return home.get(id,"")==key
 	if key.begins_with("p") and key.substr(1).is_valid_int():
 		var num=int(key.substr(1))
@@ -396,11 +397,11 @@ func attach():
 	var spine=BoneAttachment3D.new()
 	g.rig.add_child(spine);spine.bone_name="spine_03"
 	var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
-	for i in 3:
-		var id=["ruck","sling1","sling2"][i]
-		var offset=[Vector3(0,1.014,-.221),Vector3(-.158,.81,-.255),Vector3(.154,.8,-.255)][i]
+	for i in 4:
+		var id=["ruck","sling1","sling2","double12"][i]
+		var offset=[Vector3(0,1.014,-.221),Vector3(-.158,.81,-.255),Vector3(.154,.8,-.255),Vector3(.154,.86,-.255)][i]
 		var prop=g.zone.fit(id,spine,rest*offset,g.WORLD[id][3])
-		prop.basis=rest.basis*Basis(Vector3.BACK,[0.,.136,-.136][i])
+		prop.basis=rest.basis*Basis(Vector3.BACK,[0.,.136,-.136,-.136][i])
 		if i==0:prop.basis=rest.basis*Basis(Vector3.UP,PI)
 		else:
 			# Keep the leather keepers on the gun node so drawing it hides
@@ -442,8 +443,8 @@ func garments():
 			elif mat.begins_with("char_tex") or mat=="Shoes":
 				var shoe="654534" if feet and g.WORLD[feet][1]=="boots" else "c6b88b" if feet.begins_with("wrap") else "b97f67" if feet=="" else "f2eedc"
 				m.set_surface_override_material(i,g.zone.surf(Color(shoe).darkened(.14*stage(feet)).to_html(false),"cloth"))
-	for i in 3:
-		var id=["ruck","sling1","sling2"][i]
+	for i in 4:
+		var id=["ruck","sling1","sling2","double12"][i]
 		if i==0:id=equipped("pack")
 		back[i].visible=not id.is_empty() and g.slots[id] in ["pack","back1","back2"] and g.active!=id
 		if i:
@@ -451,7 +452,7 @@ func garments():
 			var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
 			var packed=back[0].visible
 			var lane=.149 if packed else .105
-			var centre=.031 if i==1 else .008
+			var centre=.031 if i==1 else .008 if i==2 else 0.
 			back[i].position=rest*Vector3(lane*side-centre,.902 if i==1 else .846,-.37 if packed else -.146)
 			back[i].basis=rest.basis*Basis(Vector3.BACK,.089-.021*side)
 static func valid_condition(d):

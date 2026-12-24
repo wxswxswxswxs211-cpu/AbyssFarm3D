@@ -25,7 +25,7 @@ var WORLD={
 	"scissors":["剪刀","scissors",Vector3(-1.729,.856,-.738),.146],
 	"lighter":["塑料打火机","lighter",Vector3(2.332,.854,.011),.081],
 	"flip":["翻盖打火机","flip",Vector3(.579,.535,-3.325),.081],
-	"opener":["开罐器","opener",Vector3(.198,.958,-3.27),.071],
+	"opener":["开罐器","opener",Vector3(.198,.958,-3.27),.048],
 	"pet":["饮料瓶","pet",Vector3(.94,.854,-.428),.267],
 	"glass":["玻璃瓶","glass",Vector3(-1.893,.852,-.777),.267],
 	"flask":["水壶","flask",Vector3(.596,.958,-3.312),.267],
@@ -37,6 +37,7 @@ var WORLD={
 	"glove":["防寒手套","mitts",Vector3(.953,.852,.049),.095],
 	"torch":["旧手电筒","Flashlight",Vector3(3.507,.734,-2.46),.132]
 }
+var stockroom=preload("res://district_stock.gd").new()
 var zone=District.new()
 var pawn=CharacterBody3D.new()
 var cam=Camera3D.new()
@@ -112,6 +113,7 @@ func _ready():
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--stride")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--field-review")
 	field_test=not running_tests and (season_test or fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
+	preload("res://pantry.gd").new().build(zone)
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
 	add_child(pawn);pawn.position=START
@@ -134,6 +136,7 @@ func _ready():
 	street.add_flat()
 	preload("res://south_line.gd").stock(self)
 	street.locker.setup(self)
+	stockroom.setup(self)
 	for id in WORLD:
 		var entry=WORLD[id]
 		drops[id]=item(id,zone,entry[2],entry[3])
@@ -331,6 +334,8 @@ func move_item(id,to):
 func label(id):
 	if id in wild.ages:return wild.fruit_name(id)
 	var caption=WORLD[id][0]
+	var rounds=guns.stock(id)
+	if rounds>=0:return caption+" · "+str(rounds)
 	if id in WATER:return caption+(" · 满" if loads[id] else " · 空")
 	if id.begins_with("can") and opened[id]:return caption+" · 开"
 	return caption
@@ -345,7 +350,7 @@ func sequence(kind,arg=""):
 	if lock!="":return false
 	if kind!="present":portrait=false
 	lock=kind;event=arg;elapsed=0.
-	anim.play(kind,0.);anim.advance(0.)
+	anim.play(play.body_clip(kind),0.);anim.advance(0.)
 	anim.pause()
 	return true
 func show_prop(id):
@@ -358,18 +363,12 @@ func show_prop(id):
 	if id in wild.ages and wild.state(id)>0:
 		for part in model.find_children("*","MeshInstance3D",true,false):part.material_override=zone.surf("805338" if wild.state(id)==1 else "3c3a24","cloth")
 	if id.begins_with("can"):
-		lid=Node3D.new();held.add_child(lid);lid.position=Vector3(0,h*.54,-h*.694)
-		var top=MeshInstance3D.new();top.mesh=CylinderMesh.new()
-		top.mesh.height=.003;top.mesh.radial_segments=12;top.mesh.top_radius=h*.712;top.mesh.bottom_radius=h*.712
-		top.material_override=zone.surf("9d997f","steel");lid.add_child(top);top.position.z=h*.694
-		var fill=MeshInstance3D.new();fill.mesh=top.mesh;held.add_child(fill)
-		fill.position.y=h*.541;fill.material_override=zone.surf("626432" if WORLD[id][1]=="tin3" else "572d18")
-		lid.visible=opened[id] or lock=="open_can"
-		fill.visible=lid.visible
+		lid=model.find_child("Seal",true,false)
+		lid.rotation.x=-2.84 if opened[id] else 0.
 		if lock=="open_can":
 			tool=zone.make_asset("opener");held.add_child(tool)
-			tool.position=Vector3(-.061,.051,0)
-	if WORLD[id][1]=="opener":model.position.x=-.062
+			tool.position=Vector3(-.054,.048,0)
+	if WORLD[id][1]=="opener":model.rotation.y=PI
 	if id=="torch":model.rotation.x=1.49;model.position.y=0;model.position.z=-.064
 func pose(dt):
 	if lock=="":return
@@ -390,17 +389,23 @@ func pose(dt):
 		var host=arms if first else actor
 		if held.get_parent()!=host:held.reparent(host,false)
 		held.position=Vector3(row[0],row[2],-row[1])
+		if lock=="eat":held.position.x+=.039*smoothstep(.08,.48,elapsed)
 		held.rotation.x=row[3]
 		if tool:
 			tool.rotation.y=PI+row[4]
 			tool.visible=row[6]>.45 and elapsed<1.96
-		if lid:lid.rotation.x=1.935 if opened[carry] else smoothstep(1.31,1.75,elapsed)*1.935
+		if lid:lid.rotation.x=-2.84 if opened[carry] else smoothstep(1.31,1.75,elapsed)*-2.84
 		if lock=="fill":
 			down=row[6]
 			zone.handle.rotation.x=-row[5]
 			zone.water.visible=down>.94 and elapsed<2.67
 			zone.water.scale.y=.89+.12*sin(elapsed*43.)
 	arms.position=Vector3(.0,-1.425+.48*down,-.165)
+	if first and lock in ["eat","snack","drink"]:
+		# Keep the wrist and object together, below the near plane as the hand
+		# reaches the mouth. Do not push the can bottom through the camera.
+		var lift=smoothstep(.09,.51,elapsed)*(1.-smoothstep(1.26 if lock!="snack" else .98,1.82 if lock!="snack" else 1.47,elapsed))
+		arms.position+=Vector3(.048,-.302,-.045)*lift
 func eat(id):
 	if lock!="" or not id.begins_with("can") or not owns(id):return
 	if not opened[id] and not (owns("opener") or owns("opener_yard") or owns("opener_flat")):
@@ -472,7 +477,7 @@ func preview(id):
 	if id in guns.GUNS:
 		kit.select(id);guns.inspect_weapon();return
 	sequence("present")
-	if id!=active or not play.long_item():show_prop(id)
+	if id!=active or (not play.long_item() and id!="knife"):show_prop(id)
 	notify(label(id),1.17)
 func refill():
 	var vessel=""
@@ -510,7 +515,7 @@ func cancel(completed=false):
 	held=null;tool=null;lid=null;carry=""
 	zone.finish_fill()
 	event="";lock="";elapsed=0.
-	anim.play("idle",.11)
+	anim.play(play.clip(false) if play.stance else "idle",.11)
 func consume(id):
 	if active==id:active=""
 	slots[id]="used"
@@ -673,7 +678,7 @@ func route_input(e):
 					MOUSE_BUTTON_WHEEL_UP:street.wheel(-1)
 					MOUSE_BUTTON_WHEEL_DOWN:street.wheel(1)
 func camera_tick(dt):
-	play.axe_guard=move_toward(play.axe_guard,1. if play.guarding else 0.,dt*6.6) if active=="axe" and not lock else 0.
+	play.guard_tick(dt)
 	cam.rotation=Vector3(clampf(pitch+street.tilt,-1.21,1.025),yaw+street.glance,-.096*street.lean)
 	guns.prepare_view(dt)
 	cam.fov=lerpf(cam.fov,42 if portrait else 46 if focus else 71,minf(dt*14,1))
@@ -710,6 +715,7 @@ func camera_tick(dt):
 	pose(dt)
 	if play.long_item() and lock in ["","swing","present"] and not held:
 		hand_view.get_child(0).position=Vector3(0,-1.546,-.248)
+	play.weapon_view()
 	guns.view()
 	body_shadow.sync(self)
 func _physics_process(dt):
@@ -788,6 +794,7 @@ func update_street(dt):
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
 	encounter.tick(dt)
+	stockroom.tick(self,dt)
 	terrain.trail.tick(self,dt)
 	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and (id in street.dropped or zone.shutter>.94)
 	if not zone.slide(dt,pawn.position):notify("门被挡住了，后退一步",.35)
@@ -859,6 +866,7 @@ func store_game(file_path=""):
 	d.shift=zone.shift.save(self)
 	d.climate=zone.shift.save_climate()
 	d.scene.warmth=life.residual.duplicate()
+	d.stockroom=stockroom.save_data()
 	encounter.save_into(d)
 	if file_path=="":file_path=path_save()
 	var f=FileAccess.open(file_path,FileAccess.WRITE)
@@ -894,6 +902,7 @@ func restore(file_path=""):
 	terrain.trail.clear()
 	terrain.tick(self)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
+	stockroom.restore(self,d)
 	encounter.restore(d)
 	lit=d.light;flash.visible=lit
 	pawn.rotation.y=yaw;actor_change();camera_tick(.1)

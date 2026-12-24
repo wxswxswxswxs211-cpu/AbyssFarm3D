@@ -27,5 +27,8 @@ func _initialize():
 			continue
 		if file.get_extension() in ["json","glb","png","ogg","wav","ttf","txt"]:
 			if not add("art/"+file):quit(3);return
+	for folder in ["sfx","portraits"]:
+		for file in DirAccess.get_files_at("res://"+folder):
+			if file.get_extension() in ["ogg","txt","png"] and not add(folder+"/"+file):quit(3);return
 	print("PACKED ",count)
 	quit(pack.flush())

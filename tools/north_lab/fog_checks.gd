@@ -8,12 +8,17 @@ func run(t):
 	var e=g.encounter
 	var clock=g.zone.shift
 	var original=FileAccess.get_file_as_bytes(g.auto_path())
-	var climate=[clock.fog,clock.snow_depth,clock.ice]
+	var climate=[clock.fog,clock.snow_depth,clock.ice,clock.minute]
 	var old=[g.field_test,g.run,g.play.slow,g.burden.factor,g.gait.last_beat,g.play.stance,g.pawn.position,g.pawn.velocity,g.yaw,g.pitch]
 	g.cancel();g.play.posture(0,true);g.field_test=false
 	g.run=false;g.play.slow=false;g.gait.last_beat=-1
-	clock.fog=1.;clock.snow_depth=0.;clock.ice=0.
+	clock.set_time(840.);clock.fog=1.;clock.snow_depth=0.;clock.ice=0.
 	await t.floor_start(ROAD)
+	# Settle any residual capsule offset after a height or stance change.
+	for i in 4:
+		if g.pawn.is_on_floor():break
+		g.pawn.velocity=Vector3.DOWN;g.pawn.move_and_slide()
+	t.check(g.pawn.is_on_floor(),"grounded for the fog footfall fixture")
 	var origin:Vector3=g.pawn.position
 	e.restore({});e.populate();e.breathing_room=0.
 	var z=e.estate
@@ -86,7 +91,7 @@ func run(t):
 	e.tick(DT)
 	t.check(z.memory>0. and not z.tracking and z.last_seen==origin,"close wall transmits a footfall without a live target")
 	wall.free();e.restore({})
-	clock.fog=climate[0];clock.snow_depth=climate[1];clock.ice=climate[2]
+	clock.set_time(climate[3]);clock.fog=climate[0];clock.snow_depth=climate[1];clock.ice=climate[2]
 	g.field_test=old[0];g.run=old[1];g.play.slow=old[2];g.burden.factor=old[3];g.gait.last_beat=old[4]
 	g.play.posture(old[5],true);g.pawn.velocity=old[7];t.head(old[6],old[8],old[9])
 	t.check(original==FileAccess.get_file_as_bytes(g.auto_path()),"fog search leaves autosave untouched")

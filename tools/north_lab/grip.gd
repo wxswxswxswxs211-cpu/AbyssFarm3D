@@ -1,5 +1,6 @@
 extends SkeletonModifier3D
 const AXE_FORM=preload("res://axe_form.gd")
+const KNIFE_FORM=preload("res://knife_form.gd")
 # The imported viewmodel has its own hand rig. World weapons and melee use
 # two wrist targets in character space, applied after the locomotion clip.
 var game
@@ -150,20 +151,29 @@ func close_palm(sk,side,goal,axis,across):
 	var basis=axes(target.normalized(),rod)
 	pose.basis=basis*axes((a+b)*.5-rest.origin,b-a).inverse()*rest.basis
 	sk.set_bone_global_pose(hand,pose)
-	# On the axe the index finger wraps the shaft too.
-	var digits=["index","middle","ring","pinky"] if game.active=="axe" else ["middle","ring","pinky"]
+	var digits=["index","middle","ring","pinky"] if game.active in ["axe","knife",""] else ["middle","ring","pinky"]
+	var compact=game.active in ["knife","pistol",""]
 	for finger in digits:
 		if missing_chains.has(finger+suffix):continue
 		var joint=sk.find_bone(finger+"_01"+suffix)
 		var tip=sk.find_bone(finger+"_02"+suffix)
 		var spread=.44 if finger=="index" else .38 if finger=="middle" else (.29 if finger=="ring" else .22)
 		point(sk,joint,tip,inward+spread*forward)
-		point(sk,tip,sk.find_bone(finger+"_03"+suffix),-forward+(.16+spread)*inward)
+		var end=sk.find_bone(finger+"_03"+suffix)
+		point(sk,tip,end,-forward+(-.39 if compact else .16+spread)*inward)
+		if compact:
+			var curl=sk.get_bone_global_pose(end)
+			curl.basis=Basis(rod,-.81)*curl.basis
+			sk.set_bone_global_pose(end,curl)
 	if missing_chains.has("thumb"+suffix):return
 	var thumb=sk.find_bone("thumb_01"+suffix)
 	var knuckle=sk.find_bone("thumb_02"+suffix)
-	point(sk,thumb,knuckle,inward+.25*forward-.34*rod)
-	point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.27*rod)
+	if compact and side<0:
+		point(sk,thumb,knuckle,inward+.97*forward-.93*rod)
+		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.65*inward-.23*rod)
+	else:
+		point(sk,thumb,knuckle,inward+.25*forward-.34*rod)
+		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.27*rod)
 
 # One rig for the field character and the independently rotating inventory copy.
 var display=false
@@ -180,16 +190,21 @@ func preview(g,prop):
 
 func _process_modification():
 	var g=game
-	if not is_instance_valid(g) or not g.active:return
+	if not is_instance_valid(g):return
+	var empty=not g.active and (g.lock=="punch" or g.play.guarding or g.play.knife_guard>0.)
+	if not g.active and not empty:return
 	var sk=get_skeleton()
 	if not sk or not sk.is_inside_tree():return
 	if not supports_grip(sk):return
 	var prop=display_prop if display else g.pov_prop if first_person else g.hand_prop
-	if not is_instance_valid(prop):return
+	if not empty and not is_instance_valid(prop):return
 	var gun=g.guns.equipped>=0
 	var inspect=g.lock=="present" and not g.held
+	var knife=g.active=="knife" or empty
 	if gun:
 		if (first_person and not g.guns.break_action()) or g.lock!="":return
+	elif knife:
+		if g.lock not in ["","punch"] and not inspect:return
 	elif not g.play.long_item() or (g.lock not in ["","swing"] and not inspect):return
 	if first_person and not g.hand_view.visible:return
 	var look=display or g.portrait
@@ -204,7 +219,11 @@ func _process_modification():
 	# Bring the support shoulder forward to leave room for the stock.
 	var rifle=gun and not first_person and g.guns.equipped==0
 	var torque=-.57 if rifle else 0.
+	if knife and g.lock=="punch" and not first_person:
+		var phase=KNIFE_FORM.phases(g.elapsed)
+		torque=-.21*phase.x+.57*phase.y-.36*phase.z
 	if g.lock=="swing" and not first_person:torque=-.36*high+.67*cut-.31*settle
+	if not display and g.play.stance==2:torque*=.28
 	if gun and g.guns.mode in ["reload","unload","inspect"]:
 		torque=lerpf(torque,.15,sin(PI*g.guns.progress()))
 	if look:torque=.15
@@ -220,6 +239,12 @@ func _process_modification():
 		pose.basis=Basis(Vector3.UP,-torque*(.94 if rifle and not look else .71))*Basis(Vector3.RIGHT,tilt*minf(1.,absf(torque)*7.))*pose.basis
 		sk.set_bone_global_pose(head,pose)
 	var shoulders=(sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin+sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin)*.5
+	if knife:
+		short_grip(sk,prop,shoulders,empty,t if inspect else 0.)
+		return
+	if gun and g.active=="pistol":
+		pistol_grip(sk,prop,shoulders,look)
+		return
 	var shift=shoulders-Vector3.UP*1.41
 	var right:Vector3
 	var left:Vector3
@@ -233,7 +258,7 @@ func _process_modification():
 	var forward_l=Vector3.BACK
 	if gun:
 		var fx=g.guns
-		var shotgun=fx.equipped==1
+		var shotgun=fx.equipped in [1,3]
 		t=fx.progress()
 		var reload=not display and fx.mode in ["reload","unload"]
 		var u=fx.load_phase() if reload else 0.
@@ -362,6 +387,95 @@ func _process_modification():
 	rpose=sk.get_bone_global_pose(sk.find_bone("hand_r"))
 	prop.transform=model if first_person else rpose.affine_inverse()*model
 
+func short_grip(sk,prop,shoulders,empty,inspect):
+	var g=game
+	var stance=0 if display else g.play.stance
+	var form=KNIFE_FORM.pose(first_person,stance,g.pitch,0. if display else g.play.knife_guard,not display and g.lock=="punch",g.elapsed,inspect,empty)
+	var axis:Vector3=form[1]
+	var edge:Vector3=form[2]
+	var across:Vector3=Vector3.BACK.slide(axis).normalized().slerp(edge,.36)
+	var normal=across.cross(axis)
+	var right:Vector3=shoulders+form[0]
+	var roff=-across*.065+normal*.027
+	right+=reach_shift(sk,-1,right+roff)
+	var palm=wrist(sk,-1,right+roff)
+	primary_error=palm.origin.distance_to(right+roff)
+	close_palm(sk,-1,right,axis,across)
+	sleeve_roll(sk,-1)
+	last_right=right
+	var rotation=Basis(edge,axis,edge.cross(axis))
+	last_model=Transform3D(rotation,right-rotation*KNIFE_FORM.HANDLE)
+	if not empty:
+		var hand=sk.get_bone_global_pose(sk.find_bone("hand_r"))
+		prop.transform=last_model if first_person else hand.affine_inverse()*last_model
+	# In prone the free forearm supports the body on the ground.
+	support_error=0.
+	if not first_person and stance==2 and not g.play.guarding:
+		last_left=sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+		return
+	var left:Vector3=shoulders+form[3]
+	var loff=Vector3(.031,-.01,-.061)
+	left+=reach_shift(sk,1,left+loff)
+	support_error=wrist(sk,1,left+loff).origin.distance_to(left+loff)
+	close_palm(sk,1,left,Vector3.UP,Vector3.BACK)
+	sleeve_roll(sk,1)
+	last_left=left
+
+func pistol_grip(sk,prop,shoulders,look):
+	var fx=game.guns
+	var t=fx.progress()
+	var u=fx.load_phase() if not display and fx.mode in ["reload","unload"] else 0.
+	var inspect=smoothstep(0.,.29,t)-smoothstep(.7,1.,t) if not display and fx.mode=="inspect" else 0.
+	var angle=smoothstep(.0,.23,u)-smoothstep(.69,.99,u)
+	var draw=1.-smoothstep(0.,.92,t) if not display and fx.mode=="draw" else 0.
+	var aim=fx.ads and not look
+	var tuck=0. if look else fx.clearance.tuck
+	var rise=0. if first_person else clampf(game.pitch,-.87,.74)
+	if look:rise=-.19
+	rise=lerpf(rise+fx.kick-.68*draw,-1.26,tuck)
+	var yaw=.92 if look else 0. if aim else .115+.88*inspect+.37*angle
+	var roll=-.32*angle+.67*inspect*cos((t-.29)*TAU)
+	var rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,roll)
+	var muzzle=rot.y
+	var up=-rot.z
+	var handle=Vector3(0.,.042,.015)
+	var right=shoulders+Vector3(-.135,-.103,.378)+Vector3(-.017,.085,-.038)*angle
+	if aim:
+		right=Vector3(0.,1.453,.278) if first_person else shoulders+Vector3(-.058,.067,.398).rotated(Vector3.RIGHT,-rise)
+	if look:right=shoulders+Vector3(-.101,-.173,.34)
+	right+=Vector3(.042,.087,-.034)*inspect+Vector3(-.053,-.129,-.088)*draw-muzzle*fx.kick*.44
+	right=right.lerp(shoulders+Vector3(-.16,-.139,.233),tuck)
+	var release=smoothstep(.033,.19,u)-smoothstep(.62,.81,u)
+	pull=smoothstep(.196,.319,u)-smoothstep(.359,.562,u)
+	var magazine=right-up*(.033+.11*pull)+rot.x*(.082*pull)
+	var left=(right+rot.x*.043+muzzle*.015-up*.011).lerp(magazine,release)
+	left=left.lerp(shoulders+Vector3(.137,-.165,.293),inspect)
+	var roff=-rot.x*.026-muzzle*.065
+	var loff=rot.x*.033-muzzle*.055
+	var delta=reach_shift(sk,1,left+loff)
+	delta+=reach_shift(sk,-1,right+roff+delta)
+	right+=delta;left+=delta
+	last_right=right;last_left=left
+	last_model=Transform3D(rot,right-rot*handle)
+	primary_error=wrist(sk,-1,right+roff).origin.distance_to(right+roff)
+	support_error=wrist(sk,1,left+loff).origin.distance_to(left+loff)
+	close_palm(sk,-1,right,up,muzzle)
+	close_palm(sk,1,left,up,muzzle)
+	sleeve_roll(sk,-1);sleeve_roll(sk,1)
+	var hand=sk.get_bone_global_pose(sk.find_bone("hand_r"))
+	prop.transform=last_model if first_person else hand.affine_inverse()*last_model
+	var core=prop.get_child(0)
+	for part in core.get_children():
+		if part.name not in ["Slide","Mag1"]:continue
+		if not part.has_meta("seated"):part.set_meta("seated",part.transform)
+		var tr=core.transform*part.get_meta("seated")
+		if part.name=="Mag1":
+			part.visible=fx.part_visible()
+			tr.origin+=Vector3(.082,0.,.11)*pull
+		else:
+			var rack=smoothstep(.625,.696,u)-smoothstep(.7,.767,u)
+			tr.origin.y-=.031*maxf(rack,clampf(fx.kick*48.,0.,1.))
+		part.transform=core.transform.affine_inverse()*tr
 
 func hinge(p):
 	const PIN=Vector3(0.,.338,-.046)

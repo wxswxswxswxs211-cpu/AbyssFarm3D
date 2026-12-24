@@ -5,6 +5,7 @@ var doors=[]
 var hall={}
 var flat={}
 var upper={}
+var boiler={}
 var locker=preload("res://depot_locker.gd").new()
 var dropped={}
 var cabin_loot=[]
@@ -36,6 +37,7 @@ func build_panel(room,width=1.365,height=2.43):
 	return {"body":door,"open":false,"width":width}
 
 func add_flat():
+	boiler=preload("res://boiler_room.gd").entrance(g)
 	var room=Node3D.new()
 	g.zone.add_child(room)
 	room.position=preload("res://housing_block.gd").ENTRY-Vector3.BACK*3.5
@@ -76,10 +78,11 @@ func add_door(room):
 func panel_for(index):
 	if index<doors.size():return doors[index]
 	if index==doors.size():return hall
-	return flat if index==doors.size()+1 else upper
+	if index==doors.size()+1:return flat
+	return upper if index==doors.size()+2 else boiler
 
 func door_target():
-	for i in doors.size()+3:
+	for i in doors.size()+4:
 		var panel=panel_for(i)
 		var door=panel.body
 		if door.global_position.distance_squared_to(g.pawn.position)>13.:continue
@@ -97,7 +100,7 @@ func turn_door(key):
 func tick_doors(dt):
 	locker.tick(g,dt)
 	g.zone.loft.tick(g,dt)
-	for i in doors.size()+3:
+	for i in doors.size()+4:
 		var panel=panel_for(i)
 		var door=panel.body
 		var goal=1.54*panel.get("swing",1.) if panel.open else 0.
@@ -116,7 +119,7 @@ func tick_doors(dt):
 		door.rotation.y=current
 
 func weapon(id):
-	return id in ["sling1","sling2","knife","axe"] or id.begins_with("spear")
+	return id in g.guns.GUNS or id in ["knife","axe"] or id.begins_with("spear")
 
 func select(id):
 	if not g.owns(id) or g.lock!="":return
@@ -195,6 +198,7 @@ func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
 	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"flat":[flat.open,flat.body.rotation.y],
+		"boiler":[boiler.open,boiler.body.rotation.y],
 		"upper":[upper.open,-upper.body.rotation.y],
 		"guide_power":g.zone.beacons.powered,
 		"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],
@@ -207,6 +211,7 @@ func valid(d):
 	if not g.zone.loft.adapt_save(d):return false
 	if not preload("res://south_line.gd").adapt(d):return false
 	if not preload("res://housing_goods.gd").adapt(d):return false
+	if not g.stockroom.adapt(d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:
@@ -249,6 +254,9 @@ func restore(d):
 	var east=street.get("upper",[false,0.])
 	upper.open=east[0]
 	upper.body.rotation.y=-east[1]
+	var heat=street.get("boiler",[false,0.])
+	boiler.open=heat[0]
+	boiler.body.rotation.y=heat[1]
 	var loft=street.get("loft",[false,0.])
 	g.zone.loft.opened=loft[0]
 	g.zone.loft.door.rotation.y=loft[1]

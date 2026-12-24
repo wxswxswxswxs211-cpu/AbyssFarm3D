@@ -443,6 +443,22 @@ func slide(dt:float,player:Vector3):
 		return false
 	angle=next;hinge.rotation.y=angle
 	return true
+var gust_clock:=0.0
+var gust_index:=0
+func gust(dt:float,level:float,cover:float):
+	gust_clock+=dt
+	var length=lerpf(6.,11.,cover)
+	var quiet=lerpf(19.,8.,cover)+float((gust_index*7)%9)
+	if gust_clock>=length+quiet:
+		gust_clock=0.
+		gust_index+=1
+	if gust_clock>=length:
+		if wind.playing:wind.stop()
+		return
+	if not wind.playing:wind.play(fmod(gust_index*3.77,maxf(1.,wind.stream.get_length())))
+	var fade=smoothstep(0.,1.7,gust_clock)*(1.-smoothstep(length-2.4,length,gust_clock))
+	wind.volume_db=lerpf(-65.,level,fade)
+
 func ambience():
 	for id in ["score","wind"]:
 		var f=AudioStreamWAV.load_from_file("res://art/"+id+".wav")
@@ -450,7 +466,8 @@ func ambience():
 		f.loop_mode=AudioStreamWAV.LOOP_FORWARD;f.loop_end=int(f.get_length()*f.mix_rate)
 		var src=AudioStreamPlayer.new()
 		src.stream=f;src.volume_db=-22. if id=="score" else -16.
-		add_child(src);src.play()
+		add_child(src)
+		if id=="score":src.play()
 		if id=="score":score=src
 		else:wind=src
 	foot=AudioStreamPlayer.new()

@@ -11,6 +11,9 @@ const HUT_STOVE=Vector2(Hut.STOVE.x,Hut.STOVE.z)
 const HUT_TURN=Vector2(START.x,HUT_DOOR.y)
 const BEND=Vector2(6.5,-219.85)
 const STACK=Vector2(-96,-208)
+const PLANT=preload("res://boiler_room.gd")
+const PLANT_GATE=Vector2(PLANT.GATE.x,PLANT.GATE.z)
+const PLANT_FIRE=Vector2(PLANT.HEARTH.x,PLANT.HEARTH.z)
 const END=Vector2(-181.5,-219.85)
 const DOOR=Vector2(-181.5,-225.85)
 const WELL=Vector2(-182.7,-212.5)
@@ -23,7 +26,7 @@ const WEST=Rect2(-208,-246,188,52)
 const HUT_SITE=6
 const ORDER=[0,1,2,HUT_SITE,3,4,5]
 const SITES=[START,SHELTER,PYLON,BEND,STACK,END,HUT_DOOR]
-const LABELS=["站前街","候车亭","输电塔","西行路口","供暖烟囱","居民楼","林务暖屋"]
+const LABELS=["站前街","候车亭","输电塔","西行路口","供暖站","居民楼","林务暖屋"]
 const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vector2(STACK.x,BEND.y),END,HUT_TURN]
 
 static func distance_along(i):
@@ -101,6 +104,11 @@ static func draw(c,where:Vector2,paper:bool,level:=1,returning:=false):
 	c.draw_rect(Rect2(-97.52,-227.15,3.04,14.3),ink,false,.24)
 	c.draw_rect(Rect2(-180.22,-209,4.44,2),ink,false,.15)
 	c.draw_rect(Rect2(-172,-208,3.2,2),ink,false,.15)
+	c.draw_rect(PLANT.BOUNDS.grow(-.39),yard)
+	for i in 3:c.draw_circle(Vector2(-104.56+i*3.56,-198.7),1.22,ink)
+	c.draw_rect(Rect2(PLANT_GATE-Vector2(.86,.34),Vector2(1.72,.9)),road)
+	c.draw_rect(Rect2(PLANT_FIRE-Vector2(.66,.46),Vector2(1.32,.92)),ink)
+	c.draw_dashed_line(Vector2(PLANT_GATE.x,-216.),PLANT_GATE,Route.RETURN_INK if paper else Color("a7eed0"),.27,.68)
 	c.draw_circle(STACK,2.1,ink)
 	c.draw_circle(STACK,1.8,rust)
 	c.draw_circle(STACK,1.,yard)

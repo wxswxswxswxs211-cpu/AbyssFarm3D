@@ -90,7 +90,8 @@ func picture(parent,img,x,y,w,h,stretch=false):
 	return r
 func tex(name):
 	if not images.has(name):
-		var file="res://art/"+name+".png"
+		var file="res://portraits/"+name+".png"
+		if not FileAccess.file_exists(file):file="res://art/"+name+".png"
 		if not FileAccess.file_exists(file):return null
 		images[name]=ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(file)))
 	return images[name]
@@ -239,7 +240,7 @@ func avatar():
 	mannequin=game.actor.duplicate(7)
 	room.add_child(mannequin);mannequin.show()
 	mannequin.rotation.y=spin
-	if game.active in game.guns.GUNS or game.play.long_item():
+	if game.active in game.guns.GUNS or game.play.long_item() or game.active=="knife":
 		var socket=mannequin.get_node(game.actor.get_path_to(game.sock))
 		var held_prop=socket.get_child(0)
 		var skeleton=mannequin.get_node(game.actor.get_path_to(game.rig))
@@ -357,6 +358,8 @@ func status():
 	radar.visible=not game.portrait
 	footing.text=game.terrain.trail.prompt if radar.visible else ""
 	if hud.visible:radar.refresh()
+	if radar.visible and not footing.text and game.encounter.is_inside_tree() and game.pawn.is_on_floor() and game.pawn.velocity.slide(Vector3.UP).length()>.17:
+		footing.text="脚步   %.1f m"%game.encounter.foot_radius()
 	if game.inspection:summary_panel.refresh()
 	var show_quick=game.quick.count("")<5 and not game.portrait
 	for i in 5:

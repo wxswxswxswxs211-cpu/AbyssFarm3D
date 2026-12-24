@@ -1,9 +1,9 @@
 extends RefCounted
 
-# Shoulder-to-muzzle distances for the two playable models. A short buffer
+# Shoulder-to-muzzle distances in firearms.GUNS order. A short buffer
 # beyond each barrel starts the motion before the hard stop. Never probe
 # from the third-person camera, which can look around a corner.
-const REACH=[.80,.68]
+const REACH=[.80,.68,.60,.89]
 const RELEASE=.064
 var tuck=0.
 var view_depth=1.

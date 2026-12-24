@@ -15,7 +15,8 @@ func run(t):
 	sheet.page_input(KEY_HOME)
 	await t.wait_frames(2)
 	t.check(sheet.nearest()==NORTH.HUT_SITE and sheet.followed_level()==0 and radar.zoom==8. and radar.house_level==0,"warming hut has indoor radar and a street-level paper map")
-	var stove=g.life.stoves.back()
+	var stove=g.life.stoves[10]
+	t.check(NORTH.Hut.BOUNDS.has_point(Vector2(stove.p.x,stove.p.z)),"road hut stove retains its save index")
 	var burning=stove.on
 	stove.on=not burning
 	radar.refresh()

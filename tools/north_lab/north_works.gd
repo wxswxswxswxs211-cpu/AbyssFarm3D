@@ -92,8 +92,7 @@ static func boiler(line):
 	var oxide=z.surf("8a3b2b","brick")
 	var chalk=z.surf("d9c6a4","brick")
 	var lamp=z.surf("ff4c21","",true)
-	z.box(Vector3(-96,3.43,-201),Vector3(22,6.86,10),"9b604c","brick",true)
-	line.piece(Vector3(-96,.46,-201),Vector3(22.14,.96,10.14),frame)
+	preload("res://boiler_room.gd").shell(line,frame)
 	line.piece(Vector3(-96,6.78,-201),Vector3(22.4,.26,10.4),line.dark)
 	line.piece(Vector3(-96,6.979,-201),Vector3(22.38,.18,10.37),line.frost)
 	# Glazed bays on the long wall and both gables. One furnace window
@@ -103,7 +102,7 @@ static func boiler(line):
 			var x=-105.45+i*2.7
 			var edge=-201.+face*5.05
 			line.piece(Vector3(x-1.365,3.442,edge),Vector3(.233,6.57,.214),frame)
-			if i in [3,4]:continue
+			if i in [3,4] or (face<0 and i==5):continue
 			line.piece(Vector3(x,3.617,edge),Vector3(1.926,3.42,.153),soot)
 			for h in [1.88,2.736,3.61,4.476,5.34]:
 				line.piece(Vector3(x,h,edge+face*.092),Vector3(2.02,.072,.144),line.iron)

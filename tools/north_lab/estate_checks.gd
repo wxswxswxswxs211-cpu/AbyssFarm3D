@@ -24,7 +24,7 @@ func run(suite):
 	g.pawn.position=ROAD;e.breathing_room=0.;e.tick(DT)
 	await t.wait_frames(2)
 	var z=e.estate
-	t.check(z and e.mob.size()==4 and z.hp==100,"one garage walker on approach")
+	t.check(z and e.mob.size()==4+e.outposts.size() and z.hp==100,"one garage walker on approach")
 	var visited={}
 	for i in 3100:
 		z.tick(DT)
@@ -127,6 +127,7 @@ func seasons():
 		z.collision_layer=old[5];z.collision_mask=old[6]
 	var walker=e.estate
 	walker.position=ROAD+Vector3.RIGHT*4.
+	walker.rotation.y=PI*.5
 	walker.velocity=Vector3.ZERO;walker.memory=0.;walker.enter("idle")
 	clock.fog=1.
 	walker.tick(DT)

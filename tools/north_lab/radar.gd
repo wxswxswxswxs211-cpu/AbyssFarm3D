@@ -26,6 +26,7 @@ var fire_on=false
 var camp_exists=false
 var hut_stove={"on":false}
 var hut_lit=false
+var plant_lit=false
 var powered=false
 
 func setup(g,inventory=false):
@@ -69,9 +70,10 @@ func refresh():
 	var active=game.wild.fuel>0
 	var level=North.level_at(game.pawn.position)
 	var scale_to=8.0 if game.inside() or Route.HALL.has_point(next) or level>0 or North.Hut.BOUNDS.has_point(next) else 4.0
-	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active and level==house_level and hut_lit==hut_stove.on and powered==game.zone.beacons.powered:return
+	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active and level==house_level and hut_lit==hut_stove.on and plant_lit==game.life.stoves[11].on and powered==game.zone.beacons.powered:return
 	powered=game.zone.beacons.powered
 	hut_lit=hut_stove.on
+	plant_lit=game.life.stoves[11].on
 	house_level=level
 	origin=next
 	heading=game.yaw
@@ -132,18 +134,23 @@ func plan():
 	var north=Vector2.UP.rotated(heading)
 	var edge=north*(1./maxf(absf(north.x)/98.,absf(north.y)/47.))+MAP*.5
 	occupied=[edge,HERE]
+	var in_plant=North.PLANT.BOUNDS.has_point(origin)
 	var in_hut=North.Hut.BOUNDS.has_point(origin)
 	var stove_color=Color("ff975e") if hut_lit else Color("cbc4af")
-	if house_level>0 or in_hut:
+	var station_color=Color("ff975e") if plant_lit else Color("cbc4af")
+	if house_level>0 or in_hut or in_plant:
 		# Keep the room tab clear of the rotating north mark.
-		var width=72 if in_hut else 31
+		var width=88 if in_plant else 72 if in_hut else 31
 		var tab=Vector2(8 if edge.x>MAP.x*.5 else MAP.x-width-8,7)
 		var caption=str(house_level)+"F"
+		if in_plant:caption="供暖站 有火" if plant_lit else "供暖站 无火"
 		if in_hut:caption="暖屋 有火" if hut_lit else "暖屋 无火"
 		draw_rect(Rect2(tab,Vector2(width,18)),INK)
-		draw_rect(Rect2(tab,Vector2(3,18)),stove_color if in_hut else COLORS[0])
+		draw_rect(Rect2(tab,Vector2(3,18)),station_color if in_plant else stove_color if in_hut else COLORS[0])
 		draw_string(Pixel.face(),tab+Vector2(8,13),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 		for x in range(8,width,14):occupied.append(tab+Vector2(x,9))
+	pin(North.PLANT_GATE,"shop",Color("a7eed0"))
+	pin(North.PLANT_FIRE,"fire",station_color)
 	pin(North.HUT_DOOR,"shop",Color("a7eed0"))
 	pin(North.HUT_STOVE,"fire",stove_color)
 	for pump in game.zone.pumps:pin(xz(pump.point),"well",COLORS[2])
