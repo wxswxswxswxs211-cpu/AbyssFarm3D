@@ -1,31 +1,25 @@
 extends RefCounted
-const SkinMask=preload("res://skin_mask.gd")
+const FaceParts=preload("res://face_parts.gd")
+const Wardrobe=preload("res://starter_clothes.gd")
 const SKINS=["ffffff","f1ccb0","d49d78","aa7458","754833"]
 const DYES=["ffffff","82b9c4","c57155","9dba74","736882","4e555e"]
-const BASE={"id":0,"hair":0,"beard":0,"skin":0,"coat":0,"jaw":2,"brow":2,"nose":2,"chest":2,"height":175,"life":0}
-const LIMITS={"id":37,"hair":3,"beard":3,"skin":4,"coat":5,"jaw":4,"brow":4,"nose":4,"chest":4,"height":195,"life":9999999}
-const NAMES=["伊利亚","米拉","老猎人","特勤队员","鬼面","旅人","幸存者","秘书","防化哨兵","夜行者","侦察员","熊皮猎人","梅丽尔","骑士"]
-const EXTRA=["安娜","佐娅","妮娜","薇拉","娜塔莎","柳达","索菲娅","叶莲娜","伊娃","伊琳娜","塔季扬娜","卡佳","安东","维克多","马克","谢尔盖","阿列克谢","瓦西里","列夫","罗曼","尼古拉","米沙","彼得","帕维尔"]
-const IDS=[0,1,2,3,4,5,7,8,9,10,11,13]
-# Imported faces use coarse triangles. Keep the extreme settings below
-# the point where the lips and eyes fold over the surrounding skin.
-const SHAPE_STEP={"Jaw":.31,"Brow":.26,"Nose":.25,"Chest":.48}
+const NAMES=["伊利亚","米拉"]
+const BASE={"id":0,"hair":1,"beard":0,"skin":0,"coat":0,"jaw":2,"brow":2,"nose":2,"chest":2,"height":175,"life":0,
+	"eyes":2,"ears":2,"weight":2,"tattoo":0,"outfit":0}
+const LIMITS={"id":1,"hair":9,"beard":3,"skin":4,"coat":5,"jaw":4,"brow":4,"nose":4,"chest":4,"height":195,"life":9999999,
+	"eyes":4,"ears":4,"weight":4,"tattoo":5,"outfit":5}
+const NEW_FIELDS=["eyes","ears","weight","tattoo","outfit"]
 var style=BASE.duplicate()
 var g
-var bound=[]
 var watchcap=preload("res://watchcap.gd").new()
 var tint=Shader.new()
 var locked=false
 var auto_timer=45.
-var respawn_time=0.
-var marker:Label
 var hunger_clock=0.
 var thirst_clock=0.
 var damage_clock=0.
 var last_death=""
-var finished=false
 var fitted=false
-var chosen_height=0.
 func setup(game):
 	g=game
 	tint.code="""shader_type spatial;
@@ -37,18 +31,9 @@ func setup(game):
 	uniform bool textured;
 	uniform bool alpha_cut;
 	uniform bool uniform_skin;
-	uniform bool uniform_cloth;
-	uniform bool mapped_skin;
-	uniform int atlas_id;
+	uniform bool open_collar;
+	uniform vec3 neck:source_color;
 	uniform int winter_piece=0;
-	uniform float fit;
-	varying float region;
-	void vertex(){
-		region=VERTEX.y;
-		float shape=(1.-smoothstep(.0,.235,abs(VERTEX.y-1.326)))*(1.-smoothstep(.085,.29,abs(VERTEX.x)));
-		VERTEX.z+=fit*shape*.069*smoothstep(-.12,.045,VERTEX.z);
-		VERTEX.x+=fit*shape*.115*VERTEX.x;
-	}
 	// Coordinates are taken from the pattern before the skeleton bends it.
 	// A double row of stitching, worn knee patch and turned-up boot cuff
 	// must line up across both the old shorts and calf material islands.
@@ -79,131 +64,107 @@ func setup(game):
 		if(fold<.04)return .68;
 		return 1.;
 	}
+	"""+FaceParts.INK_SHADER+Wardrobe.PATTERN+"""
 	void fragment(){
 		vec4 p=base;
 		float stitching=1.;
+		vec3 rest=COLOR.rgb*vec3(1.,2.,1.)-vec3(0.,0.,.5);
 		if(winter_piece!=0){
-			vec3 rest=COLOR.rgb*vec3(1.,2.,1.)-vec3(0.,0.,.5);
 			vec2 weave=vec2(rest.x+rest.z*.63,rest.y)*1.24;
 			p.rgb*=texture(atlas,weave).rgb;
 			stitching=tailoring(rest)*1.12;
 		}else if(textured){p*=texture(atlas,UV);}
 		if(alpha_cut && p.a<.4){discard;}
-		float mask=uniform_skin?1.:(mapped_skin?COLOR.r:0.);
-		if(mapped_skin && COLOR.g>.5){
-			// Mixed collar/sleeve islands only. Cool cloth and saturated
-			// red patterns stay outside the complexion mask.
-			mask=step(1.08*p.g,p.r)*step(1.02*p.b,p.g)*step(.30*p.r,p.g)*step(.038,p.g);
-			if(atlas_id==5){
-				vec2 texel=UV*256.;
-				float neck=length((texel-vec2(36.,13.))/vec2(14.,10.));
-				mask=max(1.-step(1.,neck),step(163.,texel.y));
-			}
-			if(atlas_id==24){
-				vec2 xy=UV*512.;
-				bool panel=xy.x<104. || (xy.x>160. && xy.y>455. && xy.y<475.);
-				mask=panel?smoothstep(.025,.102,p.g)*smoothstep(.002,.022,p.g-p.b):1.;
-			}
-			if(atlas_id==32 && UV.x<.48){mask*=step(.105,p.g);}
+		vec3 fabric=mix(p.rgb,vec3(dot(p.rgb,vec3(.30,.58,.12)))*dye,min(1.,length(dye-vec3(1.))*1.9));
+		if(garment>0)fabric=starter(fabric,rest);
+		ALBEDO=uniform_skin?p.rgb*tone:fabric*stitching;
+		if(open_collar){
+			float neck_edge=1.476+max(0.,rest.x-.012)*.43;
+			if(rest.x<.078 && rest.y>neck_edge) ALBEDO=neck;
+			else if(rest.x<.102 && rest.y>neck_edge-.013) ALBEDO*=.54;
 		}
-		float area=uniform_cloth?1.:smoothstep(.20,.45,region)*(1.-smoothstep(1.44,1.55,region));
-		vec3 fabric=mix(p.rgb,vec3(dot(p.rgb,vec3(.30,.58,.12)))*dye,area*min(1.,length(dye-vec3(1.))*1.9));
-		ALBEDO=mix(fabric*stitching,p.rgb*tone,mask);
+		if(tattoo>0)ALBEDO=arm_ink(ALBEDO,COLOR.rgb);
 		ROUGHNESS=.96;
 	}"""
 func display_name(index):
-	return NAMES[index] if index<NAMES.size() else EXTRA[index-NAMES.size()]
+	return NAMES[index]
 func female_index(index):
+	# The additional P3M ids survive only as a migration table.
 	return index in [1,6,7,9,10,12] or (index>=14 and index<26)
-func model(index):
-	if index<2:return "mira" if index else "ilya"
-	if index<14:return "cast_%02d_00"%IDS[index-2]
-	return "cast_12_%02d"%(index-14)
 func use_style(data):
 	style=data.duplicate(true)
-	g.female=female_index(style.id)
+	g.female=style.id==1
 	var p=g.looks.profile()
 	p.hair=maxi(0,style.hair-1)
 	p.shirt=[0,0,1,2,0,2][style.coat]
 	p.face=[style.jaw*.25,style.brow*.25,style.nose*.25]
+
+func normalized(raw):
+	if not raw is Dictionary:return {}
+	var old=true
+	for k in NEW_FIELDS:
+		if raw.has(k):old=false
+	var result=BASE.duplicate()
+	for k in LIMITS:
+		if old and k in NEW_FIELDS:continue
+		var n=raw.get(k)
+		if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n) or n!=floor(n):return {}
+		var ceiling=LIMITS[k]
+		if old and k=="id":ceiling=37
+		if old and k=="hair":ceiling=3
+		if n<(155 if k=="height" else 0) or n>ceiling:return {}
+		result[k]=int(n)
+	if old:
+		result.id=int(female_index(result.id))
+		if result.hair==0:result.hair=2 if result.id else 1
+	return result
+
 func checked(d):
 	if not d.has("survivor"):return not locked
-	if not d.survivor is Dictionary:return false
-	for k in LIMITS:
-		var n=d.survivor.get(k)
-		if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n) or n!=floor(n):return false
-		if n<(155 if k=="height" else 0) or n>LIMITS[k]:return false
-	if d.female!=female_index(int(d.survivor.id)):return false
+	var data=normalized(d.survivor)
+	if data.is_empty() or d.female!=(data.id==1):return false
 	if locked and not g.fixture:
 		for k in LIMITS:
-			if k not in ["hair","beard"] and d.survivor[k]!=style[k]:return false
+			if k not in ["hair","beard"] and data[k]!=style[k]:return false
 	return true
 func restore(d):
 	if d.has("survivor"):
-		style=BASE.duplicate()
-		for k in LIMITS:style[k]=int(d.survivor[k])
+		use_style(normalized(d.survivor))
 		fitted=true
-		g.female=female_index(style.id)
 	else:
-		style=BASE.duplicate();style.id=1 if g.female else 0
-		style.height=169 if g.female else 175
+		style=choose(int(g.female))
 		style.hair=int(g.looks.profile().hair)+1
 		fitted=false
 	hunger_clock=0.;thirst_clock=0.;damage_clock=0.
 func factor():
-	return float(style.height)/175. if fitted else (.963 if g.female else 1.)
+	return float(style.height)/179. if fitted else (.963 if g.female else 1.)
 func install():
-	bound.clear()
 	watchcap.attach(g,style.id if fitted else int(g.female))
-	if not fitted:return
-	if style.id>=2:
-		var template=g.zone.make_asset(model(style.id))
-		for m in template.find_children("*","MeshInstance3D",true,false):
-			if not m.skin:continue
-			m.owner=null
-			m.get_parent().remove_child(m)
-			g.rig.add_child(m)
-			m.skeleton=NodePath("..")
-			m.skin=g.skin.skin
-			m.transform=Transform3D.IDENTITY
-			preload("res://cast_arms.gd").fit(style.id,m,g.rig)
-			SkinMask.install(style.id,m)
-			if style.id==10:m.mesh=g.looks.workwear(m.mesh,-1)
-			bound.append(m)
-		template.free()
-		g.skin.visible=bound.is_empty()
-	update()
-# The scout export lost the Blender suit colours. Restore them in linear
-# RGB, then convert to sRGB for the shader's source_color uniform.
-func rescue_color(label:String):
-	if label=="Visor":return Color(.032,.042,.046)
-	var part=label.to_lower()
-	for tag in ["foot","hand","neck","base","calf"]:
-		if tag in part:return Color(.063,.088,.095)
-	if "arm" in part or "chest" in part:return Color(.36,.159,.062)
-	return Color(.124,.17,.18)
-func paint(mesh,i,base,skin_only=false,cloth_only=false,winter_piece=0):
+	if fitted:update()
+func paint(mesh,i,base,skin_only=false,winter_piece=0):
 	if not base is BaseMaterial3D:return
-	var rescue=style.id==10 and (base.resource_name.begins_with("Rescue_") or base.resource_name=="Visor")
-	var color=rescue_color(base.resource_name).linear_to_srgb() if rescue else base.albedo_color
+	var part=mesh.mesh.surface_get_material(i).resource_name
 	var sh=ShaderMaterial.new();sh.shader=tint
 	sh.set_shader_parameter("textured",base.albedo_texture!=null)
 	sh.set_shader_parameter("atlas",base.albedo_texture)
 	sh.set_shader_parameter("alpha_cut",base.transparency!=0)
-	sh.set_shader_parameter("base",color)
-	var imported=not skin_only and not cloth_only
-	sh.set_shader_parameter("uniform_skin",skin_only or (imported and SkinMask.channels(style.id,i,base)))
-	sh.set_shader_parameter("mapped_skin",imported and SkinMask.ISLANDS.has(style.id))
-	sh.set_shader_parameter("atlas_id",style.id)
-	sh.set_shader_parameter("uniform_cloth",cloth_only or rescue)
+	sh.set_shader_parameter("base",base.albedo_color)
+	sh.set_shader_parameter("uniform_skin",skin_only)
+	if part=="Shirt" and not g.kit.coat_worn():
+		sh.set_shader_parameter("open_collar",true)
+		sh.set_shader_parameter("neck",Color("bd896e")*Color(SKINS[style.skin]))
 	sh.set_shader_parameter("winter_piece",winter_piece)
-	sh.set_shader_parameter("tone",Color(SKINS[style.skin]) if fitted and not cloth_only else Color.WHITE)
-	sh.set_shader_parameter("dye",Color.WHITE if not fitted or (rescue and base.resource_name=="Visor") else Color(DYES[style.coat]))
-	sh.set_shader_parameter("fit",(style.chest-2)*.5 if cloth_only and not winter_piece else 0.)
+	sh.set_shader_parameter("tone",Color(SKINS[style.skin]) if fitted and skin_only else Color.WHITE)
+	sh.set_shader_parameter("dye",Color(DYES[style.coat]) if fitted and not skin_only else Color.WHITE)
+	sh.set_shader_parameter("tattoo",style.tattoo if fitted and skin_only and part=="Forearm" else 0)
+	if fitted and not winter_piece:
+		if (part=="Shirt" and g.kit.equipped("top")=="shirt") or (part=="Shorts" and g.kit.equipped("legs")=="trousers"):
+			sh.set_shader_parameter("garment",1 if part=="Shirt" else 2)
+			sh.set_shader_parameter("outfit",style.outfit)
 	mesh.set_surface_override_material(i,sh)
 func winter_cloth(mesh,i,sleeve):
 	var tone=g.kit.coat_color() if sleeve else g.kit.trouser_color()
-	paint(mesh,i,g.zone.surf(tone.to_html(false),"cloth"),false,true,2 if sleeve else 1)
+	paint(mesh,i,g.zone.surf(tone.to_html(false),"cloth"),false,2 if sleeve else 1)
 func dress_limbs():
 	# Restore the long sleeves and trouser cuffs, without painting the
 	# exposed hand, finger or face channels as part of the fabric.
@@ -222,47 +183,41 @@ func dress_limbs():
 			if (coat and part=="Forearm") or (pants and part in ["Shin","Shorts"] and m==g.skin):
 				winter_cloth(m,i,part=="Forearm")
 				continue
-			if part=="Forearm" or (part=="Shin" and m==g.skin) or (part=="Gloves" and not gloves):
+			if part=="Forearm" or (part=="Shin" and m==g.skin) or (part=="Gloves" and not gloves) or (part=="Jacket" and not coat and m==g.skin):
 				if fitted:paint(m,i,base,true)
 				else:m.set_surface_override_material(i,base)
 func update():
 	dress_limbs()
 	g.guns.arms_palette.update(g)
 	if not fitted:return
-	g.actor.scale=Vector3.ONE*factor()
 	g.looks.face_mat.set_shader_parameter("complexion",Color(SKINS[style.skin]))
-	g.looks.hair.visible=style.hair>0 and not g.cap.visible
-	for m in bound:
-		watchcap.wear(m,g.cap.visible)
-		for j in m.mesh.get_surface_count():
-			var mat=m.mesh.surface_get_material(j)
-			# The scout is the only additional preset with separate leg
-			# panels. Leave the one-piece skins and armour atlases intact.
-			if style.id==10 and g.kit.equipped("legs")=="winter_pants" and (mat.resource_name.ends_with(" Calf") or mat.resource_name.ends_with(" Thigh")):
-				winter_cloth(m,j,false)
-			else:paint(m,j,mat)
-		for attr in SHAPE_STEP:
-			var k=m.find_blend_shape_by_name(attr)
-			if k>=0:m.set_blend_shape_value(k,(style[attr.to_lower()]-2)*SHAPE_STEP[attr])
+	g.looks.hair.visible=not g.cap.visible
+	FaceParts.apply(g.skin,g.looks.face_mat,style)
+	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
+	for m in [g.skin,hands]:
+		for key in ["Chest","Build","Frame"]:
+			var n=m.find_blend_shape_by_name(key)
+			var value=0.
+			match key:
+				"Chest":value=[-.37,-.17,0.,.5,1.][style.chest]
+				"Build":value=(style.weight-2)*.5
+				"Frame":value=(style.height-175)*.05
+			m.set_blend_shape_value(n,value)
 	for i in g.skin.mesh.get_surface_count():
 		if g.skin.mesh.surface_get_material(i).resource_name in ["Shirt","Jacket","Shorts"]:
-			paint(g.skin,i,g.skin.get_active_material(i),false,true)
+			paint(g.skin,i,g.skin.get_active_material(i))
 	g.looks.grow(0.)
 func choose(index):
 	var d=BASE.duplicate()
-	d.id=index;d.height=169 if female_index(index) else 175
-	if index<2:d.hair=2 if index else 1
+	d.id=int(female_index(index));d.height=169 if d.id else 175
+	d.hair=2 if d.id else 1
 	return d
 func roll():
-	var female=randi_range(0,1)==1
-	var pool=[]
-	for i in 38:
-		if female_index(i)==female and i!=style.id:pool.append(i)
-	var data=choose(pool.pick_random())
-	for k in ["skin","coat","jaw","nose","brow","chest"]:data[k]=randi_range(0,LIMITS[k])
+	var data=choose(randi_range(0,1))
+	for k in ["skin","coat","jaw","nose","brow","chest","hair","eyes","ears","weight","outfit","tattoo"]:
+		data[k]=randi_range(0,LIMITS[k])
 	data.height=randi_range(160,190)
-	if not female and data.id not in [3,4,8,11,13]:data.beard=randi_range(0,3)
-	if data.id<2:data.hair=randi_range(1,3)
+	if not data.id:data.beard=randi_range(0,3)
 	return data
 
 func tick(dt):
@@ -313,7 +268,7 @@ func respawn():
 	g.terrain.trail.clear()
 	g.first=false;g.yaw=0.;g.pitch=-.108;g.jumped=false;g.portrait=false
 	var next=roll()
-	next.life=style.life+1
+	next.life=mini(style.life+1,LIMITS.life)
 	use_style(next)
 	g.looks.profile().age=0.;g.looks.profile().trim=0.
 	g.play.exhausted=false;g.play.posture(0,true)

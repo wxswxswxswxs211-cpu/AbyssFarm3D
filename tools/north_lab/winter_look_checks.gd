@@ -5,7 +5,7 @@ func fabric(body,part,piece):
 		if body.mesh.surface_get_material(i).resource_name!=part:continue
 		var mat=body.get_active_material(i)
 		if not mat is ShaderMaterial:return false
-		return mat.get_shader_parameter("winter_piece")==piece and mat.get_shader_parameter("uniform_skin")== (piece==0) and not mat.get_shader_parameter("mapped_skin")
+		return mat.get_shader_parameter("winter_piece")==piece and mat.get_shader_parameter("uniform_skin")== (piece==0) and (piece==0 or mat.get_shader_parameter("tattoo")==0)
 	return false
 
 func run(t):
@@ -39,15 +39,6 @@ func run(t):
 		t.check(g.move_item("trousers","legs") and fabric(g.ui.mannequin.get_node(path),"Shin",0) and fabric(g.skin,"Shin",0) and fabric(g.skin,"Forearm",2),"removing trousers restores shorts in bag and world "+label)
 		t.check(legs>=0 and g.skin.get_blend_shape_value(legs)==1. and g.skin.get_blend_shape_value(top)==0.,"coat alone leaves bare calves "+label)
 		g.toggle_bag()
-	who.use_style(who.choose(10))
-	g.actor_change()
-	var covered=0
-	g.move_item("winter_pants","legs")
-	for body in who.bound:
-		for side in ["Left","Right"]:
-			for part in [" Calf"," Thigh"]:
-				if fabric(body,"Rescue_"+side+part,1):covered+=1
-	t.check(covered==4,"scout uses its four independent leg panels")
 	who.style=original[0];who.fitted=original[1];g.female=original[2]
 	g.slots=original[3];g.active=original[4];g.looks.profiles=original[5];g.kit.wet=original[6]
 	g.actor_change()

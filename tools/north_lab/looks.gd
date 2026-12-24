@@ -1,4 +1,7 @@
 extends RefCounted
+const FaceParts=preload("res://face_parts.gd")
+const HairStyles=preload("res://hair_styles.gd")
+const Body=preload("res://body_form.gd")
 const CUTS=["短发","齐肩","束发"]
 const GROOM_TOOLS=["scissors","scissors_upper","knife"]
 const STUBBLE_AT=14400.
@@ -18,29 +21,7 @@ func init(game):
 	fade.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	fade.albedo_color=Color(0,0,0,0)
 	face_mat.shader=Shader.new()
-	face_mat.shader.code="""shader_type spatial;
-	render_mode cull_disabled;
-	uniform bool mira;
-	uniform vec3 complexion:source_color=vec3(1.0);
-	uniform sampler2D atlas:source_color,filter_nearest_mipmap;
-	void fragment(){
-		vec3 tex=texture(atlas,UV).rgb;
-		vec2 xy=UV*512.;
-		float v=length((xy-vec2(396.,128.))/vec2(19.,28.));
-		if(v<1. && xy.x>385.0) {
-			vec3 clean=vec3(.53,.283,.19)*(.97+.07*cos(xy.y*4.)+.17*(1.-v));
-			tex=mix(tex,clean,smoothstep(385.,390.,xy.x)*(mira?.97:.78));
-			vec2 lips=(xy-vec2(391.8,127.5))/vec2(1.2,6.4);
-			if(length(lips)<1.)tex=mix(tex,vec3(.255,.058,.036),mira?.73:.54);
-		}
-		if(mira && xy.x>368. && xy.x<385. && abs(xy.y-127.5)<19.){
-			float d = abs(xy.y-127.5);
-			if (abs(xy.x-378.5)<1.65 && abs(d-8.0)<4.5)tex=vec3(.265,.159,.1);
-			if (abs(xy.x-378.0)<1.68 && abs(d-8.0)<2.3)tex=vec3(.036,.028,.019);
-			if (abs(xy.x-376.8)<.8 && abs(d-8.0)<5.)tex=vec3(.06,.042,.035);
-		}
-		ALBEDO=tex*complexion;
-	}"""
+	face_mat.shader.code=FaceParts.FACE_SHADER
 func profile():
 	return profiles[int(g.female)]
 
@@ -53,11 +34,16 @@ func workwear(src:ArrayMesh,summer:int)->ArrayMesh:
 	copy.blend_shape_mode=src.blend_shape_mode
 	for i in src.get_blend_shape_count():copy.add_blend_shape(src.get_blend_shape_name(i))
 	if summer>=0:copy.add_blend_shape("BareLegs")
+	FaceParts.add_keys(copy)
+	for label in ["Chest","Build","Frame"]:copy.add_blend_shape(label)
 	for j in src.get_surface_count():
 		var a=src.surface_get_arrays(j)
 		var shapes=src.surface_get_blend_shape_arrays(j)
 		var mat=src.surface_get_material(j)
 		var part=mat.resource_name
+		if part in ["Shirt","Forearm","Shin"]:
+			Body.refine(a,shapes,part)
+			Body.contour(a,shapes,part,g.female)
 		if summer>=0:
 			var neutral=shapes[summer].duplicate()
 			for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT]:
@@ -74,11 +60,13 @@ func workwear(src:ArrayMesh,summer:int)->ArrayMesh:
 			else:shapes.append(neutral)
 		# Rest coordinates survive skinning, so the seams follow the knee
 		# in a crouch and the cuff never slides over the hand.
-		if part in ["Shin","Shorts","Forearm"] or part.begins_with("Rescue_"):
+		if part in ["Shin","Shorts","Forearm","Shirt"]:
 			var coords=PackedColorArray()
 			for v in a[Mesh.ARRAY_VERTEX]:
 				coords.append(Color(absf(v.x),v.y*.5,v.z+.5))
 			a[Mesh.ARRAY_COLOR]=coords
+		FaceParts.append_shapes(src,a,shapes,part,g.female)
+		Body.append_shapes(a,shapes,part,g.female)
 		copy.add_surface_from_arrays(src.surface_get_primitive_type(j),a,shapes)
 		copy.surface_set_material(j,mat)
 	patterns[src]=copy
@@ -92,8 +80,7 @@ func attach(socket):
 	var frame=g.rig.get_bone_global_rest(g.rig.find_bone("head")).basis.inverse()
 	socket_frame=frame
 	hair=Node3D.new();socket.add_child(hair);hair.basis=frame
-	for name in ["haircrop","hairbob","hairtail"]:
-		var a=g.zone.make_asset(name);hair.add_child(a)
+	HairStyles.attach(hair)
 	beard=g.zone.make_asset("beard");socket.add_child(beard);beard.basis=frame
 	dress()
 func grow(dt):
@@ -107,7 +94,8 @@ func grow(dt):
 	beard.basis=socket_frame*Basis.from_scale(Vector3(.89+.045*preset,.49+.275*preset+p.trim/250000.,1.))
 func dress():
 	var p=profile()
-	for i in 3:hair.get_child(i).visible=int(p.hair)==i
+	var cut=g.identity.style.hair if g.identity.fitted else int(p.hair)+1
+	for i in hair.get_child_count():hair.get_child(i).visible=cut==i
 	grow(0)
 	for node in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
 		for j in node.mesh.get_surface_count():
@@ -156,10 +144,10 @@ func groom(k):
 			g.kit.info("请先摘下帽子")
 			return false
 		if g.identity.fitted and style.hair==0:
-			g.kit.info("原造型的头发与模型连在一起，无法单独修剪")
+			g.kit.info("现在是寸发，无需再修短")
 			return false
 		p.age=0.;p.hair=0;style.hair=1
-		for i in 3:hair.get_child(i).visible=i==0
+		for i in hair.get_child_count():hair.get_child(i).visible=i==1
 	elif k in ["beard","shave"]:
 		if g.slots.mask=="face":
 			g.kit.info("请先摘下面罩")

@@ -244,7 +244,7 @@ func avatar():
 		var held_prop=socket.get_child(0)
 		var skeleton=mannequin.get_node(game.actor.get_path_to(game.rig))
 		for modifier in skeleton.get_children():
-			if modifier is SkeletonModifier3D:modifier.free()
+			if modifier is SkeletonModifier3D and modifier.name!="Stature":modifier.free()
 		var solve=preload("res://grip.gd").new()
 		solve.bind(game,skeleton,false)
 		solve.preview(game,held_prop)

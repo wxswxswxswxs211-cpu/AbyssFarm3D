@@ -1,4 +1,5 @@
 extends RefCounted
+const FaceParts=preload("res://face_parts.gd")
 # Only the two camera rigs get private meshes. The pickup, preview and
 # shoulder models continue to use their original shared resources.
 var materials=[]
@@ -20,6 +21,7 @@ func setup(g):
 	uniform bool long_sleeve;
 	uniform bool covered;
 	uniform float reference;
+	"""+FaceParts.INK_SHADER+"""
 	void vertex() {
 		// Preserve the red shoulder channel baked by fit_view_sleeves().
 		vec3 extend=vec3(0.,-.34,.52)*smoothstep(.14,1.,COLOR.r);
@@ -33,6 +35,7 @@ func setup(g):
 		vec2 patch=floor(UV*192.);
 		float grain=fract(52.982*fract(dot(patch,vec2(.06711,.00584))))-.5;
 		vec3 skin=base*tone*(1.+.09*weave+.087*grain);
+		if(tattoo>0 && !long_sleeve)skin=sleeve_ink(skin,UV2,COLOR.a-.25);
 		vec3 cloth=glove*(1.+.66*weave+.15*grain);
 		if (long_sleeve) {
 			vec3 textile=sleeve*(1.+.32*weave+.17*grain);
@@ -63,19 +66,22 @@ func update(g):
 		mat.set_shader_parameter("covered",hands!="")
 		mat.set_shader_parameter("glove",fabric)
 		mat.set_shader_parameter("long_sleeve",g.kit.coat_worn())
+		mat.set_shader_parameter("tattoo",g.identity.style.tattoo if g.identity.fitted else 0)
 		mat.set_shader_parameter("sleeve",sleeve)
 
 func _prepare(arm:MeshInstance3D):
 	var rig=arm.get_node(arm.skeleton)
 	var hand=[]
 	var joints={}
+	var right_bones={}
 	var offsets=[]
 	for i in arm.skin.get_bind_count():
 		var label=String(arm.skin.get_bind_name(i))
 		if label.is_empty() and arm.skin.get_bind_bone(i)>=0:
 			label=rig.get_bone_name(arm.skin.get_bind_bone(i))
-		if label.ends_with("ForeTwist") or label.ends_with(" Hand"):
+		if label.ends_with("ForeTwist") or label.ends_with("Hand") or label.ends_with("ForeArm"):
 			joints[label]=arm.skin.get_bind_pose(i).affine_inverse().origin
+		if label.begins_with("Bip01 R ") or label.begins_with("Right"):right_bones[i]=true
 		offsets.append(_stock_offset(label))
 		if "Hand" in label or "Finger" in label or "Thumb" in label:hand.append(i)
 	if hand.is_empty():return
@@ -115,6 +121,7 @@ func _prepare(arm:MeshInstance3D):
 			_smooth_forearms(arrays,joints)
 			_fit_stock(arrays,offsets)
 		elif shell:_fit_palm(arrays)
+		FaceParts.mark_view(arrays,romero,joints,right_bones)
 		copy.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays)
 		copy.surface_set_material(i,mat)
 		if not romero:

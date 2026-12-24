@@ -118,6 +118,11 @@ func _path_blocked(start:Vector3,finish:Vector3):
 func _climb_path():
 	if stance!=0 or g.lock!="" or g.jumped or not g.pawn.is_on_floor():return {}
 	var feet:Vector3=g.pawn.position
+	# After resizing a standing capsule its origin may still be below the
+	# road on the first landing tick. Start the clearance sweep on the
+	# supporting surface, not inside the floor. Keep all overhead sweeps.
+	var floor_hit=g.cast(feet+Vector3.UP*.105,feet-Vector3.UP*.025)
+	if floor_hit and floor_hit.normal.y>.95:feet.y=maxf(feet.y,floor_hit.position.y)
 	var front=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
 	var probe=feet+Vector3.UP*(CLIMB_MIN-.08)
 	var face=g.cast(probe,probe+front*CLIMB_REACH)

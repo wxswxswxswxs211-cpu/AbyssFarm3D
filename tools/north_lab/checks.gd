@@ -620,21 +620,17 @@ func creation_checks():
 	g.cancel();g.first=false
 	ui.open()
 	check(ui.visible and not life.locked,"first entry opens character selection")
-	for i in 38:
+	for i in 2:
 		ui.select_person(i)
 		preload("res://skin_checks.gd").run(self)
-		if i==11 or i>=26:verify_limbs(i,life.bound[0])
-		check(ui.display!=null and (g.skin.visible if i<2 else not life.bound.is_empty() and not g.skin.visible and life.bound[0].skin==g.skin.skin) and g.anim.has_animation("run"),"bound playable preset "+str(i))
+		check(ui.display!=null and g.skin.visible and g.anim.has_animation("run"),"two playable bases "+str(i))
 		var before=g.slots.cap
 		g.slots.cap="head";g.refresh()
 		var rest=g.rig.get_bone_global_rest(g.rig.find_bone("head"))*g.cap.transform
 		var box=rest*g.zone.bounds(g.cap)
 		var fitted=g.cap.visible and not g.looks.hair.visible and box.position.is_equal_approx(life.watchcap.origin-Vector3(box.size.x*.5,0,box.size.z*.5)) and box.size.is_equal_approx(life.watchcap.size)
 		g.slots.cap=before;g.refresh()
-		for m in life.bound:
-			if before!="head" and m.mesh!=life.watchcap.bare[m]:fitted=false
 		check(fitted,"hat fit and removal "+str(i))
-		if i==10:check(ui.icon(10)!=null and ui.portrait_path(10).ends_with("portrait_scout.png"),"restored scout portrait available")
 	for tab in [1,2,3]:
 		ui.set_category(tab)
 		for i in ui.LISTS[tab].size():
@@ -644,10 +640,10 @@ func creation_checks():
 				for action in 3:
 					ui.play_reference(action)
 					check(ui.current_action and ui.anim.is_playing(),"source motion "+ui.current_action)
-	ui.set_category(0);ui.select_person(14)
-	for i in 9:ui.edit(i,1)
-	check(ui.draft.hair==1 and ui.draft.beard==1 and ui.draft.height==170 and ui.draft.chest==3 and ui.draft.skin==1,"interactive body controls")
-	check(life.bound[0].get_blend_shape_value(life.bound[0].find_blend_shape_by_name("Chest"))>.4,"shape value set on mesh")
+	ui.set_category(0);ui.select_person(1)
+	for i in ui.KEYS.size():ui.edit(i,1)
+	check(ui.draft.hair==3 and ui.draft.beard==1 and ui.draft.height==170 and ui.draft.chest==3 and ui.draft.skin==1,"interactive body controls")
+	check(g.skin.get_blend_shape_value(g.skin.find_blend_shape_by_name("Chest"))>.4 and ui.draft.ears==3 and ui.draft.eyes==3 and ui.draft.tattoo==1 and ui.draft.weight==3 and ui.draft.outfit==1,"shape value set on mesh")
 	ui.confirm()
 	var data=life.style.duplicate()
 	check(life.locked and not ui.visible and g.actor.visible and g.pawn.get_child(0).shape.height<1.79,"confirm and scale collider")
@@ -656,11 +652,11 @@ func creation_checks():
 	check(not ui.visible and data==life.style,"no editing after deployment")
 	g.store_game()
 	g.hp=1;g.restore()
-	check(g.hp>1 and data==life.style and not life.bound.is_empty(),"selected preset persists")
+	check(g.hp>1 and data==life.style and g.skin.visible and g.actor.scale.is_equal_approx(Vector3.ONE),"selected preset persists")
 	var original=g.pawn.position
 	var before=g.slots.knife
 	g.hp=0;life.tick(.2)
-	check(life.style.life==1 and g.hp==100 and g.pawn.position==g.START and life.style.id!=data.id and life.locked and not ui.visible,"death starts new life without creator")
+	check(life.style.life==1 and g.hp==100 and g.pawn.position==g.START and life.style.id in [0,1] and life.locked and not ui.visible,"death starts new life without creator")
 	check(before!="world" and g.slots.knife=="world" and g.drops.knife.position.distance_to(original)<1.1 and g.quick.count("")==5,"previous inventory remains at death site")
 	var after=life.style.duplicate()
 	g.restore()
@@ -668,26 +664,6 @@ func creation_checks():
 	g.restore(g.auto_path())
 	check(life.style==after and g.hp==100,"automatic save restores current life")
 	await wait_frames(2)
-
-func verify_limbs(index,m):
-	var clean=true
-	var wrists=[0,0]
-	for surface in m.mesh.get_surface_count():
-		var a=m.mesh.surface_get_arrays(surface)
-		for i in a[Mesh.ARRAY_VERTEX].size():
-			var v=a[Mesh.ARRAY_VERTEX][i]
-			var b=a[Mesh.ARRAY_BONES][4*i]
-			var name=String(m.skin.get_bind_name(b))
-			if not name:name=String(g.rig.get_bone_name(m.skin.get_bind_bone(b)))
-			if name.begins_with("thigh_") and absf(v.x)>.35:clean=false
-			if index==11 and name.begins_with("hand_"):
-				var side=0 if name=="hand_l" else 1
-				var socket=g.rig.get_bone_global_rest(g.rig.find_bone(name)).origin
-				if v.distance_to(socket)>.184:clean=false
-				wrists[side]+=1
-			if index==11 and v.y<.23 and absf(v.z)>.252:clean=false
-	if index==11:clean=clean and mini(wrists[0],wrists[1])>5
-	check(clean,"fingertips free of thigh weights and aligned limbs "+str(index))
 
 func reload_key(down):
 	var key=InputEventKey.new();key.keycode=KEY_R;key.pressed=down
@@ -777,6 +753,16 @@ func traversal_checks():
 	check(g.lock=="climb" and g.first!=prior,"change view while climbing")
 	if g.lock:press_key(KEY_ESCAPE)
 	check(not g.lock and not g.frozen,"Esc breaks climb")
+	var saved_height=g.identity.style.height
+	for cm in [155,169,195]:
+		g.identity.style.height=cm
+		g.play.posture(0,true)
+		await floor_start(Vector3(-6.3,.003,14.95))
+		press_key(KEY_SPACE)
+		check(g.lock=="climb","ledge with resized capsule at "+str(cm)+" cm")
+		if g.lock:press_key(KEY_ESCAPE)
+	g.identity.style.height=saved_height
+	g.play.posture(0,true)
 	crate.free();g.jumped=false;await wait_frames(2)
 
 func range_checks():
@@ -806,7 +792,7 @@ func range_checks():
 	check(g.cam.position.is_equal_approx(g.street.leaning_eye()) and g.guns.views[1].visible,"Romero aims from eye in third person")
 	press_key(KEY_3);g.camera_tick(.3)
 	check(g.active=="axe" and not g.guns.ads and not g.guns.views[1].visible,"axe clears firearm state")
-	var solve=g.rig.find_children("*","SkeletonModifier3D",false,false)[0]
+	var solve=g.rig.find_children("*","SkeletonModifier3D",false,false).filter(func(m):return m.has_method("preview"))[0]
 	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3);await wait_frames(4)
 	check(g.play.guarding and g.play.clip(false)=="brace" and solve.support_error<.04 and solve.primary_error<.04,"both wrists brace on axe handle")
 	g.play.click(false,false);press_key(KEY_H)
@@ -836,14 +822,14 @@ func movement_checks():
 	check(fit.any(func(node):return node.has_method("_align") and node.receiver==main),"M4 hand adjustment is installed in release")
 	var rest=rig.get_bone_global_rest(main)
 	check(rig.get_bone_global_pose(main).origin.distance_to(rest.origin)<.01,"M4 ready after a skipped draw")
-	var world=g.rig.find_children("*","SkeletonModifier3D",false,false)[0]
+	var world=g.rig.find_children("*","SkeletonModifier3D",false,false).filter(func(m):return m.has_method("preview"))[0]
 	var arms=g.hand_view.find_children("*","SkeletonModifier3D",true,false)[0]
 	for i in 2:
 		var id=fx.GUNS[i]
 		g.kit.select(id);fx.stop()
 		g.first=true;g.camera_tick(.15)
 		g.toggle_bag();await wait_frames(3)
-		var mannequin=g.ui.mannequin.find_children("*","SkeletonModifier3D",true,false)[0]
+		var mannequin=g.ui.mannequin.find_children("*","SkeletonModifier3D",true,false).filter(func(m):return m.has_method("preview"))[0]
 		check(mannequin.display and is_instance_valid(mannequin.display_prop) and mannequin.display_prop!=g.hand_prop and g.ui.mannequin.is_ancestor_of(mannequin.display_prop),"private weapon on inventory body "+id)
 		check(mannequin.last_left.distance_to(mannequin.last_right)>.16 and mannequin.support_error<.035 and mannequin.primary_error<.035,"inventory grips with both hands "+id)
 		g.toggle_bag()
@@ -925,7 +911,7 @@ func fitting_checks():
 	g.looks.grow(14401.)
 	check(g.looks.beard.visible,"stubble regrows")
 	g.toggle_bag();press_key(KEY_F8)
-	check(g.identity.style.life==style.life+1 and g.identity.style.id!=style.id and not g.owns("scissors") and g.identity.locked,"fitting death uses real random life with no replacement kit")
+	check(g.identity.style.life==style.life+1 and g.identity.style.id in [0,1] and not g.owns("scissors") and g.identity.locked,"fitting death uses real random life with no replacement kit")
 	check(FileAccess.get_file_as_string(g.auto_path())==before,"trial death preserves previous autosave bytes")
 	g.field_test=false;g.fitting=false
 	var current=g.identity.style.duplicate()

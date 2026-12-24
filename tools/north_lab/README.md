@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3N · 双角色塑形
+
+在带素材的审核工程双击 [Character_Preview.cmd](E:/codex/AbyssFarm3D_AssetReview/TISHINA_P3/tools/north_lab/Character_Preview.cmd) 试穿。A / D 切换初始男女，滚轮切近景，拖动人物旋转。Ctrl+Z 撤销，Enter 确认，Tab 查看背包，F8 在试穿中演练重生。[换装、存档及屏幕对比检查](../../docs/北岸P3N双角色塑形.md)
+
 ## P3M · 雾灯与夜归
 
 在带素材的审核工程双击 `Night_Return.cmd`。F 合闸，后退过街，向东绕开感染者。到三道箭头处右转，沿灯回站前街。M 看图，F7 重试，F4 转为自由巡览。正常生存和练习共用电箱、光照和追踪规则。仅练习显示分段提示及计时。[路线、测试和已知问题](../../docs/北岸P3M雾灯与夜归.md)

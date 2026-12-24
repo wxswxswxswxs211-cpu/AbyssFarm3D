@@ -169,7 +169,7 @@ func actor_change():
 		pawn.remove_child(actor);actor.free()
 	actor=zone.make_asset("mira" if female else "ilya")
 	pawn.add_child(actor)
-	actor.scale=Vector3.ONE*identity.factor()
+	if not identity.fitted:actor.scale=Vector3.ONE*identity.factor()
 	actor.rotation.y=PI
 	skin=actor.find_children("*","MeshInstance3D",true,false)[0]
 	anim=actor.find_children("*","AnimationPlayer",true,false)[0]
@@ -178,6 +178,11 @@ func actor_change():
 	orbit.reset()
 	for a in ["idle","walk","run","present","low","prone","duck","crawl","guard","brace","carry_long"]:anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR
 	anim.play("idle");anim.advance(0.)
+	if identity.fitted:
+		var body_length=preload("res://stature.gd").new()
+		body_length.name="Stature"
+		body_length.centimetres=identity.style.height
+		rig.add_child(body_length)
 	preload("res://grip.gd").new().bind(self,rig,false)
 	legs=preload("res://leg_turn.gd").new()
 	rig.add_child(legs)
@@ -850,6 +855,7 @@ func store_game(file_path=""):
 		return
 	if lock!="":return
 	var d={"version":4,"guns":guns.ammo,"survivor":identity.style if identity.fitted else identity.choose(1 if female else 0),"street":street.save_data(),"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
+	if not identity.fitted:d.survivor.hair=int(looks.profile().hair)+1
 	d.shift=zone.shift.save(self)
 	d.climate=zone.shift.save_climate()
 	d.scene.warmth=life.residual.duplicate()
