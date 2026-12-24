@@ -2,12 +2,15 @@ extends Node3D
 
 # Only the street and the dedicated encounter route use these spawn points.
 const SITES=[Vector3(-14.,.03,14.),Vector3(16.,.03,13.),Vector3(0.,.03,-8.)]
+const YARD=Vector3(-1.35,.03,127.35)
+const YARD_KIND=1
 const NEST=Vector3(-14.,3.6,6.4)
 const RANGE=Vector3(6.5,.015,14.45)
 const ROUTES=["滞行者","疾行者","蛮力者","敌对乌鸦","混合遭遇"]
 var g
 var fx=preload("res://fight_fx.gd").new()
 var mob=[]
+var yard
 var bird
 var active=false
 var practice=false
@@ -27,6 +30,7 @@ func setup(game):
 func reset():
 	for z in mob:z.free()
 	mob.clear()
+	yard=null
 	if is_instance_valid(bird):bird.free()
 	bird=null
 	fx.reset()
@@ -45,42 +49,71 @@ func airborne(at):
 	bird=preload("res://crow_raider.gd").new()
 	add_child(bird);bird.setup(self,at,practice)
 
+func valid_row(entry,kind):
+	if not entry is Array or entry.size()!=3 or not entry[1] is bool or not entry[2] is bool:return false
+	var hp=entry[0]
+	return typeof(hp) in [TYPE_INT,TYPE_FLOAT] and is_finite(hp) and floor(hp)==hp and hp>=0 and hp<=preload("res://infected.gd").VITALS[kind]
+
 func valid(d):
 	if not d.has("infected"):return true
 	var data=d.infected
-	if not data is Dictionary or not data.get("crow") is bool or not data.get("street") is Array or data.street.size()!=3:return false
-	for i in 3:
-		var entry=data.street[i]
-		if not entry is Array or entry.size()!=3 or not entry[1] is bool or not entry[2] is bool:return false
-		var hp=entry[0]
-		if typeof(hp) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(hp) or floor(hp)!=hp or hp<0 or hp>preload("res://infected.gd").VITALS[i]:return false
-	return true
+	if not data is Dictionary or not data.get("crow") is bool or not data.get("street") is Array or data.street.size()!=SITES.size():return false
+	for i in SITES.size():
+		if not valid_row(data.street[i],i):return false
+	return not data.has("yard") or valid_row(data.yard,YARD_KIND)
 
 func save_into(d):
-	if active and not practice and mob.size()==3:
+	if active and not practice and mob.size()>=SITES.size():
 		var rows=[]
-		for z in mob:rows.append([z.hp,z.arm,z.leg])
+		for i in SITES.size():
+			var z=mob[i]
+			rows.append([z.hp,z.arm,z.leg])
 		d.infected={"street":rows,"crow":bird.dead}
+		# Keep the original three street rows even when the south actor is live.
+		if yard:d.infected.yard=[yard.hp,yard.arm,yard.leg]
+		elif saved.has("yard"):d.infected.yard=saved.yard.duplicate()
 	elif not saved.is_empty():d.infected=saved.duplicate(true)
 
 func restore(d):
 	reset()
 	saved=d.get("infected",{}).duplicate(true)
 
+func restore_row(z,entry):
+	z.hp=int(entry[0]);z.arm=entry[1];z.leg=entry[2]
+	if z.hp==0:
+		z.enter("dead");z.hide()
+
 func populate():
 	active=true
 	g.pawn.set_collision_mask_value(2,true)
-	for i in 3:
+	for i in SITES.size():
 		var z=spawn(i,SITES[i])
-		if not saved.is_empty():
-			var entry=saved.street[i]
-			z.hp=int(entry[0]);z.arm=entry[1];z.leg=entry[2]
-			if z.hp==0:
-				z.enter("dead");z.hide()
+		if not saved.is_empty():restore_row(z,saved.street[i])
 	airborne(NEST)
 	if saved.get("crow",false):
 		bird.dead=true;bird.state="down";bird.hide()
+	near_yard()
 	breathing_room=2.
+
+func near_yard():
+	if yard or not active or practice or g.pawn.position.distance_squared_to(YARD)>10000.:return
+	yard=spawn(YARD_KIND,YARD)
+	# Quiet road users are 7.85 m away. Running, firing or rummaging is risky.
+	yard.sight=7.1
+	if g.pawn.position.distance_squared_to(YARD)<1.44:yard.position.z-=2.5
+	if saved.has("yard"):restore_row(yard,saved.yard)
+
+func yard_noise():
+	near_yard()
+	if not yard or yard.hp<=0 or yard.position.distance_to(g.pawn.position)>22.:return
+	var path=[]
+	# Go around the container to its east, then between the pallets and the
+	# warehouse facade. Only a clear sightline lets it track the moving player.
+	if yard.position.z>115.2:path.append(Vector3(YARD.x,0.,114.85))
+	if yard.position.z>114.:path.append(Vector3(-6.5,0.,114.85))
+	yard.notice(g.pawn.position)
+	yard.search_path=path
+	yard.memory=12. if not yard.leg else 22.
 
 func drill(index):
 	reset();active=true;practice=true;course=index
@@ -111,6 +144,7 @@ func tick(dt):
 	if not active:
 		if g.running_tests or g.field_test or not g.identity.locked:return
 		populate()
+	near_yard()
 	fx.tick(dt)
 	recovery=maxf(0.,recovery-dt)
 	if breathing_room>0.:
@@ -144,6 +178,7 @@ func tick(dt):
 func alert():
 	# Firing ends the initial grace period. A hit must animate immediately.
 	delay=0.;breathing_room=0.
+	near_yard()
 	for z in mob:
 		if z.position.distance_to(g.pawn.position)<22.:z.notice(g.pawn.position)
 

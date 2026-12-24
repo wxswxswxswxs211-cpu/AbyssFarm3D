@@ -5,9 +5,15 @@ const BOUNDS=Rect2(-31,-21,62,214)
 const POST=Rect2(-10,49,6,6)
 const TOWER=Vector2(17,85)
 const YARD=Vector2(-11,119)
+const STORE=Rect2(-10,109,7,5)
+const STORE_DOOR=Vector2(-6.5,114)
 const HALL=Rect2(11,154,14,10)
 const START=Vector2(6.5,12.15)
 const END=Vector2(6.5,168.15)
+const TURN=Vector2(6.5,149.5)
+const WEST_S=Vector2(-21,149.5)
+const WEST_N=Vector2(-21,12.15)
+const RETURN_INK=Color("1c5949")
 const TRACKS=[175.8,184.2]
 const WAGONS=[[-13.8,0],[-27.45,0],[29.,0],[13.5,1],[27.15,1]]
 
@@ -21,7 +27,6 @@ static func south(c:Control,freight:Array,paper:bool):
 	for r in [Rect2(-14,46,17,12),Rect2(10,78,14,14),Rect2(-20,109,24,21),Rect2(-30,147,60,41)]:
 		c.draw_rect(r,lot)
 		c.draw_rect(r,sleeper,false,.11)
-	c.draw_dashed_line(Vector2(-21,29),Vector2(-21,152),sleeper,.42,1.6)
 	c.draw_rect(Rect2(-30,165,60,5),yard)
 	c.draw_rect(Rect2(-30,149,60,4.9),yard)
 	c.draw_rect(Rect2(2.8,31,7.4,137),ink)
@@ -42,15 +47,38 @@ static func south(c:Control,freight:Array,paper:bool):
 	c.draw_circle(TOWER,3.1,ink)
 	c.draw_circle(TOWER,2.8,brick)
 	c.draw_circle(TOWER,2.3,lot,false,.18)
-	for r in [HALL,POST]:
+	for r in [HALL,POST,STORE]:
 		c.draw_rect(r,brick)
 		c.draw_rect(r,ink,false,.2)
 		c.draw_rect(r.grow(-.49),yard,false,.12)
 	for d in [154,164]:
 		c.draw_rect(Rect2(17.15,d-.62,1.7,1.24),road)
 	c.draw_rect(Rect2(-4.55,51.12,1.1,1.76),road)
+	c.draw_rect(Rect2(STORE_DOOR-Vector2(.85,.64),Vector2(1.7,1.28)),road)
 	for i in 4:
 		c.draw_rect(Rect2(-.53,47.48+i*2.22+(2.65 if i>=2 else 0.),.8,2.14),ink)
 	for r in freight:
 		c.draw_rect(r,sleeper)
 		c.draw_rect(r,ink,false,.14)
+	# Draw above the snow and the freight apron. The light dashes keep the
+	# trail distinguishable from the highway even in the rotating night HUD.
+	var loop=PackedVector2Array([TURN,WEST_S,WEST_N,Vector2(0,START.y)])
+	var outline=Color("faf0ce") if paper else Color("132326")
+	var trail=RETURN_INK if paper else Color("a7eed0")
+	c.draw_polyline(loop,outline,1.48)
+	c.draw_polyline(loop,trail,.88)
+	for j in range(1,loop.size()):
+		c.draw_dashed_line(loop[j-1],loop[j],outline,.34,1.32)
+	for p in [TURN,WEST_S,WEST_N]:
+		c.draw_circle(p,1.06,outline)
+		c.draw_circle(p,.74,trail)
+	for z in range(20,150,20):
+		arrow(c,Vector2(WEST_N.x,z),Vector2.UP,trail,outline)
+	arrow(c,Vector2(-9,TURN.y),Vector2.LEFT,trail,outline)
+	arrow(c,Vector2(-11,START.y),Vector2.RIGHT,trail,outline)
+
+static func arrow(c,p,dir,fill,edge):
+	var wing=dir.orthogonal()
+	var v=PackedVector2Array([p-dir+wing*1.14,p+dir*.74,p-dir-wing*1.14])
+	c.draw_polyline(v,edge,1.22)
+	c.draw_polyline(v,fill,.68)

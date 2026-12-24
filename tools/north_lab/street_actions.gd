@@ -3,6 +3,7 @@ extends RefCounted
 var g
 var doors=[]
 var hall={}
+var locker=preload("res://depot_locker.gd").new()
 var dropped={}
 var cabin_loot=[]
 var last_weapon=""
@@ -75,6 +76,7 @@ func turn_door(key):
 	panel.open=not panel.open
 
 func tick_doors(dt):
+	locker.tick(g,dt)
 	g.zone.loft.tick(g,dt)
 	for i in doors.size()+1:
 		var panel=panel_for(i)
@@ -173,10 +175,11 @@ func leaning_eye():
 func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
-	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
+	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
+	if not d.get("street",{}) is Dictionary or not locker.adapt(d):return false
 	if not g.zone.loft.adapt_save(d):return false
 	if not preload("res://south_line.gd").adapt(d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
@@ -210,6 +213,7 @@ func restore(d):
 	for id in dropped:
 		g.drops[id].position=g.WORLD[id][2]
 	var street=d.get("street",{})
+	locker.restore(street)
 	var entrance=street.get("hall",[false,0.])
 	hall.open=entrance[0]
 	hall.body.rotation.y=entrance[1]

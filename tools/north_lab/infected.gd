@@ -22,6 +22,8 @@ var leg=false
 var arm=false
 var cooldown=0.
 var memory=0.
+var sight=0.
+var search_path=[]
 var last_seen:Vector3
 var strike_dir=Vector3.FORWARD
 var windup=0.
@@ -39,6 +41,7 @@ func setup(owner_fight,index,spawn_point):
 	collision_layer=2;collision_mask=3
 	home=spawn_point;position=home;last_seen=home
 	hp=VITALS[kind]
+	sight=NOTICE[kind]
 	scale_factor=SIZE[kind]
 	personal_space=[.28,.245,.345][kind]
 	var c=CollisionShape3D.new()
@@ -58,12 +61,21 @@ func setup(owner_fight,index,spawn_point):
 
 func notice(point):
 	if state=="dead":return
-	memory=5.
+	# A sightline above the low pallets isn't necessarily a passable
+	# shortcut. Keep the bends until the whole body clears the route.
+	if not search_path.is_empty():
+		var gap=(point-position).slide(Vector3.UP)
+		var from=global_transform
+		from.origin.y+=.055
+		if gap.length()<.84 or not test_move(from,gap.limit_length(gap.length()-.76)):
+			search_path.clear()
+	memory=maxf(5.,memory) if not search_path.is_empty() else 5.
 	last_seen=point
 	if state=="idle":state="chase"
 
 func enter(next):
 	state=next;phase=0.;pace=0.;dash=Vector3.ZERO
+	if next=="dead" or next=="idle":search_path.clear()
 	if next=="dead":
 		hp=0;collision_layer=0;collision_mask=0
 		velocity=Vector3.ZERO
@@ -115,7 +127,7 @@ func tick(dt:float):
 	var chest=position+Vector3.UP*1.24*scale_factor
 	var target=victim.lerp(g.eye(),.73)
 	var clear=dist<23. and g.cast(chest,target).is_empty()
-	var detect=NOTICE[kind]*(1.22 if g.run else .59 if g.play.stance else 1.)
+	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)
 	if clear and (dist<detect or (memory>0. and dist<17.)):
 		notice(victim)
 	else:memory=maxf(0.,memory-dt)
@@ -132,9 +144,13 @@ func tick(dt:float):
 		phase=minf(1.,phase+dt/.38)
 		if phase>=1.:enter("chase")
 	elif state=="chase":
-		var delta=(last_seen-position).slide(Vector3.UP)
+		# While investigating a sound, turn only after clearing each corner.
+		while not search_path.is_empty() and (search_path[0]-position).slide(Vector3.UP).length()<.2:
+			search_path.pop_front()
+		var goal:Vector3=last_seen if search_path.is_empty() else search_path[0]
+		var delta=(goal-position).slide(Vector3.UP)
 		var dir=delta.normalized()
-		if memory<=0. or (not clear and delta.length()<.34):
+		if memory<=0. or (not clear and search_path.is_empty() and delta.length()<.34):
 			enter("idle")
 		else:
 			if dash.length_squared()>0.:
@@ -146,9 +162,9 @@ func tick(dt:float):
 			if clear and dist<REACH[kind]-.19 and absf(victim.y-position.y)<.72 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
 				enter("strike");move=Vector3.ZERO
 			elif not dash:
-				if kind==1 and not leg and clear and dist>2.75 and dist<4.6 and cooldown<=0.:
+				if kind==1 and not leg and clear and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
 					dash=dir;windup=.34
-				elif delta.length()>.79 and (dist>REACH[kind]-.26 or not clear):
+				elif (not search_path.is_empty() or delta.length()>.79) and (dist>REACH[kind]-.26 or not clear):
 					dir=steer(dir,dt)
 					move=dir*SPEED[kind]*(.46 if leg else 1.)
 			if dir.length_squared()>.01 and state=="chase":

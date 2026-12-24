@@ -127,11 +127,12 @@ func _ready():
 	zone.loft.stock(self)
 	street.add_hall()
 	preload("res://south_line.gd").stock(self)
+	street.locker.setup(self)
 	for id in WORLD:
 		var entry=WORLD[id]
 		drops[id]=item(id,zone,entry[2],entry[3])
 		if not slots.has(id):slots[id]="world"
-		if id in CUP_ITEMS or slots[id]!="world":drops[id].hide()
+		if id in CUP_ITEMS or slots[id]!="world" or street.locker.hidden(self,id):drops[id].hide()
 	for id in wild.ages:wild.color_fruit(id)
 	play.setup(self)
 	breath.setup(self)
@@ -232,6 +233,7 @@ func refresh():
 	identity.update()
 	body_shadow.invalidate()
 	for id in WORLD:drops[id].visible=slots[id]=="world" and (not id in CUP_ITEMS or id in street.dropped or zone.shutter>.94)
+	street.locker.refresh(self)
 	if ui.is_inside_tree() and inspection:ui.redraw_bag()
 func notify(text_,duration=2.45):
 	note=text_;note_time=duration
@@ -252,9 +254,12 @@ func cast(a,b,ignore=[]):
 	return get_world_3d().direct_space_state.intersect_ray(query)
 func near(id):
 	if slots[id]!="world":return false
+	if street.locker.hidden(self,id):return false
 	if id in CUP_ITEMS and id not in street.dropped:return zone.cabinet_open and zone.shutter>.94 and eye().distance_to(zone.CUP)<1.88 and cast(eye(),zone.CUP).is_empty()
 	var dest=drops[id].position+Vector3.UP*WORLD[id][3]*.66
-	return eye().distance_to(dest)<(2.23 if id in wild.ages else 1.935) and cast(eye(),dest).is_empty()
+	var reach=2.23 if id in wild.ages else 1.935
+	if id in street.locker.HIDDEN and id not in street.dropped:reach=2.16
+	return eye().distance_to(dest)<reach and cast(eye(),dest).is_empty()
 func focused():
 	if pawn.position.distance_to(zone.STAND)<1.65 and -cam.global_basis.z.dot(cam.position.direction_to(zone.WELL+Vector3.UP))>.5:return "well"
 	var best=""
@@ -264,7 +269,9 @@ func focused():
 		var pt=drops[id].position+Vector3.UP*WORLD[id][3]*.5
 		var score=-cam.global_basis.z.dot(cam.position.direction_to(pt))
 		if score>(.816 if first else .943) and score>limit:limit=score;best=id
+	if street.locker.handle_focused(self,limit):return "locker"
 	if best!="":return best
+	if street.locker.targeted(self):return "locker"
 	if eye().distance_to(zone.CUP)<1.88 and -cam.global_basis.z.dot(cam.position.direction_to(zone.CUP))>.54 and cast(eye(),zone.CUP).is_empty():return "cabinet"
 	var center=zone.hinge.to_global(Vector3(.68,1,0))
 	if minf(eye().distance_to(zone.FRONT),eye().distance_to(center))<2.44 and -cam.global_basis.z.dot(cam.position.direction_to(center))>.25 and cast(eye(),center,[zone.hinge]).is_empty():return "door"
@@ -341,7 +348,7 @@ func show_prop(id):
 		if lock=="open_can":
 			tool=zone.make_asset("opener");held.add_child(tool)
 			tool.position=Vector3(-.061,.051,0)
-	if id=="opener":model.position.x=-.062
+	if WORLD[id][1]=="opener":model.position.x=-.062
 	if id=="torch":model.rotation.x=1.49;model.position.y=0;model.position.z=-.064
 func pose(dt):
 	if lock=="":return
@@ -375,9 +382,10 @@ func pose(dt):
 	arms.position=Vector3(.0,-1.425+.48*down,-.165)
 func eat(id):
 	if lock!="" or not id.begins_with("can") or not owns(id):return
-	if not opened[id] and not owns("opener"):
-		if inspection:ui.tips.text="罐头密封着。后墙的木柜里可能有开罐器。"
-		notify("罐头还没开，去后墙的木柜找开罐器")
+	if not opened[id] and not (owns("opener") or owns("opener_yard")):
+		var hint="罐头还没开，找找货场库房的办公桌" if pawn.position.z>80. else "罐头还没开，去后墙的木柜找开罐器"
+		if inspection:ui.tips.text=hint
+		notify(hint)
 		return
 	if inspection:toggle_bag()
 	sequence("eat" if opened[id] else "open_can",id)
@@ -399,7 +407,7 @@ func use(id):
 			return
 		if inspection:toggle_bag()
 		sequence("snack",id);show_prop(id)
-	elif id in ["kit","pills"] or id.begins_with("meds_"):
+	elif WORLD[id][1] in ["MedKit_Gdt","PillBottle_Gdt"]:
 		if hp>=100:
 			if inspection:ui.tips.text="当前生命已满。"
 			return
@@ -419,7 +427,7 @@ func use(id):
 			chosen=id
 			notify("已选 "+label(id)+"，到商店外右侧压水井按 F")
 			if inspection:ui.tips.text=note
-	elif id=="opener":preview(id)
+	elif WORLD[id][1]=="opener":preview(id)
 	elif id=="torch" and slots[id]=="belt":
 		flash.visible=not flash.visible;lit=flash.visible
 	elif id.begins_with("gauze"):
@@ -462,7 +470,7 @@ func interact():
 	if portrait:portrait=false;return
 	if lock!="":return
 	var id=focused()
-	if id in ["door","cabinet","loft"] or id.begins_with("home:"):sequence("reach",id)
+	if id in ["door","cabinet","loft","locker"] or id.begins_with("home:"):sequence("reach",id)
 	elif id=="well":refill()
 	elif id!="":sequence("take",id)
 	elif life.nearby()>=0:
@@ -497,6 +505,7 @@ func timeline(dt):
 		match lock:
 			"reach":
 				if id.begins_with("home:"):street.turn_door(id)
+				elif id=="locker":street.locker.toggle(self)
 				elif id=="loft":
 					if zone.loft.targeted(self):zone.loft.opened=not zone.loft.opened
 				elif id=="cabinet":zone.cabinet_open=not zone.cabinet_open
@@ -525,8 +534,8 @@ func timeline(dt):
 				else:food=mini(100,food+(18 if wild.state(id)==1 else 11));consume(id)
 				notify("已吃掉 "+WORLD[id][0])
 			"present":
-				if id in ["kit","pills"] or id.begins_with("meds_"):
-					hp=mini(100,hp+(35 if id=="kit" else 12));consume(id);notify("生命 "+str(hp))
+				if WORLD[id][1] in ["MedKit_Gdt","PillBottle_Gdt"]:
+					hp=mini(100,hp+(35 if WORLD[id][1]=="MedKit_Gdt" else 12));consume(id);notify("生命 "+str(hp))
 			"eat":
 				life.sound(id);food=mini(100,food+26);goals[4]=true
 				consume(id)
@@ -740,6 +749,7 @@ func action_hint(target):
 		"loft":return "F    关门" if zone.loft.opened else "F    开门"
 		"door":return "F    关门" if zone.door_goal else "F    开门"
 		"cabinet":return "F    关上木柜" if zone.cabinet_open else "F    打开木柜"
+		"locker":return "F    关上铁柜" if street.locker.opened else "F    拉开铁柜"
 		"well":return "F    压井取水"
 		"bark":return "F    砍取木材" if active=="axe" else "F    收集树皮"
 	if target.begins_with("home:"):

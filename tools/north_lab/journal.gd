@@ -322,7 +322,7 @@ func redraw_bag():
 	badge.text+="      木材   "+str(game.kit.count("log"))
 	var shoe=game.kit.equipped("feet")
 	health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.kit.temperature,game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
-	var protection="火边" if game.life.warm() else "屋内" if game.inside() or game.life.enclosed() else "避雨" if game.kit.shelter else "雨中" if game.kit.raining else "室外"
+	var protection="火边" if game.life.warm() else "屋内" if game.inside() or game.life.enclosed() else "遮蔽" if game.kit.shelter else "雪中" if game.kit.snowing() else "雨中" if game.kit.raining else "室外"
 	health.text=game.zone.shift.clock_text()+"   "+protection+"    "+health.text
 	health.add_theme_color_override("font_color",Color("e8ad76" if game.kit.temperature<35. else BONE))
 	if cut_target!=game.active:cut_target=""

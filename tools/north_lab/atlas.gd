@@ -66,6 +66,10 @@ func marker(c,at,r):
 	c.draw_circle(at,r,NAVY)
 	c.draw_circle(at,r*.35,PALE)
 
+func _turn_arrow(at,dir):
+	var wing=dir.orthogonal()*6.
+	draw_polyline(PackedVector2Array([at-dir*4.+wing,at+dir*3.,at-dir*4.-wing]),Route.RETURN_INK,3.)
+
 func _draw():
 	if region_page:
 		regional.paint(self)
@@ -103,6 +107,21 @@ func _draw():
 	draw_line(a,b,INK,7.)
 	draw_line(a,b,PALE,4.)
 	draw_line(a,b,RED,2.)
+	var north=overview(Route.WEST_N)
+	var south=overview(Route.WEST_S)
+	var lane=PackedVector2Array([overview(Route.TURN),south,north,overview(Vector2(0,Route.START.y))])
+	draw_polyline(lane,PALE,6.)
+	draw_polyline(lane,Route.RETURN_INK,3.)
+	draw_dashed_line(south,north,PALE,1.,4.)
+	for at in [north,south,overview(Route.TURN)]:
+		draw_circle(at,4.,Route.RETURN_INK)
+		draw_circle(at,2.,PALE)
+	for depth in [26,69,109,136]:
+		_turn_arrow(overview(Vector2(Route.WEST_N.x,depth)),Vector2.UP)
+	_turn_arrow(overview(Vector2(-14,Route.WEST_S.y)),Vector2.LEFT)
+	_turn_arrow(overview(Vector2(-12,Route.WEST_N.y)),Vector2.RIGHT)
+	tag(165,211,"北行回商店",Route.RETURN_INK,15)
+	tag(161,405,"西侧便道",Route.RETURN_INK,14)
 	for i in SITES.size():
 		var at=overview(SITES[i])
 		var side=1 if i in [0,2,4] else -1
@@ -163,7 +182,11 @@ func _detail():
 	_note(Vector2(-7,18),"公交站")
 	_note(Vector2(-7,52),"检查岗")
 	_note(Route.TOWER+Vector2(0,-4.6),"水塔")
-	_note(Route.YARD+Vector2(0,-8.7),"集装箱货场")
+	_note(Route.STORE.get_center()+Vector2(0,-.6),"货场库房",RED)
+	_note(Route.YARD+Vector2(.5,8.7),"集装箱货场")
+	var lane_z=clampf(center.y,Route.WEST_N.y,Route.WEST_S.y)
+	_note(Vector2(-26.9,lane_z),"西侧便道",Route.RETURN_INK)
+	_note(Vector2(-5.2,Route.TURN.y-2.7),"向西接北返便道",Route.RETURN_INK)
 	_note(Route.HALL.get_center(),"候车厅",RED)
 	_note(Vector2(-12,167),"货运站台")
 	_note(Vector2(0,180),"道口")

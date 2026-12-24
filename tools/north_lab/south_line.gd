@@ -38,6 +38,7 @@ static func build(zone):
 	RAIL.build(zone)
 
 static func interior(p:Vector3):
+	if preload("res://depot_room.gd").indoor(p):return true
 	return (p.y<3.6 and absf(p.x-18.)<6.94 and absf(p.z-159.)<4.93) or (p.y<2.86 and absf(p.x+7.)<2.94 and absf(p.z-52.)<2.94)
 
 static func stock(g):
@@ -247,6 +248,7 @@ func checkpoint():
 	z.put("Bags_1",-2.49,49.43,.62)
 
 func depot():
+	preload("res://depot_room.gd").build(self)
 	z.box(Vector3(-10.,-.04,119.),Vector3(19.,.102,19.),"7d7768","concrete")
 	for i in 3:
 		z.put("Cargo_1_close",-14.7,113.4+5.*i,2.46,.014,.026*i,true)
@@ -330,22 +332,7 @@ func woods():
 	for id in plants:scatter(id,plants[id],1.)
 	for i in 5:
 		z.put(["Building_1","Building_5","Building_11"][i%3],(49.7 if i%2 else -49.7),67.+i*29.,10.4+i,0.,PI*.5)
-	# Two sunken strips of churned snow and worn red survey stakes mark the
-	# maintenance track. Leave it level and clear for a second route on foot.
-	var crust=z.surf("a19c8c","snow")
-	var track=z.surf("847d70","snow")
-	for i in 82:
-		var depth=30.+1.42*i
-		var offset=.31*sin(i*.14)+.2*cos(i*.21)
-		for side in [-1.,1.]:
-			var x=-21.+offset+.711*side
-			piece(Vector3(x,-.016,depth),Vector3(r.randf_range(.42,.66),.017,1.57),crust)
-			piece(Vector3(x,-.009,depth),Vector3(r.randf_range(.21,.32),.014,1.52),track)
-		if i%10==0:
-			var stake=Vector3(-22.8,.595,depth)
-			piece(stake,Vector3(.102,1.22,.103),metal)
-			piece(stake+Vector3.UP*.51,Vector3(.121,.154,.122),z.surf("b84227","steel"))
-			piece(stake+Vector3.UP*.35,Vector3(.122,.143,.123),frost)
+	preload("res://return_trail.gd").build(self)
 	# The south limit is a real freight fence, with the next yard beyond.
 	for i in 22:
 		z.put("metalfence_both_sides_topbar",-33.+3.14*i,192.64,1.971,0.,PI)

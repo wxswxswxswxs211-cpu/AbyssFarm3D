@@ -16,6 +16,7 @@ var outdoors=false
 var raining=false
 var shelter=false
 var rain:CPUParticles3D
+var flakes:CPUParticles3D
 var previous=Vector3.ZERO
 var marks=""
 var clock=0.
@@ -68,16 +69,58 @@ func setup(game):
 	rain.initial_velocity_min=10.
 	rain.initial_velocity_max=13.
 	rain.gravity=Vector3(0,-3.,0)
-	var streak=BoxMesh.new()
-	streak.size=Vector3(.011,.19,.011)
+	var streak=QuadMesh.new()
+	streak.size=Vector2(.006,.122)
+	rain.angle_min=-7.;rain.angle_max=-4.
 	var mat=StandardMaterial3D.new()
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color=Color(.74,.82,.91,.49)
+	# The screen-reading PSX quad also uses the transparent pass. Draw
+	# precipitation after that quad without disabling the depth test.
+	mat.render_priority=2
+	mat.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance=.86
+	mat.distance_fade_max_distance=2.42
+	mat.albedo_color=Color(.68,.76,.86,.29)
 	streak.material=mat;rain.mesh=streak
 	rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rain.emitting=false
 	g.add_child(rain)
+	flakes=CPUParticles3D.new()
+	flakes.emitting=false
+	flakes.amount=1460
+	flakes.lifetime=4.6
+	flakes.preprocess=2.6
+	flakes.local_coords=false
+	flakes.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	flakes.emission_box_extents=Vector3(11.,1.45,11.)
+	flakes.direction=Vector3(-.43,-1.,.14)
+	flakes.spread=16.
+	flakes.initial_velocity_min=1.23
+	flakes.initial_velocity_max=1.94
+	flakes.gravity=Vector3(-.076,-.152,0.)
+	flakes.scale_amount_min=.36
+	flakes.scale_amount_max=1.08
+	flakes.angle_min=-45.
+	flakes.angle_max=45.
+	flakes.angular_velocity_min=-74.
+	flakes.angular_velocity_max=74.
+	var flake=QuadMesh.new()
+	flake.size=Vector2(.024,.019)
+	var ice=mat.duplicate()
+	ice.albedo_color=Color(.82,.87,.91,.57)
+	var edge=GradientTexture2D.new()
+	edge.width=8;edge.height=8
+	edge.fill=GradientTexture2D.FILL_RADIAL
+	edge.fill_from=Vector2(.5,.5);edge.fill_to=Vector2(1.,.5)
+	edge.gradient=Gradient.new()
+	edge.gradient.colors=PackedColorArray([Color.WHITE,Color.WHITE,Color(1,1,1,0)])
+	edge.gradient.offsets=PackedFloat32Array([0.,.58,1.])
+	ice.albedo_texture=edge
+	flake.material=ice;flakes.mesh=flake
+	flakes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.add_child(flakes)
 func equipped(slot):
 	var id=g.slots.find_key(slot)
 	return id if id!=null else ""
@@ -229,6 +272,11 @@ func cooling(level:int,indoors:bool,hot:bool)->float:
 	var cold=chill*(.018-.021*minf(1.,insulation))
 	return .023*(1.-chill)-cold if level==0 else -.014*level-cold
 
+# Old saves record precipitation and time. Derive its phase from the sun
+# so reloading at dusk does not force an extra weather roll.
+func snowing():
+	return raining and g.zone.shift.daylight<.45
+
 func tick(dt):
 	next_weather-=dt
 	if next_weather<=0:weather(not raining)
@@ -239,8 +287,12 @@ func tick(dt):
 		shelter=not g.cast(a,a+Vector3.UP*30.,[g.pawn]).is_empty()
 	outdoors=raining and not shelter
 	rain.position=g.pawn.position+Vector3.UP*8.1
-	rain.visible=outdoors
-	rain.emitting=outdoors
+	var snowy=snowing()
+	rain.visible=outdoors and not snowy
+	rain.emitting=rain.visible
+	flakes.position=g.pawn.position+Vector3(1.7,5.8,-.62)+g.pawn.velocity.slide(Vector3.UP)*1.46
+	flakes.visible=outdoors and snowy
+	flakes.emitting=flakes.visible
 	var hot=g.life.warm()
 	var distance=Vector2(previous.x,previous.z).distance_to(Vector2(g.pawn.position.x,g.pawn.position.z))
 	previous=g.pawn.position
@@ -265,10 +317,12 @@ func tick(dt):
 		if g.slots[id] in WORN:state+=str(stage(id))
 	if state!=marks:marks=state;garments()
 func weather(on):
+	var snow=snowing()
 	raining=on
 	next_weather=105. if on else 180.
 	clock=0.
-	g.notify("开始下雨了，寻找屋顶避雨" if on else "雨停了")
+	if on:g.notify("开始下雪了，进屋避寒" if snowing() else "开始下雨了，寻找屋顶避雨")
+	else:g.notify("雪停了" if snow else "雨停了")
 func wear(metres):
 	var id=equipped("feet")
 	if not id or metres<=0:return
