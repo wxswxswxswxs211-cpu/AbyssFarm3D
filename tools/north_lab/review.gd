@@ -302,6 +302,12 @@ func move_item(id,to):
 		if j!=-1:quick[j]=quick[index]
 		quick[index]=id;refresh();return true
 	if not fits(id,to):return false
+	if old=="world" and id=="bark_hut":
+		# Loose bark shares the same pouch as bark scraped from a tree.
+		wild.bark+=1;slots[id]="used";goals[1]=true
+		street.dropped.erase(id);refresh()
+		notify("收集树皮  × "+str(wild.bark))
+		return true
 	if to=="grip":
 		if old=="world" and not take(id):return false
 		return kit.select(id)
@@ -324,6 +330,7 @@ func label(id):
 func owns(id):
 	return id in slots and slots[id] not in ["world","used"]
 func take(id):
+	if id=="bark_hut" and slots.get(id)=="world":return move_item(id,"grip")
 	var free=bag_slot()
 	if free=="" or not near(id):return false
 	return move_item(id,free)
@@ -423,7 +430,7 @@ func use(id):
 		sequence("present",id);show_prop(id)
 	elif id in looks.GROOM_TOOLS:
 		looks.groom_menu(id)
-	elif id in ["lighter","flip"]:
+	elif id in life.LIGHTERS:
 		if inspection:toggle_bag()
 		life.fire_action("light")
 	elif id.begins_with("can"):eat(id)
@@ -731,6 +738,7 @@ func ground_velocity(desired:Vector3,dt:float)->Vector3:
 	var traction=lerpf(44.,5.,sqrt(zone.shift.ice))*grip
 	return pawn.velocity.slide(Vector3.UP).move_toward(desired,dt*traction)
 func travel(dt,input,walking,sprint):
+	var previous=pawn.position
 	var moving=input.length()>.1
 	var old_energy=energy
 	var speed=play.pace(moving,sprint,dt,walking)
@@ -750,6 +758,7 @@ func travel(dt,input,walking,sprint):
 	var advancing=moving and actual.length()>.16
 	var landed=pawn.is_on_floor() and not ground and fall < -3. and lock=="" and play.stance==0
 	if pawn.is_on_floor() and fall<=0.:jumped=false
+	terrain.trail.stride(self,previous,moving,landed,dt)
 	if run and not advancing and pawn.is_on_floor():energy=old_energy;run=false
 	play.landing_time=.215 if landed and not advancing else move_toward(play.landing_time,0.,dt)
 	if advancing:play.landing_time=0.
@@ -766,6 +775,7 @@ func update_street(dt):
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
 	encounter.tick(dt)
+	terrain.trail.tick(self,dt)
 	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and (id in street.dropped or zone.shutter>.94)
 	if not zone.slide(dt,pawn.position):notify("门被挡住了，后退一步",.35)
 	if inside():goals[0]=true
@@ -864,6 +874,7 @@ func restore(file_path=""):
 	loads=d.loads;opened=d.opened;hydration=int(d.hydration);zone.cabinet_open=d.cup
 	zone.shutter=1. if d.cup else 0.;zone.life(0.,pawn.position);zone.post.visible=d.filter
 	food=int(d.food);energy=d.energy;zone.shift.restore(self,d)
+	terrain.trail.clear()
 	terrain.tick(self)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
 	encounter.restore(d)

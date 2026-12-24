@@ -1,4 +1,6 @@
 extends Node3D
+const HUT=preload("res://road_hut.gd")
+const LIGHTERS=["lighter","flip","lighter_hut"]
 var g
 var z
 var homes=[]
@@ -6,7 +8,7 @@ var stoves=[]
 var residual=[]
 var hounds=[]
 var dead=[]
-var chopped=[0.,0.,0.,0.]
+var chopped=[0.,0.,0.,0.,0.]
 var cooking=0.
 var roast_id=""
 var tempo=0.
@@ -29,8 +31,12 @@ func setup(game):
 		for i in range(-2,3):
 			if side==1 and i==0:continue
 			cabin(Vector3(12.7*i if side==1 else 13.*i,0.,-2. if side==1 else 24.5),side)
-	# Append to preserve the nine existing stove indices in older saves.
+	# Append only. P3J stored indices 0..8 and P3K added the sewing room at 9.
 	furnace(preload("res://housing_block.gd").ENTRY+Vector3(2.86,3.2,-3.76),PI*.5)
+	furnace(HUT.STOVE,HUT.HEADING)
+	var smoke=HUT.flue()
+	add_child(smoke)
+	stoves.back().smoke=smoke
 	for p in [Vector3(4,0,11.5),Vector3(-3,0,16.5),Vector3(11,0,13)]:
 		var rabbit=z.fit("hare",self,p,.515)
 		hounds.append([rabbit,p,2]);dead.append(false)
@@ -116,6 +122,8 @@ func furnace(p,heading):
 	stoves.append({"p":p+front*.53,"f":0.,"kind":false,"loaded":false,"on":false,"light":light,"flame":flame,"logs":logs})
 	residual.append(0.)
 func enclosed():
+	var feet:Vector3=g.pawn.position
+	if feet.y<2.85 and HUT.BOUNDS.has_point(Vector2(feet.x,feet.z)):return true
 	if preload("res://housing_block.gd").indoor(g.pawn.position):return true
 	if preload("res://south_line.gd").interior(g.pawn.position):return true
 	for p in homes:
@@ -140,6 +148,10 @@ func warm():
 	if g.wild.burning and g.wild.near_camp() and g.cast(g.eye(),g.wild.camp.position+Vector3.UP*.35,[g.pawn]).is_empty():return true
 	var i=nearby()
 	return i>=0 and stoves[i].on
+func has_lighter():
+	for id in LIGHTERS:
+		if g.owns(id):return true
+	return false
 func fire_action(code):
 	var i=nearby()
 	if i<0:
@@ -156,7 +168,7 @@ func fire_action(code):
 		"light":
 			if not s.on:
 				if not s.kind or not s.loaded:g.kit.info("先放两根短枝，再加木材或树皮");return
-				if not g.owns("lighter") and not g.owns("flip"):
+				if not has_lighter():
 					if g.wild.twigs<1 or g.wild.bark<1:g.kit.info("缺少打火机或自制火源");return
 					g.wild.twigs-=1;g.wild.bark-=1
 			s.on=not s.on
@@ -173,16 +185,21 @@ func feed(code):
 	return false
 func sync_stove(s):
 	s.light.visible=s.on;s.flame.visible=s.on;s.logs.visible=s.f>0
+	if s.has("smoke"):s.smoke.emitting=s.on
 func gather_tree():
 	if g.active=="knife":g.wild.gather("bark");return
 	if g.active!="axe":g.notify("树旁需要合适的采集工具");return
-	for i in 4:
+	for i in g.wild.TREES.size():
 		var pos=g.wild.TREES[i]
 		if pos.distance_to(g.pawn.position)>1.8:continue
 		if chopped[i]>0.:g.notify("这棵树暂时无法继续采集");return
 		var id=g.kit.free_of("log")
 		if id:
-			drop(id,pos+Vector3(.51,.01,.26));chopped[i]=70.
+			var offset=Vector3(.51,.01,.26)
+			if pos==g.wild.STUMP:
+				# Keep the cut piece on the reachable side of the stump.
+				offset=(g.pawn.position-pos).slide(Vector3.UP).normalized()*1.013+Vector3.UP*.018
+			drop(id,pos+offset);chopped[i]=70.
 			g.notify("木材落在树旁")
 		return
 func drop(id,p):
@@ -230,7 +247,7 @@ func tick(dt):
 		var s=stoves[j]
 		var on_time=minf(dt,s.f) if s.on else 0.
 		residual[j]=maxf(0.,minf(1.,residual[j]+on_time/28.)-(dt-on_time)/100.)
-	for i in 4:chopped[i]=maxf(0,chopped[i]-dt)
+	for i in chopped.size():chopped[i]=maxf(0,chopped[i]-dt)
 	for s in stoves:
 		if not s.on:continue
 		s.f=maxf(0,s.f-dt);s.light.light_energy=2.05+.32*sin(tempo*14.)+.14*sin(tempo*23.)

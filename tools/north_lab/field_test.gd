@@ -70,7 +70,8 @@ const STOPS=[
 	["二楼火炉",preload("res://housing_block.gd").ENTRY+Vector3(4.87,3.212,-3.12),1.21,-.36],
 	["输电塔",Vector3(6.27,.01,-125.04),.31,.075],
 	["供暖站西望",Vector3(-74.,.01,-220.85),PI*.5,.17],
-	["管桥东望",Vector3(-106.,.01,-220.4),-PI*.5,.15]
+	["管桥东望",Vector3(-106.,.01,-220.4),-PI*.5,.15],
+	["林务暖屋",Vector3(7.85,.01,-170.05),-1.08,-.075]
 ]
 static func seasons(g):
 	dusk(g)
@@ -88,6 +89,7 @@ static func seek(g,key):
 	var s=g.zone.shift
 	match key:
 		KEY_F1:
+			g.terrain.trail.clear()
 			var kind=s.sky_mode
 			s.set_day([3,10,16,24][(s.season+1)%4])
 			s.set_weather(g,kind,true)
@@ -98,6 +100,7 @@ static func seek(g,key):
 				if at>s.minute+6.:next=at;break
 			s.set_time(next)
 		KEY_F4:
+			g.terrain.trail.clear()
 			g.season_spot=(g.season_spot+1)%STOPS.size()
 			var row=STOPS[g.season_spot]
 			g.play.clear();g.guns.stop();g.street.reset_view()

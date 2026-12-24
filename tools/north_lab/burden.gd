@@ -11,7 +11,7 @@ const MASS={
 	"sling1":3.28,"sling2":3.45,"knife":.21,"axe":1.95,"winter_pants":.79
 }
 const PREFIX={
-	"scissors_":.11,
+	"scissors_":.11,"lighter_":.02,
 	"kit_":.58,"opener_":.091,"boots_":1.42,"ruck_":1.16,"pet_":.04,
 	"cloth":.54,"gauze":.04,"mitt":.09,"wrap":.16,"pole":.54,"spear":.5,
 	"meat":.56,"spit":1.06,"supper":.92,"log":2.65,"can":.44,"fruit":.147,"meds":.064

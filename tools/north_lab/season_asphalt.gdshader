@@ -29,6 +29,12 @@ void fragment(){
 	float scuff=smoothstep(.53,.83,rime)*(1.-grit);
 	scuff+=.25*smoothstep(.88,.96,texture(grain,vec2(p.x*1.7,p.y*.44)).r);
 	vec3 frozen=stone*.82+vec3(.037,.065,.098)*(.32+.58*cloud+1.17*scuff);
+	// Thin white margins and streaks in the direction of travel catch low light.
+	float shelf=cloud+.07*track;
+	float lip=(1.-smoothstep(.002,.046,abs(shelf-.49)))*smoothstep(.31,.78,grit);
+	float sliver=texture(grain,vec2(lane*2.55,along*.184)).r;
+	float glint=smoothstep(.87,.99,sliver)*smoothstep(.29,.71,stain);
+	frozen+=vec3(.103,.149,.176)*(lip*.67+glint*.39+.13*rime);
 	float grazing=pow(clamp(1.-dot(VIEW,NORMAL),0.,1.),3.);
 	ALBEDO=mix(mix(stone,frozen,glaze),vec3(.59,.66,.71),powder);
 	ALBEDO+=grazing*vec3(.059,.084,.116)*(.49*wet+glaze)*(1.-powder);

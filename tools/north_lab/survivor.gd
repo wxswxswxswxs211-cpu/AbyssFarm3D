@@ -262,6 +262,7 @@ func respawn():
 	hunger_clock=0.;thirst_clock=0.;damage_clock=0.
 	g.hp=100;g.energy=100.;g.food=54;g.hydration=41
 	g.pawn.position=g.START;g.pawn.velocity=Vector3.ZERO;g.kit.previous=g.START
+	g.terrain.trail.clear()
 	g.first=false;g.yaw=0.;g.pitch=-.108;g.jumped=false;g.portrait=false
 	var next=roll()
 	next.life=style.life+1

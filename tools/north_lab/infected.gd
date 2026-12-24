@@ -33,6 +33,8 @@ var dash=Vector3.ZERO
 var stagger_lock=0.
 var path_age=0.
 var sidestep=0.
+var step_length=0.
+var next_foot=1.
 var flank=1.
 var pace=0.
 var scale_factor=1.
@@ -194,6 +196,20 @@ func tick(dt:float):
 	if not move.is_zero_approx():move*=travel_scale()
 	velocity.x=move.x;velocity.z=move.z
 	velocity.y=maxf(-9.,velocity.y-16.*dt)
+	var before=position
 	move_and_slide()
+	# Distant patrols are not painted into the player's local snow atlas.
+	if g.zone.shift.snow_depth>=g.terrain.trail.DEPTH and is_on_floor() and dist<10. and position.y<.13 and not g.terrain.road(position):
+		var stride=Vector2(position.x-before.x,position.z-before.z)
+		var travel=stride.length()
+		if travel>.0005 and travel<.42:
+			step_length+=travel
+			var span=(.34 if leg else .58)*scale_factor
+			if step_length>=span:
+				step_length-=span
+				if not g.kit.covered_pixel(position):
+					g.terrain.trail.stamp(Vector2(position.x,position.z),stride/travel,next_foot,true,leg)
+					next_foot=-next_foot
+	else:step_length=0.
 	pace=get_real_velocity().slide(Vector3.UP).length()
 	model.pose("chase" if state=="idle" and pace>.1 else state,phase,pace,dt)

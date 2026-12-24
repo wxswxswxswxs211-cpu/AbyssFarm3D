@@ -13,9 +13,38 @@ func run(suite):
 	t.press_key(KEY_F5)
 	var before=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
 	var old=before.duplicate(true)
+	old.scene.timers.resize(4)
+	old.wild.timers.resize(6)
+	old.scene.fires.pop_back()
+	old.scene.warmth.pop_back()
+	for id in GOODS.HEARTH:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.scene.fires[9]=[62.,true,true,true]
+	old.scene.warmth[9]=.75
+	old.p=[GOODS.HUT.STOVE.x,.004,GOODS.HUT.STOVE.z]
+	old.scene.drops.cloth7=old.p.duplicate()
+	t.write_fixture(old)
+	var bytes=FileAccess.get_file_as_bytes(g.path_save())
+	g.restore()
+	var safe=GOODS.HUT.DOOR+Vector3(-1.55,.008,0)
+	t.check(g.pawn.position.is_equal_approx(safe) and g.drops.cloth7.position.x<GOODS.HUT.PORCH.position.x and not g.life.enclosed(),"P3K survivor and old drop clear the new hut and porch")
+	t.check(g.life.stoves[9].on and g.life.stoves[9].f==62. and g.life.residual[9]==.75 and not g.life.stoves[10].on and g.life.residual[10]==0.,"ten P3K fires and their warmth stay in order, new hut cold")
+	var stocked=true
+	for id in GOODS.HEARTH:
+		stocked=stocked and g.slots[id]=="world" and g.drops[id].position.is_equal_approx(GOODS.HEARTH[id][1])
+	t.check(stocked and bytes==FileAccess.get_file_as_bytes(g.path_save()),"P3K migration places all four hut supplies without rewriting the original")
+	var early=old.duplicate(true)
+	early.items.erase("winter_pants")
+	t.check(not g.street.valid(early.duplicate(true)),"one missing trouser ID is not a historical build")
+	early.scene.drops.erase("winter_pants");early.clothes.wet.erase("winter_pants")
+	t.check(g.street.valid(early) and g.play.load_state(early) and early.items.winter_pants=="world" and early.clothes.wet.winter_pants==0.,"early P3K build without thermal trousers")
+	var bad_heat=old.duplicate(true)
+	bad_heat.scene.warmth.pop_back()
+	t.check(not g.play.load_state(bad_heat),"reject truncated P3K residual heat before padding")
 	old.erase("climate")
 	old.street.erase("upper")
 	old.scene.fires.pop_back()
+	old.scene.erase("warmth")
 	for id in GOODS.SEWING:
 		old.items.erase(id);old.scene.drops.erase(id);old.clothes.wet.erase(id)
 	old.scene.fires[0]=[51.,true,true,true]
@@ -23,9 +52,10 @@ func run(suite):
 	old.p=[at.x,at.y,at.z]
 	old.scene.drops.cloth7=old.p.duplicate()
 	t.write_fixture(old)
-	var bytes=FileAccess.get_file_as_bytes(g.path_save())
+	bytes=FileAccess.get_file_as_bytes(g.path_save())
 	g.restore()
 	t.check(g.pawn.position.x>FLAT.ENTRY.x and g.drops.cloth7.position.x>FLAT.ENTRY.x and g.life.stoves[0].on and not g.life.stoves[9].on and g.life.stoves[0].f==51. and bytes==FileAccess.get_file_as_bytes(g.path_save()),"P3J arrival and old drop clear the stair, nine stoves upgraded read-only")
+	t.check(g.life.stoves[10].f==0. and g.life.residual[9]==0. and g.life.residual[10]==0.,"both added stoves start cold on P3J")
 	t.write_fixture(before);g.restore()
 	await t.floor_start(FLAT.ENTRY+Vector3(0,.005,-2.9))
 	var ok=place(STAIR.X,-4.3) and place(STAIR.X,-7.5)
@@ -72,12 +102,14 @@ func run(suite):
 	t.press_key(KEY_F9)
 	t.check(g.street.upper.open and g.life.warm() and g.owns("mitt0") and g.owns("scissors_upper") and g.slots.cloth8=="used","return to lit sewing room without duplicated finds")
 	t.check(g.slots.winter_pants=="legs" and g.owns("trousers"),"warm trousers and stored shorts survive reload")
-	for key in ["upper","wet","fires"]:
+	for key in ["upper","wet","fires","hut","warmth"]:
 		var bad=record.duplicate(true)
 		bad.hp=1
 		if key=="upper":bad.street.upper=[1,6.]
 		if key=="wet":bad.clothes.wet.cloth8=-1.
-		if key=="fires":bad.scene.fires.pop_back()
+		if key=="fires":bad.scene.fires.pop_back();bad.scene.warmth.pop_back()
+		if key=="hut":bad.items.erase("lighter_hut")
+		if key=="warmth":bad.scene.warmth.pop_back()
 		t.write_fixture(bad);g.restore()
 		t.check(g.hp==73 and g.life.warm() and g.note=="审核存档不完整","bad upper "+key+" rejected without mutation")
 	ok=place(5.65,-8.9) and place(.95,-10.91) and place(STAIR.X,-10.91) and place(STAIR.X,-4.3)

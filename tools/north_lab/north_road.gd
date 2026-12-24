@@ -45,6 +45,7 @@ static func build(zone):
 	road.line.finish()
 	road.thicket()
 	FLAT.build(road.line)
+	preload("res://road_hut.gd").build(road.line)
 
 # Reuse the actual weathered road mesh. North and west runs meet flush.
 func pave(a:Vector3,b:Vector3,width):
@@ -211,6 +212,7 @@ func directions():
 	line.lettering("ДОМ 14   •   400 м",Vector3(6.5,3.36,-6.785),.356,"f4e7c2",0.)
 	line.lettering("МАГАЗИН   •   20 м",Vector3(6.5,3.36,-6.936),.356,"f4e7c2",PI)
 	waymark(Vector3(11.9,0,-91.),0.,"ДОМ 14",317)
+	waymark(Vector3(12.3,0,-164.),-.32,"ОБОГРЕВ",11,1)
 	waymark(Vector3(1.14,0,-173.),PI,"МАГАЗИН",185)
 	waymark(Vector3(6.5,0,TURN-4.79),0.,"ДОМ 14",188,-1)
 	waymark(Vector3(11.6,0,TURN),-PI*.5,"МАГАЗИН",232,1)
@@ -286,8 +288,11 @@ func estate():
 		line.scatter(id,poses,1.)
 
 func plant(id,x,depth,h,trunk):
+	# Preserve the seeded stands outside the clearing, including collision.
+	var azimuth=rng.randf_range(0.,TAU)
+	if x>10. and x<25.5 and depth> -182.5 and depth< -169. or absf(x-12.3)<2. and absf(depth+164.)<2.:return
 	if not trees.has(id):trees[id]=[]
-	trees[id].append(Transform3D(Basis(Vector3.UP,rng.randf_range(0.,TAU)).scaled(Vector3.ONE*h),Vector3(x,-.055,depth)))
+	trees[id].append(Transform3D(Basis(Vector3.UP,azimuth).scaled(Vector3.ONE*h),Vector3(x,-.055,depth)))
 	if trunk:
 		z.collide(z,Vector3(x,1.91,depth),Vector3(.312,3.82,.312)).set_meta("surface","wood")
 

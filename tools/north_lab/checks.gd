@@ -320,6 +320,7 @@ func run(owner):
 	await preload("res://estate_checks.gd").new().run(self)
 	preload("res://sky_checks.gd").new().run(self)
 	await preload("res://season_checks.gd").new().run(self)
+	await preload("res://trail_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -334,7 +335,7 @@ func survival_checks():
 	var legacy=saved.duplicate(true);legacy.version=3;legacy.items.flask="grip"
 	for id in kit.storage:legacy.items.erase(id)
 	check(play.load_state(legacy) and legacy.active=="flask" and legacy.items.flask.begins_with("p"),"v3 hand link migration")
-	check(life.stoves.size()==10 and life.homes.size()==9,"nine original hearths and the upstairs apartment hearth")
+	check(life.stoves.size()==11 and life.homes.size()==9,"nine original hearths, upstairs apartment and road hut")
 	check(kit.bins(2).is_empty(),"no phantom capacity")
 	play.map_toggle();check(not play.atlas,"map denied before pickup")
 	press_key(KEY_PAGEDOWN)

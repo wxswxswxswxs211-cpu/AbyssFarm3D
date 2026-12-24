@@ -243,8 +243,7 @@ func drive(g,clip,actual,speed,moving,landed,dt):
 		last_beat=beat
 	if sound:
 		var p=g.pawn.position
-		var south_road=p.z>15.7 and p.z<168. and absf(p.x-6.5)<(2. if p.z<31.8 else 3.59)
-		var paved=south_road or absf(p.z-12.15)<3.8 or (p.z>=145. and p.z<169.)
+		var paved=g.terrain.road(p) or (p.z>=145. and p.z<169.)
 		g.zone.step("Stairs" if g.foot_step.on_stairs else "Wood" if g.inside() or g.life.enclosed() else "Concrete" if paved else "Gravel" if p.z>=169. or abs(p.x)<=5 else "Grass",g.run or landed)
 
 func carry_motion(g,dt):

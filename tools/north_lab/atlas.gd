@@ -48,8 +48,10 @@ func page_input(key):
 		var move=-1 if key in [KEY_UP,KEY_LEFT] else 1
 		if region_page:regional.step(move)
 		else:
-			var count=North.SITES.size() if northbound else SITES.size()
-			browse=posmod((nearest() if browse<0 else browse)+move,count)
+			var current=nearest() if browse<0 else browse
+			if northbound:
+				browse=North.ORDER[posmod(North.ORDER.find(current)+move,North.ORDER.size())]
+			else:browse=posmod(current+move,SITES.size())
 	elif key==KEY_HOME and not region_page:_follow()
 	elif key==KEY_END and not region_page:
 		northbound=not northbound
@@ -116,8 +118,12 @@ func _draw():
 		tag(992,149,"楼梯向北上行" if house_level==1 else "楼梯向南下行",NAVY,15)
 	else:
 		tag(463,150,names[focus]+"   /   "+("当前位置" if browse<0 else "地标详图"),INK,18)
-		var length=roundi(here().distance_to(North.DOOR if northbound else stops.back()))
-		tag(992,149,"距%s直线  %d m"%["楼门" if northbound else names.back(),length],NAVY,15)
+		var destination=North.DOOR if northbound else stops.back()
+		var name_on_map="楼门" if northbound else names.back()
+		if northbound and focus==North.HUT_SITE:
+			destination=North.HUT_DOOR
+			name_on_map="暖屋西门"
+		tag(992,149,"距%s直线  %d m"%[name_on_map,roundi(here().distance_to(destination))],NAVY,15)
 	draw_rect(Rect2(153,165,287,477),Color("e3d8b8"))
 	draw_rect(Rect2(153,165,287,477),INK,false,1.5)
 	if northbound:_north_strip(focus)
@@ -188,25 +194,33 @@ func _north_strip(focus):
 	draw_polyline(path,INK,7.)
 	draw_polyline(path,PALE,4.)
 	draw_polyline(path,RED,2.)
-	for at in [Vector2(379.5,515),Vector2(379.5,434),Vector2(379.5,362)]:
+	for at in [Vector2(379.5,515),Vector2(379.5,434),Vector2(379.5,345)]:
 		_turn_arrow(at,Vector2.UP)
 	for at in [Vector2(328,323.15),Vector2(233,323.15)]:
 		_turn_arrow(at,Vector2.LEFT)
-	for i in North.SITES.size():
+	var turn=_north_point(North.HUT_TURN)
+	var door=_north_point(North.HUT_DOOR)
+	draw_line(turn,door,Route.RETURN_INK,3.)
+	draw_rect(Rect2(door-Vector2(3,3),Vector2(6,6)),Route.RETURN_INK)
+	for i in North.ORDER:
 		var p=_north_point(North.SURVEY[i])
 		var ink=RED if i==focus else INK
-		if i>=3:
+		if North.SURVEY[i].y==North.BEND.y:
 			draw_line(p,Vector2(p.x,265),INK,1.25)
 			tag(p.x-29,232,North.LABELS[i],ink,16)
 			tag(p.x-29,252,"%03d m"%North.distance_along(i),INK,14)
 		else:
-			draw_line(p,Vector2(313,p.y),INK,1.25)
-			tag(244,p.y-4,North.LABELS[i],ink,16)
-			tag(244,p.y+15,"%03d m"%North.distance_along(i),INK,14)
+			var row=p.y
+			if i==North.HUT_SITE:row-=10
+			elif i==2:row+=10
+			draw_line(p,Vector2(313,row),INK,1.25)
+			tag(244,row-4,North.LABELS[i],ink,16)
+			tag(244,row+15,"%03d m"%North.distance_along(i),INK,14)
 		draw_circle(p,6,INK)
 		draw_circle(p,4,RED if i==focus else PALE)
 	draw_line(Vector2(166,593),Vector2(425,593),Color("44655f80"),1.)
 	var hint=["沿北路行 232 m，左转向西","从门厅左侧上楼，在平台右转","西户封闭，从东户原路返回"]
+	if focus==North.HUT_SITE:hint[0]="北路 %d m 处往东，从西门进屋"%North.distance_along(focus)
 	tag(167,620,hint[house_level],Route.RETURN_INK,15)
 	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
 		marker(self,_north_point(here()),6.)
@@ -254,6 +268,12 @@ func _detail():
 	c.draw_set_transform(Vector2.ZERO)
 	_note(North.SHELTER+Vector2(6,0),"候车亭")
 	_note(North.PYLON+Vector2(0,-5.4),"输电塔")
+	_note(North.Hut.BOUNDS.get_center()+Vector2(0,-6.6),"林务暖屋 · 保暖补给",RED)
+	_note(North.HUT_DOOR+Vector2(-3,2.7),"西门",Route.RETURN_INK)
+	var lit=game.ui.radar.hut_stove.on
+	c.draw_circle(local(North.HUT_STOVE),6,RED if lit else INK)
+	c.draw_circle(local(North.HUT_STOVE),3,PALE)
+	_note(North.HUT_STOVE+Vector2(6,0),"炉火已燃" if lit else "火炉未点燃",RED if lit else INK)
 	_note(North.BEND+Vector2(-7,-6.7),"向西至居民楼",RED)
 	_note(North.STACK+Vector2(0,4.2),"供暖烟囱")
 	_note(North.DOOR-Vector2(0,14.5),"14  居民楼",RED)

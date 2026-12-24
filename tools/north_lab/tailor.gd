@@ -124,6 +124,8 @@ func cover_roofs():
 		Rect2(entry.x-12.15,entry.z-12.15,24.3,12.36),
 		Rect2(entry.x-1.88,entry.z,3.76,1.94),
 		preload("res://north_works.gd").SHELTER,
+		preload("res://road_hut.gd").BOUNDS,
+		preload("res://road_hut.gd").PORCH,
 		preload("res://south_chart.gd").STORE,
 		Rect2(10.95,153.95,14.1,10.1),Rect2(-10.1,48.95,6.2,6.1)
 	]

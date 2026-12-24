@@ -187,24 +187,35 @@ func load_state(d):
 			if available=="":return false
 			d.items[held]=available
 		d.clothes=defaults.kit.duplicate(true);d.scene=defaults.life.duplicate(true);d.stance=0
-	if not d.has_all(["clothes","scene","stance","active"]) or not (d.stance==0 or d.stance==1 or d.stance==2) or not d.items.has_all(g.WORLD.keys()):return false
+	if not d.has_all(["clothes","scene","stance","active"]) or not (d.stance==0 or d.stance==1 or d.stance==2):return false
 	if not d.clothes is Dictionary or not d.scene is Dictionary or not d.clothes.has_all(defaults.kit.keys()) or not d.scene.has_all(defaults.life.keys()):return false
 	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(g.kit.wet.keys()) or not d.clothes.soles.has_all(g.kit.soles.keys()):return false
 	if not g.kit.valid_condition(d.clothes):return false
+	if defaults.life.fires.size()==11:
+		if not d.scene.fires is Array or not d.scene.timers is Array or not d.get("wild") is Dictionary or not d.wild.get("timers") is Array:return false
+		var legacy=d.version==3 or d.scene.fires.size()<11
+		if legacy and d.scene.timers.size()==4:d.scene.timers.append(0.)
+		if legacy and d.wild.timers.size()==6:d.wild.timers.append_array([0.,0.])
+		if d.wild.timers.size()!=g.wild.BUSHES.size():return false
+		for timer in d.scene.timers+d.wild.timers:
+			if typeof(timer) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(timer) or timer<0.:return false
 	for k in ["dead","timers"]:
 		if not d.scene[k] is Array or d.scene[k].size()!=defaults.life[k].size():return false
-	if not d.scene.fires is Array:return false
+	if not d.scene.fires is Array or not d.scene.drops is Dictionary:return false
 	var count=defaults.life.fires.size()
+	var saved_count=d.scene.fires.size()
+	if count==11:
+		if not preload("res://housing_goods.gd").adapt_hut(d):return false
+	elif saved_count!=count:return false
+	if not d.items.has_all(g.WORLD.keys()):return false
 	if d.scene.has("warmth"):
-		if not d.scene.warmth is Array or d.scene.warmth.size()!=count:return false
+		if not d.scene.warmth is Array or d.scene.warmth.size()!=saved_count:return false
 		for value in d.scene.warmth:
 			if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value) or value<0. or value>1.:return false
-	# Validate the old rows as a unit before adding the empty hearth.
-	var prior=count==10 and d.scene.fires.size()==9 and not d.get("street",{}).has("upper")
-	var canonical_fires=g.life.normalize_stoves(d.scene.fires,9 if prior else count)
+	elif saved_count>=10 and d.version!=3:return false
+	# Validate the original rows as a unit before appending cold hearths.
+	var canonical_fires=g.life.normalize_stoves(d.scene.fires,saved_count)
 	if canonical_fires==null:return false
-	if prior:canonical_fires.append([0.,false,false,false])
-	if not d.scene.drops is Dictionary:return false
 	for id in d.scene.drops:
 		if id not in g.kit.storage or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false
 		for n in d.scene.drops[id]:
@@ -226,5 +237,8 @@ func load_state(d):
 		if not id is String:return false
 		if id!="" and d.items.get(id,"used") in ["used","world"]:return false
 	restored_legacy_stoves=not d.scene.fires.is_empty() and d.scene.fires[0].size()==3
+	for i in range(saved_count,count):
+		canonical_fires.append([0.,false,false,false])
+		if d.scene.has("warmth"):d.scene.warmth.append(0.)
 	d.scene.fires=canonical_fires
 	return true

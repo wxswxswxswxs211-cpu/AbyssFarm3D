@@ -22,11 +22,12 @@ func run():
 	for i in 4:
 		t.press_key(KEY_F3);await physics_frame
 		t.check(absf(s.minute-[s.sunset-25.,1320.,s.sunrise+25.,840.][i])<3.,"F3 "+str(s.minute))
-	for i in 5:
+	var stops=load("res://field_test.gd").STOPS.size()
+	for i in stops:
 		t.press_key(KEY_F4)
 		for m in 8:await physics_frame
 		var pos=load("res://field_test.gd").STOPS[g.season_spot][1]
-		t.check(g.season_spot==(i+1)%5 and g.pawn.is_on_floor() and pos.distance_to(g.pawn.position)<.1,"F4 "+str(i)+" "+str(g.pawn.position))
+		t.check(g.season_spot==(i+1)%stops and g.pawn.is_on_floor() and pos.distance_to(g.pawn.position)<.1,"F4 "+str(i)+" "+str(g.pawn.position))
 		if i==0:t.check(g.life.nearby()==9 and g.kit.shelter,"tour second floor stove in range")
 	t.press_key(KEY_F5);t.press_key(KEY_F9)
 	t.check(not FileAccess.file_exists(g.auto_path()) and not FileAccess.file_exists(g.path_save()),"tour leaves both save slots untouched")

@@ -31,6 +31,7 @@ var overlays={}
 var captions=[]
 var quick=[]
 var radar
+var footing
 var summary_panel
 var plates=[]
 var hovering=""
@@ -116,6 +117,8 @@ func setup(g):
 	radar=preload("res://radar.gd").new()
 	hud.add_child(radar)
 	radar.setup(game)
+	footing=txt(hud,"",39,560,264,28,Pixel.BODY,"cee8ef")
+	outline(footing)
 	prompt=txt(hud,"",183,490,1000,44,Pixel.TITLE,BONE,true);outline(prompt)
 	msg=txt(hud,"",179,594,1008,40,Pixel.TITLE,AMBER,true);outline(msg)
 	help=txt(hud,"Tab   物品与任务      H   视角      Esc   菜单",358,648,650,31,Pixel.BODY,BONE,true);outline(help)
@@ -343,7 +346,7 @@ func redraw_bag():
 	if stove>=0:
 		var s=game.life.stoves[stove]
 		tips.text=("炉火燃烧中    剩余 %d 秒"%ceili(s.f) if s.on else "点燃炉子    放入短枝 → 加木材或树皮 → 点燃")
-		tips.text+="\n引火枝  %s    燃料  %s    火源  %s"%["已放入" if s.kind else "未放入","已放入" if s.loaded else "未放入","就绪" if game.owns("lighter") or game.owns("flip") or (game.wild.twigs>0 and game.wild.bark>0) else "缺少"]
+		tips.text+="\n引火枝  %s    燃料  %s    火源  %s"%["已放入" if s.kind else "未放入","已放入" if s.loaded else "未放入","就绪" if game.life.has_lighter() or (game.wild.twigs>0 and game.wild.bark>0) else "缺少"]
 	if cut_target:tips.text="选择一件制品，制作将消耗手持衣物"
 	if game.inspection:avatar()
 func status():
@@ -352,6 +355,7 @@ func status():
 	pause_msg.text=game.note if game.note_time>0 else "12 号商店    /    站前街"
 	help.visible=game.frames<440 and not game.portrait
 	radar.visible=not game.portrait
+	footing.text=game.terrain.trail.prompt if radar.visible else ""
 	if hud.visible:radar.refresh()
 	if game.inspection:summary_panel.refresh()
 	var show_quick=game.quick.count("")<5 and not game.portrait

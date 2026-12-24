@@ -7,6 +7,28 @@ func run(t):
 	var radar=g.ui.radar
 	var sheet=g.ui.atlas
 	var state=[sheet.northbound,sheet.browse,sheet.region_page,sheet.visible]
+	t.check(NORTH.distance_along(NORTH.HUT_SITE)==187 and NORTH.distance_along(3)==232 and NORTH.distance_along(5)==420,"hut spur leaves bend and residential mileages unchanged")
+	g.pawn.position=NORTH.Hut.DOOR+Vector3(2.,0.,0.)
+	radar.refresh()
+	sheet.region_page=false
+	sheet.show()
+	sheet.page_input(KEY_HOME)
+	await t.wait_frames(2)
+	t.check(sheet.nearest()==NORTH.HUT_SITE and sheet.followed_level()==0 and radar.zoom==8. and radar.house_level==0,"warming hut has indoor radar and a street-level paper map")
+	var stove=g.life.stoves.back()
+	var burning=stove.on
+	stove.on=not burning
+	radar.refresh()
+	t.check(radar.hut_lit==stove.on and radar.hut_stove.on==stove.on,"changing the hut flame refreshes both maps without moving")
+	stove.on=burning
+	radar.refresh()
+	t.check(radar.hut_lit==burning,"radar tracks restored stove state")
+	sheet.page_input(KEY_LEFT)
+	t.check(sheet.browse==2,"previous hut landmark is the pylon")
+	sheet.page_input(KEY_RIGHT)
+	t.check(sheet.browse==NORTH.HUT_SITE,"next after pylon previews west entrance")
+	sheet.page_input(KEY_RIGHT)
+	t.check(sheet.browse==3,"next after hut is the west bend")
 	var door=Vector3(NORTH.DOOR.x,0.,NORTH.DOOR.y)
 	t.check(NORTH.level_at(door+Vector3(0,3.2,.8))==0,"height beside building cannot open an indoor plan")
 	t.check(NORTH.level_at(door+Vector3(-1.12,1.7,-5.7))==1,"jump near bottom step keeps entrance floor")

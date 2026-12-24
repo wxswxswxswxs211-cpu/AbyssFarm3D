@@ -6,6 +6,7 @@ const AXIS=6.5
 const BEND=-219.85
 const WIDTH=3.59
 var ground:ShaderMaterial
+var trail=preload("res://snow_trail.gd").new()
 var pavement:ShaderMaterial
 var verge:MultiMeshInstance3D
 var foliage=[]
@@ -40,7 +41,9 @@ static func drift(p:Vector3)->float:
 		if p.z>BEND:amount*=smoothstep(11.,17.,absf(along+96.))
 	elif along<-14.:
 		amount=smoothstep(-214.,-205.,along)*(1.-smoothstep(-28.,-16.,along))
-		if p.x>AXIS:amount*=smoothstep(5.,10.,absf(along+67.85))
+		if p.x>AXIS:
+			amount*=smoothstep(5.,10.,absf(along+67.85))
+			amount*=smoothstep(3.8,7.,absf(along-preload("res://road_hut.gd").DOOR.z))
 	elif along>32.:
 		amount=smoothstep(32.,42.,along)*(1.-smoothstep(136.,145.,along))
 		if p.x<AXIS:amount*=smoothstep(7.,12.,absf(along-52.))*smoothstep(11.,18.,absf(along-118.))
@@ -144,6 +147,7 @@ func setup(g):
 	var z=g.zone
 	var snow=z.soil.material_override.albedo_texture
 	ground=_material("season_earth")
+	trail.setup(ground)
 	ground.set_shader_parameter("grain",snow)
 	z.soil.position=Vector3.ZERO
 	z.soil.mesh=_land()

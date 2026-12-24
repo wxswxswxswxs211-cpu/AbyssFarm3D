@@ -2,9 +2,13 @@ extends RefCounted
 # World X/Z, in metres. Distances to off-road landmarks are measured to
 # their turnoffs. The last six metres to the front door are on foot.
 const Route=preload("res://south_chart.gd")
+const Hut=preload("res://road_hut.gd")
 const START=Route.START
 const SHELTER=Vector2(13,-67.85)
 const PYLON=Vector2(-7,-147.85)
+const HUT_DOOR=Vector2(Hut.DOOR.x,Hut.DOOR.z)
+const HUT_STOVE=Vector2(Hut.STOVE.x,Hut.STOVE.z)
+const HUT_TURN=Vector2(START.x,HUT_DOOR.y)
 const BEND=Vector2(6.5,-219.85)
 const STACK=Vector2(-96,-208)
 const END=Vector2(-181.5,-219.85)
@@ -15,9 +19,12 @@ const STAIRS=Rect2(-1.87,-10.05,1.5,5.)
 const EAST_ENTRY=Vector2(2.2,-8.9)
 const NORTH=Rect2(-21,-246,55,226)
 const WEST=Rect2(-208,-246,188,52)
-const SITES=[START,SHELTER,PYLON,BEND,STACK,END]
-const LABELS=["站前街","候车亭","输电塔","西行路口","供暖烟囱","居民楼"]
-const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vector2(STACK.x,BEND.y),END]
+# Keep landmark IDs stable. The new spur lies between sites 2 and 3.
+const HUT_SITE=6
+const ORDER=[0,1,2,HUT_SITE,3,4,5]
+const SITES=[START,SHELTER,PYLON,BEND,STACK,END,HUT_DOOR]
+const LABELS=["站前街","候车亭","输电塔","西行路口","供暖烟囱","居民楼","林务暖屋"]
+const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vector2(STACK.x,BEND.y),END,HUT_TURN]
 
 static func distance_along(i):
 	var p=SURVEY[i]
@@ -67,6 +74,17 @@ static func draw(c,where:Vector2,paper:bool,level:=1):
 			for side in [-1,1]:
 				var diag=Vector2(3,3*side)
 				c.draw_line(PYLON-diag,PYLON+diag,ink,.26)
+		if absf(where.y-HUT_DOOR.y)<39:
+			var path=Route.RETURN_INK if paper else Color("a7eed0")
+			c.draw_rect(Hut.PORCH,yard)
+			c.draw_rect(Hut.PORCH,ink,false,.18)
+			c.draw_line(HUT_TURN+Vector2(3.4,0),HUT_DOOR,road,1.8)
+			c.draw_dashed_line(HUT_TURN+Vector2(3.4,0),HUT_DOOR,path,.3,.7)
+			Route.arrow(c,HUT_DOOR-Vector2(2.9,0),Vector2.RIGHT,path,road)
+			c.draw_rect(Hut.BOUNDS,ink)
+			c.draw_rect(Hut.BOUNDS.grow(-.3),yard)
+			c.draw_rect(Rect2(HUT_DOOR-Vector2(.4,.8),Vector2(.9,1.6)),road)
+			c.draw_rect(Rect2(HUT_STOVE-Vector2(.45,.65),Vector2(.9,1.3)),ink)
 		if where.y>-40:
 			for segment in [[-15,4.6],[8.4,15]]:
 				c.draw_line(Vector2(segment[0],-10.67),Vector2(segment[1],-10.67),ink,.21)

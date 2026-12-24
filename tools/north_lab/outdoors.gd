@@ -1,6 +1,8 @@
 extends Node3D
-const TREES=[Vector3(7.45,0,6.246),Vector3(9.28,0,16.98),Vector3(13.46,0,16.98),Vector3(17.45,0,16.98)]
-const BUSHES=[Vector3(8.03,0.,7.8),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27)]
+const STUMP=Vector3(16.35,0.,-171.21)
+const TREES=[Vector3(7.45,0,6.246),Vector3(9.28,0,16.98),Vector3(13.46,0,16.98),Vector3(17.45,0,16.98),STUMP]
+const BUSHES=[Vector3(8.03,0.,7.8),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27),
+	Vector3(13.85,0.,-172.37),Vector3(14.15,0.,-177.32)]
 const TYPES=["apple","pear","prune","plum"]
 const NAMES=["苹果","梨","西梅","李子"]
 var clocks={}
@@ -39,6 +41,10 @@ func grow(owner):
 		z.put("bush02" if i%2 else "bush01_winter",p.x,p.z,.934,-.034,i*.42)
 		found.append(0.)
 	z.put("stump",8.23,5.24,.621)
+	# The GLB bounds include wide, low roots. Only the trunk should
+	# obstruct movement or the eye-to-log pickup ray.
+	z.put("stump",STUMP.x,STUMP.z,.64,-.04,.73)
+	z.collide(z,STUMP+Vector3.UP*.292,Vector3(.72,.584,.72)).set_meta("surface","wood")
 	z.put("rock",10.17,17.27,.568)
 	for i in 19:
 		if absf(-26.8+i*2.81-6.5)<4.5:continue
@@ -105,7 +111,7 @@ func nearest():
 		var p=BUSHES[i]+Vector3.UP*.69
 		if found[i]<=0 and p.distance_to(g.eye())<2.01 and forward.dot(g.cam.position.direction_to(p))>.82:return "bush"+str(i)
 	for p in TREES:
-		if p.distance_to(g.pawn.position)<1.54:return "bark"
+		if p.distance_to(g.pawn.position)<1.54 and (p!=STUMP or g.cast(g.eye(),p+Vector3.UP*.89).is_empty()):return "bark"
 	return ""
 func near_camp():
 	return fuel>0. and camp.position.distance_to(g.pawn.position)<2.2
@@ -133,7 +139,7 @@ func stack():
 	if fuel==0.:
 		if twigs<2:g.notify("建立火堆需要两根短树枝");return
 		var site=g.pawn.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*1.266
-		if g.inside() or g.life.enclosed() or absf(site.y)>.12 or (absf(site.x)<4.49 and absf(site.z)<4.43) or not g.cast(g.eye(),site+Vector3.UP*.2).is_empty():
+		if g.inside() or g.life.enclosed() or g.kit.covered_pixel(site) or absf(site.y)>.12 or (absf(site.x)<4.49 and absf(site.z)<4.43) or not g.cast(g.eye(),site+Vector3.UP*.2).is_empty():
 			g.notify("请在户外平坦空地堆放");return
 		site.y=.052;camp.position=site
 	elif not near_camp():g.notify("请回到已有火堆添柴");return
@@ -142,7 +148,7 @@ func stack():
 	g.notify("火堆   "+str(ceili(fuel))+" 秒    F  点燃或熄灭")
 func spark():
 	if not near_camp():g.notify("先在身前堆放树枝，或走近已有火堆");return
-	if not burning and not (g.owns("flip") or g.owns("lighter")):
+	if not burning and not g.life.has_lighter():
 		if bark==0 or twigs==0:g.notify("需要打火机，或一份树皮和一根短枝");return
 		bark-=1;twigs-=1
 	burning=not burning;refresh_camp()

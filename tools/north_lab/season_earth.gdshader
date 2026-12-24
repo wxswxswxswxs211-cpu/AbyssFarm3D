@@ -4,6 +4,9 @@ render_mode cull_disabled;
 uniform sampler2D grain : source_color, repeat_enable, filter_nearest_mipmap;
 uniform float depth_m;
 uniform float wetness;
+uniform sampler2D sole_map : repeat_disable, filter_linear;
+uniform vec3 sole_area;
+uniform bool imprints = false;
 uniform int season;
 varying vec2 patch_uv;
 varying float bank;
@@ -38,6 +41,13 @@ void fragment(){
 	float cover = smoothstep(.0,.086,depth_m* (1.0+.48*bank) - .079*(1.-clump) - .012*(1.-dirt));
 	vec3 snow = vec3(.69,.74,.78) * (.086+.86*dirt+.101*grit) * (.74+.28*moss);
 	snow *= 1.+bank*.22;
+	if(imprints && cover>.01) {
+		vec2 at=(p-sole_area.xy)*sole_area.z+.5;
+		if (all(greaterThan(at,vec2(.0))) && all(lessThan(at,vec2(1.)))) {
+			vec2 sole=texture(sole_map,at).rg;
+			snow*=1.+.31*sole.g-vec3(.76,.685,.58)*sole.r;
+		}
+	}
 	ALBEDO=mix(soil,snow,cover);
 	ROUGHNESS=mix(.95-.27*wetness,.87,cover);
 	vec3 face=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
