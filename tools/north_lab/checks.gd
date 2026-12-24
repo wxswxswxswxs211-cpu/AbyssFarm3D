@@ -310,6 +310,7 @@ func run(owner):
 	await preload("res://wall_checks.gd").new().run(self)
 	await preload("res://step_checks.gd").run(self)
 	await preload("res://field_checks.gd").new().run(self)
+	await preload("res://south_checks.gd").new().run(self)
 	await preload("res://outbreak_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
@@ -335,6 +336,15 @@ func survival_checks():
 	press_key(KEY_M)
 	check(play.atlas and room.atlas.visible and not room.atlas.region_page,"paper opens on the street")
 	check(not room.hud.visible,"paper suppresses minimap and weapons on the opening frame")
+	var chart=room.atlas
+	var fixed_location=g.pawn.position
+	var origin_site=chart.nearest()
+	press_key(KEY_LEFT)
+	check(chart.browse==posmod(origin_site-1,5) and not chart.region_page,"local map previous landmark")
+	for n in 5:press_key(KEY_RIGHT)
+	check(chart.browse==posmod(origin_site-1,5) and g.pawn.position==fixed_location,"five landmark pages never teleport the player")
+	press_key(KEY_HOME)
+	check(chart.browse==-1 and chart.here()==Vector2(fixed_location.x,fixed_location.z),"map returns to player with Home")
 	press_key(KEY_PAGEDOWN)
 	check(play.atlas and room.atlas.region_page,"regional insert is available after pickup")
 	var regional_index=room.atlas.regional

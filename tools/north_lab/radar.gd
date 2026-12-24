@@ -4,11 +4,13 @@ const Pixel = preload("res://pixel.gd")
 const MAP = Vector2(220,116)
 const HERE = Vector2(110,65)
 const INK = Color("101522")
+const Route=preload("res://south_chart.gd")
 const COLORS = [Color("71edbc"),Color("ffe279"),Color("76d7ff"),Color("ffad81")]
 const NAMES = ["生命","体力","水分","饱腹"]
 var game
 var expanded=false
 var blocks=[]
+var freight=[]
 var trees=[]
 var detail:StyleBoxFlat
 var origin=Vector2.ZERO
@@ -36,7 +38,8 @@ func setup(g,inventory=false):
 			var id=String(node.get_meta("street_asset",""))
 			if id.begins_with("Building") or id.begins_with("Cargo") or id.begins_with("busstop") or id.begins_with("car"):
 				var footprint=node.transform*g.zone.bounds(node)
-				blocks.append(Rect2(xz(footprint.position),xz(footprint.size)))
+				var plots=freight if node.position.z>31. else blocks
+				plots.append(Rect2(xz(footprint.position),xz(footprint.size)))
 			elif id.begins_with("tree") or id.begins_with("pine"):
 				trees.append(xz(node.position))
 	refresh()
@@ -52,7 +55,7 @@ func refresh():
 	var next=xz(game.pawn.position)
 	var site=xz(game.wild.camp.position)
 	var active=game.wild.fuel>0
-	var scale_to=8.0 if game.inside() else 4.0
+	var scale_to=8.0 if game.inside() or Route.HALL.has_point(next) else 4.0
 	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active:return
 	origin=next
 	heading=game.yaw
@@ -73,7 +76,7 @@ func block(r:Rect2,fill:Color):
 func plan():
 	draw_rect(Rect2(Vector2.ZERO,MAP),Color("131c28ec"))
 	draw_set_transform(HERE-origin.rotated(heading)*zoom,heading,Vector2.ONE*zoom)
-	draw_rect(Rect2(-31,-21,62,52),Color("2c3c40df"))
+	draw_rect(Route.BOUNDS,Color("2c3c40df"))
 	for pt in trees:
 		if pt.distance_squared_to(origin)<1250:
 			draw_circle(pt,.95,Color("355650"))
@@ -92,6 +95,7 @@ func plan():
 		draw_line(Vector2(i*3.,12.15),Vector2(i*3.+1.44,12.15),Color("837f80"),.22)
 	for x in [-19.5,19.5]:
 		for i in 5:draw_rect(Rect2(x-.5,9.4+i*1.25,1.,.6),Color("ede9de"))
+	if origin.y>-21:Route.south(self,freight,false)
 	for r in blocks:
 		block(r,Color("777782") if r.size.y>3 else Color("49536a"))
 	block(Rect2(-4.05,-4.,8.1,8.),Color("9e918b"))
@@ -99,7 +103,7 @@ func plan():
 	for i in 6:draw_line(Vector2(-1.62,4.2+i*.52),Vector2(-.34,4.2+i*.52),INK,.18)
 	draw_rect(Rect2(1.36,3.73,1.37,3.71),Color("e6d9c9"))
 	draw_line(Vector2(-15,-10.67),Vector2(15,-10.67),Color("9c9289"),.2)
-	draw_line(Vector2(5.85,18.4),Vector2(18.3,18.4),Color("9c9289"),.2)
+	draw_line(Vector2(9.95,18.4),Vector2(18.3,18.4),Color("9c9289"),.2)
 	if zoom>4:
 		for shelf in [Rect2(-3.8,-3.73,1.,6.4), Rect2(.66,-.82,2.08,1.04),Rect2(-.16,-3.73,1.,.59)]:
 			draw_rect(shelf,Color("514b54"))
@@ -112,6 +116,10 @@ func plan():
 	if camp_exists:pin(camp_at,"fire",Color("ff975e") if fire_on else Color("cbc4af"))
 	if zoom<8:pin(Vector2.ZERO,"shop",Color("f9d890"))
 	pin(Vector2(-7.2,17.859),"stop",Color("f4ede3"))
+	pin(Route.POST.get_center(),"post",Color("ffcb8f"))
+	pin(Route.TOWER,"tower",Color("d7e0e3"))
+	pin(Route.YARD,"yard",Color("ffcb8f"))
+	pin(Route.HALL.get_center(),"station",Color("ffcb8f"))
 	draw_circle(edge,8,INK)
 	draw_string(Pixel.face(),edge.round()+Vector2(-3,4),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 	poly(HERE,[0,-11,9,9,0,6,-9,9],INK)
@@ -135,6 +143,18 @@ func pin(point:Vector2,kind:String,col:Color):
 	occupied.append(p)
 	draw_circle(p,8,INK)
 	match kind:
+		"post":
+			draw_line(p+Vector2(-4,3),p+Vector2(4,-3),col,3.)
+			draw_line(p+Vector2(-4,-3),p+Vector2(-4,5),col,2.)
+		"station":
+			for i in [-1,1]:draw_line(p+Vector2(3*i,-5),p+Vector2(3*i,5),col,1.5)
+			for i in [-3,0,3]:draw_line(p+Vector2(-5,i),p+Vector2(5,i),col,1.5)
+		"tower":
+			poly(p,[-5,-5,5,-5,5,-1,0,2,-5,-1],col)
+			draw_line(p,p+Vector2(0,5),col,2.)
+		"yard":
+			draw_rect(Rect2(p-Vector2(5,4),Vector2(10,8)),col)
+			for i in [-2,2]:draw_line(p+Vector2(i,-3),p+Vector2(i,3),INK,1.5)
 		"well":droplet(p,col)
 		"shop":poly(p,[-6,0,0,-5,6,0,4,0,4,4,1,4,1,1,-1,1,-1,4,-4,4,-4,0],col)
 		"stop":

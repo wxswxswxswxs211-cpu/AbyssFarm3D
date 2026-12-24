@@ -258,25 +258,28 @@ func street():
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
-	box(Vector3(0,-.12,0),Vector3(240,.2,240),"d0d4cc","snow")
-	var ground=collide(self,Vector3(0,-.28,0),Vector3(240,.56,240))
+	box(Vector3(0,-.12,86),Vector3(240,.2,416),"d0d4cc","snow")
+	var ground=collide(self,Vector3(0,-.28,86),Vector3(240,.56,416))
 	ground.set_meta("surface","earth")
 	ground.set_meta("impact_depth",.214)
 	ground.set_meta("impact_offset",.052)
-	for pair in [[0,31,64,1],[0,-21,64,1],[-31,5,1,56],[31,5,1,56]]:
+	for pair in [[0,193,64,1],[0,-21,64,1],[-31,86,1,216],[31,86,1,216]]:
 		collide(self,Vector3(pair[0],2,pair[1]),Vector3(pair[2],6,pair[3])).set_meta("surface","boundary")
 	var rng=RandomNumberGenerator.new();rng.seed=771
 	preload("res://skyline.gd").build(self)
 	for i in 137:
 		var x=rng.randf_range(-53,53)
 		var z=rng.randf_range(-41,49)
-		if abs(x)<31 and z>-14 and z<30:continue
+		if abs(x)<31 and z>-14:
+			if z>=30:rng.randf();rng.randf()
+			continue
 		put("tree5" if i%2 else "tree12",x,z,rng.randf_range(6,13),-.12,rng.randf_range(-PI,PI))
 	for i in range(-8,9):
 		var rd=make_asset("road")
 		add_child(rd)
 		rd.rotation.y=PI2;rd.scale=Vector3(1.54,.61,1.236);rd.position=Vector3(i*4.89,.001,12.15)
 		for side in [1,-1]:
+			if side==1 and i==1:continue
 			box(Vector3(i*4.89,.036,12.15+side*3.65),Vector3(4.88,.129,.19),"8a887e","concrete")
 		if i%3==0:
 			var x=4.89*i
@@ -308,7 +311,7 @@ func street():
 		var width=bounds(gate).size.x
 		gate.position=Vector3((i-4)*width,-.016,-10.67)
 		collide(gate,UP*.91,Vector3(width,1.83,.145))
-	for i in 6:
+	for i in range(2,6):
 		var gate=put("wooden_fence_broken" if i==3 else "wooden_fence_closed",0,0,1.135)
 		gate.position=Vector3(6.91+i*2.06,-.02,18.4)
 		collide(gate,UP*.55,Vector3(2.05,1.135,.14))
@@ -326,6 +329,7 @@ func street():
 		var p=Vector3(x,-.045,rng.randf_range(4.56,7.49))
 		if Vector2(p.x-5.15,p.z-6.12).length()<.93 or (x>-.3 and x<3.7):continue
 		put(["tree7","tree3","tree4","tree10"][i%4],x,p.z,rng.randf_range(.143,.42),p.y,rng.randf_range(0,TAU))
+	preload("res://south_line.gd").build(self)
 	daylight(false)
 func shop():
 	var home=make_asset("home")

@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3H · 南线货运站
+
+正常游戏从公交站东侧向南走 156 米，经过检查岗、水塔和货场，到候车厅按 F 开门。拿到纸图后按 M 查看南线，方向键预览五个地标，Home 跟随人物，PgUp / PgDn 切换区域图。西侧车辙通回站前街。[本轮路线、实景与回归](../../docs/北岸P3H南线货运站.md)
+
 ## P3G · 街区遭遇
 
 [战斗练习](E:/codex/AbyssFarm3D/builds/TISHINA_P3G_Encounter/街区遭遇.cmd) 使用 `-- --range --outbreak`。F6 轮换五种遭遇，F7 重试。[角色试穿](E:/codex/AbyssFarm3D/builds/TISHINA_P3G_Encounter/角色试穿.cmd) 使用 `-- --fitting`。两者均隔离正常存档。见[角色修复和战斗测试](../../docs/北岸P3G街区遭遇.md)。

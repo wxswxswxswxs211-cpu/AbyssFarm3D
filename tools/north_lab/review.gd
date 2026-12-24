@@ -125,6 +125,8 @@ func _ready():
 	add_child(guns);guns.setup(self)
 	add_child(life);life.setup(self)
 	zone.loft.stock(self)
+	street.add_hall()
+	preload("res://south_line.gd").stock(self)
 	for id in WORLD:
 		var entry=WORLD[id]
 		drops[id]=item(id,zone,entry[2],entry[3])
@@ -397,7 +399,7 @@ func use(id):
 			return
 		if inspection:toggle_bag()
 		sequence("snack",id);show_prop(id)
-	elif id in ["kit","pills","meds_loft"]:
+	elif id in ["kit","pills"] or id.begins_with("meds_"):
 		if hp>=100:
 			if inspection:ui.tips.text="当前生命已满。"
 			return
@@ -523,7 +525,7 @@ func timeline(dt):
 				else:food=mini(100,food+(18 if wild.state(id)==1 else 11));consume(id)
 				notify("已吃掉 "+WORLD[id][0])
 			"present":
-				if id in ["kit","pills","meds_loft"]:
+				if id in ["kit","pills"] or id.begins_with("meds_"):
 					hp=mini(100,hp+(35 if id=="kit" else 12));consume(id);notify("生命 "+str(hp))
 			"eat":
 				life.sound(id);food=mini(100,food+26);goals[4]=true
@@ -741,7 +743,7 @@ func action_hint(target):
 		"well":return "F    压井取水"
 		"bark":return "F    砍取木材" if active=="axe" else "F    收集树皮"
 	if target.begins_with("home:"):
-		return "F    关门" if street.doors[int(target.get_slice(":",1))].open else "F    开门"
+		return "F    关门" if street.panel_for(int(target.get_slice(":",1))).open else "F    开门"
 	if target!="":return "F    取长树枝" if target.begins_with("bush") else "F    拿取   "+label(target)
 	var index=life.nearby()
 	if index>=0:

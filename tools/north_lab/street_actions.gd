@@ -2,6 +2,7 @@ extends RefCounted
 # Player-created drops and house doors belong to this street only.
 var g
 var doors=[]
+var hall={}
 var dropped={}
 var cabin_loot=[]
 var last_weapon=""
@@ -13,7 +14,7 @@ var free_look=false
 func setup(game):
 	g=game
 
-func add_door(room):
+func build_panel(room):
 	var door=StaticBody3D.new()
 	door.set_meta("surface","wood")
 	room.add_child(door)
@@ -29,7 +30,19 @@ func add_door(room):
 	for x in [.105,1.249]:
 		g.zone.box(Vector3(x,1.22,0),Vector3(.094,2.38,.125),"453a31","wood",false,door)
 	g.zone.box(Vector3(1.18,1.11,0),Vector3(.18,.048,.22),"c5a46b","steel",false,door)
-	doors.append({"body":door,"open":false})
+	return {"body":door,"open":false}
+
+func add_hall():
+	var jamb=Node3D.new()
+	g.zone.add_child(jamb)
+	jamb.position=Vector3(18.,0.,157.5)
+	jamb.rotation.y=PI
+	hall=build_panel(jamb)
+	for side in [-1.,1.]:
+		g.zone.box(Vector3(18.+side*.719,1.219,154.),Vector3(.067,2.439,.15),"604e40","wood",true)
+
+func add_door(room):
+	doors.append(build_panel(room))
 	# Fixed IDs keep each house looted across a save. Use the same kit and meshes as the shop.
 	var i=cabin_loot.size()
 	var id=["can_house0","gauze_house1","log_house2","can_house3","log_house4","gauze_house5","can_house6","log_house7","gauze_house8"][i]
@@ -43,9 +56,12 @@ func add_door(room):
 		g.kit.add(id,tin[0],tin[1],tin[3],"world",room.to_global(Vector3(-2.13,.838,.095)))
 		g.opened[id]=false
 
+func panel_for(index):
+	return doors[index] if index<doors.size() else hall
+
 func door_target():
-	for i in doors.size():
-		var door=doors[i].body
+	for i in doors.size()+1:
+		var door=panel_for(i).body
 		if door.global_position.distance_squared_to(g.pawn.position)>13.:continue
 		var point=door.to_global(Vector3(.79,1.16,0))
 		if g.eye().distance_to(point)>2.42:continue
@@ -55,12 +71,13 @@ func door_target():
 
 func turn_door(key):
 	if key!=door_target():return
-	var panel=doors[int(key.get_slice(":",1))]
+	var panel=panel_for(int(key.get_slice(":",1)))
 	panel.open=not panel.open
 
 func tick_doors(dt):
 	g.zone.loft.tick(g,dt)
-	for panel in doors:
+	for i in doors.size()+1:
+		var panel=panel_for(i)
 		var door=panel.body
 		var goal=1.54 if panel.open else 0.
 		if is_equal_approx(door.rotation.y,goal):continue
@@ -156,11 +173,12 @@ func leaning_eye():
 func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
-	return {"doors":states,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
+	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
 	if not g.zone.loft.adapt_save(d):return false
+	if not preload("res://south_line.gd").adapt(d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:
@@ -192,6 +210,9 @@ func restore(d):
 	for id in dropped:
 		g.drops[id].position=g.WORLD[id][2]
 	var street=d.get("street",{})
+	var entrance=street.get("hall",[false,0.])
+	hall.open=entrance[0]
+	hall.body.rotation.y=entrance[1]
 	var loft=street.get("loft",[false,0.])
 	g.zone.loft.opened=loft[0]
 	g.zone.loft.door.rotation.y=loft[1]

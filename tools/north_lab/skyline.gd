@@ -8,16 +8,18 @@ static func build(z):
 	rng.seed=4890
 	for band in 2:
 		var points=[]
-		for i in 76:
-			var a=TAU*i/76.
+		# Sweep the two mountain belts around the entire valley. Building
+		# only a ring at the shop placed its south face across the new road.
+		for i in 120:
+			var a=TAU*i/120.
 			var r=55.+band*25.+rng.randf_range(-4.,4.)
 			var h=10.+band*12.+4.*cos(a*7.+band)+3.8*sin(a*4.)+rng.randf_range(-2.,2.)
-			points.append(Vector3(r*sin(a),h,r*cos(a)))
-		for i in 76:
+			points.append(Vector3(r*sin(a),h,86.+(r+101.)*cos(a)))
+		for i in points.size():
 			var a=points[i]
-			var b=points[(i+1)%76]
-			var c=Vector3(b.x*.77,-2.,b.z*.77)
-			var d=Vector3(a.x*.77,-2.,a.z*.77)
+			var b=points[(i+1)%points.size()]
+			var c=Vector3(b.x*.87,-2.,86.+(b.z-86.)*.95)
+			var d=Vector3(a.x*.87,-2.,86.+(a.z-86.)*.95)
 			for v in [a,b,c,a,c,d]:ridges.add_vertex(v)
 	ridges.generate_normals()
 	var ridge=MeshInstance3D.new()
@@ -30,10 +32,10 @@ static func build(z):
 	var steel=[]
 	var cable=[]
 	for x in [-37.,37.]:
-		for n in 3:
+		for n in 8:
 			var p=Vector3(x,0.,-28.+n*35.)
 			tower(steel,p)
-			if n==2:continue
+			if n==7:continue
 			for h in [12.,16.]:
 				for side in [-1.,1.]:
 					var start=p+Vector3(side*(5.1 if h==12. else 4.1),h-.6,0.)

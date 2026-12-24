@@ -46,6 +46,7 @@ func move(g,dt):
 	var old_angle=body.floor_max_angle
 	var delta=body.velocity.slide(UP)*dt
 	var stepping=body.is_on_floor() and not g.jumped and body.velocity.y<=0. and g.lock==""
+	var resting=false
 	var limit=.095 if g.play.stance==2 else MAX_RISE
 	if stepping and delta.length_squared()>.000001:
 		var lift=_rise(body,delta,limit)
@@ -62,9 +63,17 @@ func move(g,dt):
 				body.floor_max_angle=deg_to_rad(88.)
 	# On release, preserve a validated edge contact while the player is
 	# stationary there. Moving away, jumping or teleporting invalidates it.
-	elif body.is_on_floor() and not g.jumped and body.velocity.y<=0. and delta.length_squared()<=.000001 and start.distance_squared_to(_lip_position)<.000001:
+	elif stepping and delta.length_squared()<=.000001 and start.distance_squared_to(_lip_position)<.000001:
 		body.floor_max_angle=deg_to_rad(88.)
+		resting=body.get_floor_normal().y<.71
 	body.move_and_slide()
+	# Gravity projects a small horizontal correction onto the rounded edge
+	# of the capsule. Only cancel that drift while the same step still
+	# supports the idle body. Input, a jump or losing contact releases it.
+	if resting and body.is_on_floor() and body.get_floor_normal().y<.71 and body.global_position.distance_squared_to(start)<.0001:
+		if body.get_slide_collision_count()>0 and body.get_slide_collision(0).get_collider() is StaticBody3D:
+			body.global_position=start
+			body.velocity=Vector3.ZERO
 	_lip_position=body.global_position if body.is_on_floor() and body.floor_max_angle>old_angle else Vector3.INF
 	body.floor_snap_length=old_snap
 	body.floor_max_angle=old_angle

@@ -1,6 +1,6 @@
 extends Node3D
 const TREES=[Vector3(7.45,0,6.246),Vector3(9.28,0,16.98),Vector3(13.46,0,16.98),Vector3(17.45,0,16.98)]
-const BUSHES=[Vector3(6.72,0.,7.72),Vector3(7.41,0.,16.97),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27)]
+const BUSHES=[Vector3(6.72,0.,7.72),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27)]
 const TYPES=["apple","pear","prune","plum"]
 const NAMES=["苹果","梨","西梅","李子"]
 var clocks={}
