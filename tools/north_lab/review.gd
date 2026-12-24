@@ -6,7 +6,7 @@ const START=Vector3(2.045,.04,9.19)
 const GLOVE="glove"
 const MASK="mask"
 const BINS=["p0","p1","p2","p3","p4","p5","p6","p7","p8","p9","p10","p11","p12","p13","p14","p15","p16","p17","p18","p19","p20","p21","p22","p23"]
-const WATER=["pet","glass","flask"]
+const WATER=["pet","glass","flask","pet_flat"]
 const CUP_ITEMS=["opener","flask","cap","flip"]
 var wild=preload("res://outdoors.gd").new()
 var looks=preload("res://looks.gd").new()
@@ -88,7 +88,7 @@ var initial_yaw=0.
 var initial_pitch=0.
 var hydration=41
 var chosen=""
-var loads={"pet":false,"glass":false,"flask":false}
+var loads={"pet":false,"glass":false,"flask":false,"pet_flat":false}
 var opened={"can_a":false,"can_b":false,"can_c":false}
 var motion=JSON.parse_string(FileAccess.get_file_as_string("res://art/motion.json"))
 var frames=0
@@ -126,6 +126,7 @@ func _ready():
 	add_child(life);life.setup(self)
 	zone.loft.stock(self)
 	street.add_hall()
+	street.add_flat()
 	preload("res://south_line.gd").stock(self)
 	street.locker.setup(self)
 	for id in WORLD:
@@ -261,7 +262,8 @@ func near(id):
 	if id in street.locker.HIDDEN and id not in street.dropped:reach=2.16
 	return eye().distance_to(dest)<reach and cast(eye(),dest).is_empty()
 func focused():
-	if pawn.position.distance_to(zone.STAND)<1.65 and -cam.global_basis.z.dot(cam.position.direction_to(zone.WELL+Vector3.UP))>.5:return "well"
+	var pump=zone.nearby_pump(pawn.position)
+	if pump and -cam.global_basis.z.dot(cam.position.direction_to(pump.point+Vector3.UP))>.5:return "well"
 	var best=""
 	var limit=.0
 	for id in WORLD:
@@ -382,8 +384,9 @@ func pose(dt):
 	arms.position=Vector3(.0,-1.425+.48*down,-.165)
 func eat(id):
 	if lock!="" or not id.begins_with("can") or not owns(id):return
-	if not opened[id] and not (owns("opener") or owns("opener_yard")):
+	if not opened[id] and not (owns("opener") or owns("opener_yard") or owns("opener_flat")):
 		var hint="罐头还没开，找找货场库房的办公桌" if pawn.position.z>80. else "罐头还没开，去后墙的木柜找开罐器"
+		if pawn.position.z< -25.:hint="罐头还没开，找找 14 号楼的客厅茶几"
 		if inspection:ui.tips.text=hint
 		notify(hint)
 		return
@@ -425,7 +428,7 @@ func use(id):
 			sequence("drink",id);show_prop(id)
 		else:
 			chosen=id
-			notify("已选 "+label(id)+"，到商店外右侧压水井按 F")
+			notify("已选 "+label(id)+("，到 14 号楼对面压水井按 F" if pawn.position.z< -97. else "，到商店外右侧压水井按 F"))
 			if inspection:ui.tips.text=note
 	elif WORLD[id][1]=="opener":preview(id)
 	elif id=="torch" and slots[id]=="belt":
@@ -454,15 +457,17 @@ func preview(id):
 	notify(label(id),1.17)
 func refill():
 	var vessel=""
-	for id in [chosen,"pet","glass","flask"]:
+	for id in [chosen]+WATER:
 		if id in WATER and owns(id) and not loads[id]:vessel=id;break
 	if vessel=="":
-		notify("需要一个空容器，去商店找瓶子或水壶")
+		notify("需要一个空容器，找找 14 号楼餐桌" if pawn.position.z< -97. else "需要一个空容器，去商店找瓶子或水壶")
 		return false
-	if pawn.position.distance_to(zone.STAND)>1.65 or not cast(eye(),zone.STAND+Vector3.UP).is_empty():
+	var pump=zone.nearby_pump(pawn.position)
+	if not pump or not cast(eye(),pump.spot+Vector3.UP).is_empty():
 		notify("站在压杆前的空地上取水")
 		return false
 	if not sequence("fill",vessel):return false
+	zone.select_pump(pump)
 	origin=pawn.position;initial_yaw=yaw;initial_pitch=pitch
 	show_prop(vessel)
 	return true
@@ -498,7 +503,7 @@ func timeline(dt):
 	elapsed+=dt;play.timed()
 	if lock=="fill":
 		var alpha=smoothstep(0.,.54,elapsed)
-		pawn.position=origin.lerp(zone.STAND,alpha);yaw=lerp_angle(initial_yaw,0.,alpha)
+		pawn.position=origin.lerp(zone.fill_spot,alpha);yaw=lerp_angle(initial_yaw,0.,alpha)
 		pitch=lerpf(initial_pitch,-.245,alpha);pawn.rotation.y=yaw
 	if event!="" and elapsed>=({"reach":.21,"take":.412,"eat":1.233,"open_can":1.74,"fill":2.67,"drink":1.31,"present":.93,"snack":.95}[lock]):
 		var id=event;event=""

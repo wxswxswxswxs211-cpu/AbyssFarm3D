@@ -1,6 +1,7 @@
 extends Control
 
 const Route=preload("res://south_chart.gd")
+const North=preload("res://housing_chart.gd")
 const INK=Color("253c38")
 const RED=Color("983d2a")
 const NAVY=Color("135577")
@@ -16,6 +17,7 @@ var regional=preload("res://north_index.gd").new()
 var inset=Control.new()
 var center=Vector2.ZERO
 var browse=-1
+var northbound=false
 
 func _ready():
 	inset.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -28,9 +30,13 @@ func _ready():
 
 func _opened():
 	if visible:
-		browse=-1
+		_follow()
 		inset.visible=not region_page
 		queue_redraw()
+
+func _follow():
+	browse=-1
+	northbound=here().y < -7.
 
 func page_input(key):
 	if key in [KEY_PAGEUP,KEY_PAGEDOWN]:
@@ -39,8 +45,13 @@ func page_input(key):
 	elif key in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var move=-1 if key in [KEY_UP,KEY_LEFT] else 1
 		if region_page:regional.step(move)
-		else:browse=posmod((nearest() if browse<0 else browse)+move,SITES.size())
-	elif key==KEY_HOME and not region_page:browse=-1
+		else:
+			var count=North.SITES.size() if northbound else SITES.size()
+			browse=posmod((nearest() if browse<0 else browse)+move,count)
+	elif key==KEY_HOME and not region_page:_follow()
+	elif key==KEY_END and not region_page:
+		northbound=not northbound
+		browse=0
 	else:return
 	queue_redraw()
 
@@ -48,8 +59,10 @@ func here():
 	return Vector2(game.pawn.position.x,game.pawn.position.z)
 func nearest():
 	var pick=0
-	for i in range(1,SITES.size()):
-		if absf(here().y-SITES[i].y)<absf(here().y-SITES[pick].y):pick=i
+	var stops=North.SITES if northbound else SITES
+	var pos=here()
+	for i in range(1,stops.size()):
+		if pos.distance_squared_to(stops[i])<pos.distance_squared_to(stops[pick]):pick=i
 	return pick
 
 func overview(at):
@@ -75,23 +88,38 @@ func _draw():
 		regional.paint(self)
 		return
 	var focus=nearest() if browse<0 else browse
-	var z=here().y if browse<0 else SITES[focus].y
-	center=Vector2(0,clampf(z,2.5,169.5))
+	var stops=North.SITES if northbound else SITES
+	var names=North.LABELS if northbound else LABELS
+	var target=here() if browse<0 else stops[focus]
+	center=target if northbound else Vector2(0,clampf(target.y,2.5,169.5))
 	inset.queue_redraw()
 	draw_rect(Rect2(0,0,1366,768),Color("101915be"))
 	draw_rect(Rect2(123,56,1136,674),Color("0b0f0d80"))
 	draw_rect(Rect2(115,48,1136,674),Color("d0c5a4"))
 	draw_rect(Rect2(134,64,1098,642),INK,false,2)
 	draw_rect(Rect2(134,64,1098,55),INK)
-	tag(152,100,"北岸   /   南线铁路",PALE,24)
-	tag(423,98,"СЕВЕРНЫЙ БЕРЕГ     •     ЮЖНАЯ ЛИНИЯ",Color("b8c9b9"),15)
-	tag(1041,100,"01   /   02",PALE,20)
-	tag(154,150,"南线全程     156 m",RED,18)
-	tag(463,150,LABELS[focus]+"   /   "+("当前位置" if browse<0 else "地标详图"),INK,18)
-	var length=roundi(here().distance_to(Route.END))
-	tag(992,149,"距货运站直线  %d m"%length,NAVY,15)
+	tag(152,100,"北岸   /   北线住宅区" if northbound else "北岸   /   南线铁路",PALE,24)
+	var line="ЖИЛОЙ КВАРТАЛ" if northbound else "ЮЖНАЯ ЛИНИЯ"
+	tag(423,98,"СЕВЕРНЫЙ БЕРЕГ     •     "+line,Color("b8c9b9"),15)
+	draw_rect(Rect2(984,76,220,31),Color("38574f"))
+	tag(997,98,"End     切换至南线铁路" if northbound else "End     切换至北线住宅区",PALE,16)
+	tag(154,150,"北线全程     420 m" if northbound else "南线全程     156 m",RED,18)
+	tag(463,150,names[focus]+"   /   "+("当前位置" if browse<0 else "地标详图"),INK,18)
+	var length=roundi(here().distance_to(North.DOOR if northbound else stops.back()))
+	tag(992,149,"距%s直线  %d m"%["楼门" if northbound else names.back(),length],NAVY,15)
 	draw_rect(Rect2(153,165,287,477),Color("e3d8b8"))
 	draw_rect(Rect2(153,165,287,477),INK,false,1.5)
+	if northbound:_north_strip(focus)
+	else:_south_strip(focus)
+	draw_rect(FRAME.grow(1),INK,false,2)
+	draw_line(Vector2(153,657),Vector2(1213,657),INK,1.)
+	draw_circle(Vector2(162,679),5,NAVY)
+	tag(176,684,"你的位置",NAVY)
+	draw_circle(Vector2(281,679),5,RED)
+	tag(295,684,"所选地标",RED)
+	tag(462,684,"方向键   切换地标       Home   回到当前位置       PgUp / PgDn   区域图       M / Esc   收起")
+
+func _south_strip(focus):
 	var band_center=overview(center).y
 	var h=FRAME.size.y*MINI/ZOOM
 	draw_rect(Rect2(155,band_center-h*.5,283,h),Color("44655f24"))
@@ -133,24 +161,53 @@ func _draw():
 		tag(tx,row+14,"%03d m"%roundi(SITES[i].y-Route.START.y),INK,13)
 		draw_circle(at,6,INK)
 		draw_circle(at,4,RED if i==focus else PALE)
-	marker(self,overview(here()),6.)
-	draw_rect(FRAME.grow(1),INK,false,2)
-	draw_line(Vector2(153,657),Vector2(1213,657),INK,1.)
-	draw_circle(Vector2(162,679),5,NAVY)
-	tag(176,684,"你的位置",NAVY)
-	draw_circle(Vector2(281,679),5,RED)
-	tag(295,684,"所选地标",RED)
-	tag(462,684,"方向键   切换地标       Home   回到当前位置       PgUp / PgDn   区域图       M / Esc   收起")
+	if Route.BOUNDS.has_point(here()):marker(self,overview(here()),6.)
+
+func _north_point(at):
+	return Vector2(373,543)+at
+
+func _north_strip(focus):
+	# One pixel per metre keeps the turn and the detail frame to scale.
+	var box=Rect2(_north_point(center)-FRAME.size/(2.*ZOOM),FRAME.size/ZOOM)
+	box=box.intersection(Rect2(155,167,283,473))
+	draw_rect(box,Color("44655f24"))
+	draw_rect(box,Color("44655fac"),false,1.)
+	var path=PackedVector2Array([_north_point(North.START),_north_point(North.BEND),_north_point(North.END)])
+	draw_polyline(path,INK,7.)
+	draw_polyline(path,PALE,4.)
+	draw_polyline(path,RED,2.)
+	for at in [Vector2(379.5,515),Vector2(379.5,434),Vector2(379.5,362)]:
+		_turn_arrow(at,Vector2.UP)
+	for at in [Vector2(328,323.15),Vector2(233,323.15)]:
+		_turn_arrow(at,Vector2.LEFT)
+	for i in North.SITES.size():
+		var p=_north_point(North.SURVEY[i])
+		var ink=RED if i==focus else INK
+		if i>=3:
+			draw_line(p,Vector2(p.x,265),INK,1.25)
+			tag(p.x-29,232,North.LABELS[i],ink,16)
+			tag(p.x-29,252,"%03d m"%North.distance_along(i),INK,14)
+		else:
+			draw_line(p,Vector2(313,p.y),INK,1.25)
+			tag(244,p.y-4,North.LABELS[i],ink,16)
+			tag(244,p.y+15,"%03d m"%North.distance_along(i),INK,14)
+		draw_circle(p,6,INK)
+		draw_circle(p,4,RED if i==focus else PALE)
+	draw_line(Vector2(166,593),Vector2(425,593),Color("44655f80"),1.)
+	tag(167,620,"沿北路行 232 m，左转向西",Route.RETURN_INK,15)
+	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
+		marker(self,_north_point(here()),6.)
 
 func _detail():
 	var c=inset
 	c.draw_rect(Rect2(Vector2.ZERO,FRAME.size),Color("e5dbbc"))
 	c.draw_set_transform(local(Vector2.ZERO),0.,Vector2.ONE*ZOOM)
 	var edge=Color("5e715b60")
+	var grid=center.snapped(Vector2(10,10))
+	for i in range(-4,5):
+		c.draw_line(grid+Vector2(i*10,-30),grid+Vector2(i*10,30),edge,.065)
 	for i in range(-3,4):
-		c.draw_line(Vector2(i*10,-25),Vector2(i*10,200),edge,.065)
-	for i in range(-2,20):
-		c.draw_line(Vector2(-39,i*10),Vector2(39,i*10),edge,.065)
+		c.draw_line(grid+Vector2(-45,i*10),grid+Vector2(45,i*10),edge,.065)
 	for x in [-31,31]:
 		c.draw_dashed_line(Vector2(x,-21),Vector2(x,193),Color("725d4788"),.15,.62)
 	for t in game.ui.radar.trees:
@@ -165,19 +222,27 @@ func _detail():
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),INK,7.6)
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),PALE,7.2)
 	c.draw_dashed_line(Vector2(-40,12.15),Vector2(40,12.15),Color("b8956c"),.16,1.4)
-	Route.south(c,game.ui.radar.freight,true)
-	for r in game.ui.radar.blocks:
-		if absf(r.get_center().y-center.y)>35:continue
-		c.draw_rect(r,Color("8e8873"))
-		c.draw_rect(r,INK,false,.17)
-		if minf(r.size.x,r.size.y)>.9:c.draw_rect(r.grow(-.45),Color("b7ad8f"),false,.09)
-	c.draw_line(Vector2(-15,-10.67),Vector2(15,-10.67),INK,.18)
+	if center.y>-25:Route.south(c,game.ui.radar.freight,true)
+	if center.y<35:North.draw(c,center,true)
+	for sector in [game.ui.radar.blocks,game.ui.radar.north]:
+		for r in sector:
+			if not r.grow(45.).has_point(center):continue
+			c.draw_rect(r,Color("8e8873"))
+			c.draw_rect(r,INK,false,.17)
+			if minf(r.size.x,r.size.y)>.9:c.draw_rect(r.grow(-.45),Color("b7ad8f"),false,.09)
 	c.draw_line(Vector2(9.95,18.4),Vector2(18.3,18.4),INK,.18)
 	c.draw_rect(Rect2(-4,-4,8,8),RED)
 	c.draw_rect(Rect2(-4,-4,8,8),INK,false,.22)
 	for house in game.life.homes:
 		c.draw_rect(Rect2(house.x-.73,house.z+(3.25 if house.z<0 else -4.25),1.46,1.2),PALE)
 	c.draw_set_transform(Vector2.ZERO)
+	_note(North.SHELTER+Vector2(6,0),"候车亭")
+	_note(North.PYLON+Vector2(0,-5.4),"输电塔")
+	_note(North.BEND+Vector2(-7,-6.7),"向西至居民楼",RED)
+	_note(North.STACK+Vector2(0,4.2),"供暖烟囱")
+	_note(North.DOOR-Vector2(0,14.5),"14  居民楼",RED)
+	_note(North.DOOR+Vector2(5,1.9),"入口")
+	_note(Vector2(-175,-205.5),"活动场地")
 	_note(Vector2.ZERO,"12  商店",RED)
 	_note(Vector2(-7,18),"公交站")
 	_note(Vector2(-7,52),"检查岗")
@@ -190,10 +255,11 @@ func _detail():
 	_note(Route.HALL.get_center(),"候车厅",RED)
 	_note(Vector2(-12,167),"货运站台")
 	_note(Vector2(0,180),"道口")
-	var well=Vector2(game.zone.WELL.x,game.zone.WELL.z)
-	c.draw_circle(local(well),6,NAVY)
-	c.draw_circle(local(well),3,PALE)
-	_note(well+Vector2(4.9,0),"压水井",NAVY)
+	for pump in game.zone.pumps:
+		var well=Vector2(pump.point.x,pump.point.z)
+		c.draw_circle(local(well),6,NAVY)
+		c.draw_circle(local(well),3,PALE)
+		_note(well+Vector2(4.9,0),"压水井",NAVY)
 	if game.wild.fuel>0:
 		var p=game.wild.camp.position
 		_note(Vector2(p.x,p.z),"营火",RED)
@@ -208,11 +274,11 @@ func _detail():
 
 func _note(p,s,col=INK):
 	var at=local(p)
-	if at.y<12 or at.y>FRAME.size.y-12:return
+	if at.y<12 or at.y>FRAME.size.y-12 or at.x<0 or at.x>FRAME.size.x:return
 	var width=14*len(s)+9
 	var delta=local(here())-at
 	if absf(delta.x)<width*.5+12. and absf(delta.y)<24.:
-		at.y+=-33 if delta.y>=0 else 33
+		at.y+=-33 if delta.y>=0 and at.y>45 or at.y>FRAME.size.y-45 else 33
 	inset.draw_rect(Rect2(at-Vector2(width*.5,11),Vector2(width,22)),col)
 	var w=regional.paper_font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
 	regional.label(inset,(at+Vector2(-w*.5,5)).round(),s,PALE,14)

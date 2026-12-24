@@ -3,6 +3,7 @@ extends RefCounted
 var g
 var doors=[]
 var hall={}
+var flat={}
 var locker=preload("res://depot_locker.gd").new()
 var dropped={}
 var cabin_loot=[]
@@ -15,23 +16,30 @@ var free_look=false
 func setup(game):
 	g=game
 
-func build_panel(room):
+func build_panel(room,width=1.365,height=2.43):
 	var door=StaticBody3D.new()
 	door.set_meta("surface","wood")
 	room.add_child(door)
-	door.position=Vector3(-.685,0,3.5)
+	door.position=Vector3(-width*.5,0,3.5)
 	var shape=CollisionShape3D.new()
 	shape.shape=BoxShape3D.new()
-	shape.shape.size=Vector3(1.365,2.43,.086)
-	shape.position=Vector3(.6825,1.22,0)
+	shape.shape.size=Vector3(width,height,.086)
+	shape.position=Vector3(width*.5,height*.5+.005,0)
 	door.add_child(shape)
-	g.zone.box(shape.position,shape.shape.size,"534a3c","wood",false,door)
+	g.zone.box(shape.position,shape.shape.size,"36524d" if width>1.5 else "534a3c","wood",false,door)
 	for y in [.18,1.01,2.25]:
-		g.zone.box(Vector3(.68,y,0),Vector3(1.32,.1,.119),"665648","wood",false,door)
-	for x in [.105,1.249]:
+		g.zone.box(Vector3(width*.5,y,0),Vector3(width-.045,.1,.119),"665648","wood",false,door)
+	for x in [.105,width-.116]:
 		g.zone.box(Vector3(x,1.22,0),Vector3(.094,2.38,.125),"453a31","wood",false,door)
-	g.zone.box(Vector3(1.18,1.11,0),Vector3(.18,.048,.22),"c5a46b","steel",false,door)
-	return {"body":door,"open":false}
+	g.zone.box(Vector3(width-.185,1.11,0),Vector3(.18,.048,.22),"c5a46b","steel",false,door)
+	return {"body":door,"open":false,"width":width}
+
+func add_flat():
+	var room=Node3D.new()
+	g.zone.add_child(room)
+	room.position=preload("res://housing_block.gd").ENTRY-Vector3.BACK*3.5
+	flat=build_panel(room,1.77,2.38)
+	preload("res://housing_goods.gd").stock(g)
 
 func add_hall():
 	var jamb=Node3D.new()
@@ -58,13 +66,15 @@ func add_door(room):
 		g.opened[id]=false
 
 func panel_for(index):
-	return doors[index] if index<doors.size() else hall
+	if index<doors.size():return doors[index]
+	return hall if index==doors.size() else flat
 
 func door_target():
-	for i in doors.size()+1:
-		var door=panel_for(i).body
+	for i in doors.size()+2:
+		var panel=panel_for(i)
+		var door=panel.body
 		if door.global_position.distance_squared_to(g.pawn.position)>13.:continue
-		var point=door.to_global(Vector3(.79,1.16,0))
+		var point=door.to_global(Vector3(.58*panel.width,1.16,0))
 		if g.eye().distance_to(point)>2.42:continue
 		if -g.cam.global_basis.z.dot(g.cam.position.direction_to(point))<.46:continue
 		if g.cast(g.eye(),point,[door]).is_empty():return "home:"+str(i)
@@ -78,7 +88,7 @@ func turn_door(key):
 func tick_doors(dt):
 	locker.tick(g,dt)
 	g.zone.loft.tick(g,dt)
-	for i in doors.size()+1:
+	for i in doors.size()+2:
 		var panel=panel_for(i)
 		var door=panel.body
 		var goal=1.54 if panel.open else 0.
@@ -90,7 +100,7 @@ func tick_doors(dt):
 		# Sweep the path in small steps, including after a long frame.
 		while absf(current-end)>.0001:
 			var angle=move_toward(current,end,.062)
-			var edge=Vector2(cos(angle),-sin(angle))*1.365
+			var edge=Vector2(cos(angle),-sin(angle))*panel.width
 			if q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,edge))<.365:
 				g.notify("门被挡住了，请后退",.32);break
 			current=angle
@@ -175,13 +185,16 @@ func leaning_eye():
 func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
-	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
+	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"flat":[flat.open,flat.body.rotation.y],
+		"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],
+		"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
 	if not d.get("street",{}) is Dictionary or not locker.adapt(d):return false
 	if not g.zone.loft.adapt_save(d):return false
 	if not preload("res://south_line.gd").adapt(d):return false
+	if not preload("res://housing_goods.gd").adapt(d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:
@@ -217,6 +230,9 @@ func restore(d):
 	var entrance=street.get("hall",[false,0.])
 	hall.open=entrance[0]
 	hall.body.rotation.y=entrance[1]
+	var house=street.get("flat",[false,0.])
+	flat.open=house[0]
+	flat.body.rotation.y=house[1]
 	var loft=street.get("loft",[false,0.])
 	g.zone.loft.opened=loft[0]
 	g.zone.loft.door.rotation.y=loft[1]

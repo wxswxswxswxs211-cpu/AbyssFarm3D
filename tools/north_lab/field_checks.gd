@@ -12,7 +12,7 @@ func run(suite):
 	# Reset those overrides together with the default slot map.
 	g.street.restore({})
 	g.slots=g.play.defaults.items.duplicate()
-	g.loads={"pet":false,"glass":false,"flask":false}
+	for id in g.WATER:g.loads[id]=false
 	g.wild.twigs=0;g.wild.bark=0
 	g.active="";g.refresh();g.guns.restore({})
 	for id in g.kit.wet:g.kit.wet[id]=0.

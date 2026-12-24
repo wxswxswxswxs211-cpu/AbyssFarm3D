@@ -1,6 +1,6 @@
 extends Node3D
 const TREES=[Vector3(7.45,0,6.246),Vector3(9.28,0,16.98),Vector3(13.46,0,16.98),Vector3(17.45,0,16.98)]
-const BUSHES=[Vector3(6.72,0.,7.72),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27)]
+const BUSHES=[Vector3(8.03,0.,7.8),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1),Vector3(15.61,0.,17.),Vector3(-5.,0.,5.63),Vector3(-9.67,0.,6.27)]
 const TYPES=["apple","pear","prune","plum"]
 const NAMES=["苹果","梨","西梅","李子"]
 var clocks={}
@@ -38,9 +38,10 @@ func grow(owner):
 		var p=BUSHES[i]
 		z.put("bush02" if i%2 else "bush01_winter",p.x,p.z,.934,-.034,i*.42)
 		found.append(0.)
-	z.put("stump",6.49,5.12,.621)
+	z.put("stump",8.23,5.24,.621)
 	z.put("rock",10.17,17.27,.568)
 	for i in 19:
+		if absf(-26.8+i*2.81-6.5)<4.5:continue
 		z.put("pine_tree_snow",-26.8+i*2.81,-11.93-2.36*sin(i*12.3),6.+sin(i*4.5)*2.1,-.08,i*.53)
 	for i in 16:
 		z.put("bush03_winter",21.42+.5*cos(i),i*1.187-8.,.81+sin(i*1.7)*.23,-.04,i*.51)

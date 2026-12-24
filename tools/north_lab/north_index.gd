@@ -19,7 +19,7 @@ const SITES=[
 	["杂货店",610,430,"食品货架与冷柜"],
 	["医院",687,360,"急诊室和护士站的药品"],
 	["枪械店",687,430,"查看柜台和陈列柜"],
-	["居民楼",687,520,"逐层搜索衣柜与床头柜"],
+	["居民楼",687,520,"已开放一层。沿北路至岔口，向西过烟囱"],
 	["货运站",734,617,"已开放。沿水塔南行，进候车厅查看行李架"],
 	["燃油站",793,430,"汽油壶与值班室"],
 	["公路车库",849,520,"车辆维护工具和替换件"],
@@ -117,7 +117,7 @@ func paint(sheet):
 	sheet.draw_rect(Rect2(115,48,1136,674),Color("bcb59c"))
 	sheet.draw_rect(Rect2(134,64,1098,642),INK,false,2)
 	label(sheet,Vector2(155,100),"北岸   /   区域规划图",INK,23)
-	label(sheet,Vector2(495,98),"PgUp / PgDn   南线详图      方向键   选择地点      M / Esc   收起",INK,15)
+	label(sheet,Vector2(495,98),"PgUp / PgDn   街区详图      方向键   选择地点      M / Esc   收起",INK,15)
 	var frame=Rect2(OFFSET,Vector2(1024,768)*SCALE)
 	sheet.draw_rect(frame,PAPER)
 	var lake=PackedVector2Array()
@@ -185,7 +185,7 @@ func paint(sheet):
 		var ink=Color("fff3d7") if active else (RED if i>=17 else INK)
 		label(sheet,p,"%02d"%(i+1),ink,13)
 		label(sheet,p+Vector2(39,0),SITES[i][0],ink,14)
-		if i==14:label(sheet,p+Vector2(131,0),"开放",ink,13)
+		if i in [13,14]:label(sheet,p+Vector2(131,0),"开放",ink,13)
 		var metres=distances.get(site(i),-1.)
 		var caption="—"
 		if metres>=0.:
@@ -195,4 +195,4 @@ func paint(sheet):
 	label(sheet,Vector2(889,584),SITES[destination][0],RED,18)
 	label(sheet,Vector2(889,608),SITES[destination][3],INK,14)
 	label(sheet,Vector2(889,638),"三角为营地，红圈为辐射区，虚线为铁路",BLUE,13)
-	label(sheet,Vector2(155,690),"已开放    站前街 — 15 号货运站     /     其余地点为规划。红线为公路参考路线，里程从站前街起算。",INK,14)
+	label(sheet,Vector2(155,690),"已开放    北线 14 号居民楼    /    南线 15 号货运站      其余地点为规划。红线为公路参考路线，里程从站前街起算。",INK,14)

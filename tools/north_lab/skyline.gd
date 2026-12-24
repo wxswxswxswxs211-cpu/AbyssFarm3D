@@ -10,16 +10,22 @@ static func build(z):
 		var points=[]
 		# Sweep the two mountain belts around the entire valley. Building
 		# only a ring at the shop placed its south face across the new road.
-		for i in 120:
-			var a=TAU*i/120.
+		for i in 240:
+			var a=TAU*i/240.
 			var r=55.+band*25.+rng.randf_range(-4.,4.)
 			var h=10.+band*12.+4.*cos(a*7.+band)+3.8*sin(a*4.)+rng.randf_range(-2.,2.)
-			points.append(Vector3(r*sin(a),h,86.+(r+101.)*cos(a)))
+			# A rounded rectangular rim encloses both arms of the valley.
+			# Widen the west edge only in the northern housing district.
+			var curve=pow(pow(absf(sin(a)),6.)+pow(absf(cos(a)),6.),-1./6.)
+			var depth=-24.+(r+217.)*cos(a)*curve
+			var west=203.*(1.-smoothstep(-178.,-96.,depth))
+			var span=r+(west if sin(a)<0. else 0.)
+			points.append(Vector3(span*sin(a)*curve,h,depth))
 		for i in points.size():
 			var a=points[i]
 			var b=points[(i+1)%points.size()]
-			var c=Vector3(b.x*.87,-2.,86.+(b.z-86.)*.95)
-			var d=Vector3(a.x*.87,-2.,86.+(a.z-86.)*.95)
+			var c=Vector3(b.x*.95,-2.,b.z*.98)
+			var d=Vector3(a.x*.95,-2.,a.z*.98)
 			for v in [a,b,c,a,c,d]:ridges.add_vertex(v)
 	ridges.generate_normals()
 	var ridge=MeshInstance3D.new()

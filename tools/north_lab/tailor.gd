@@ -265,8 +265,8 @@ func cooling(level:int,indoors:bool,hot:bool)->float:
 		match g.slots[id]:
 			"head":rating=.26
 			"hands":rating=.18 if id=="glove" else .09
-			"feet":rating=.16 if id=="boots" else .06
-			"top":rating=.41 if id in ["cloth1","cloth4"] else .19 if id.begins_with("cloth") else .07
+			"feet":rating=.16 if g.WORLD[id][1]=="boots" else .06
+			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") else .07
 			"legs":rating=.06
 		insulation+=rating*(1.-.8*float(wet[id])*.01)
 	var cold=chill*(.018-.021*minf(1.,insulation))
@@ -327,7 +327,7 @@ func wear(metres):
 	var id=equipped("feet")
 	if not id or metres<=0:return
 	walk_total+=metres
-	soles[id]=maxf(0.,soles[id]-metres*100./(2500. if id.begins_with("wrap") else 40000. if id=="boots" else 25000.))
+	soles[id]=maxf(0.,soles[id]-metres*100./(2500. if id.begins_with("wrap") else 40000. if g.WORLD[id][1]=="boots" else 25000.))
 	if soles[id]<=0.:
 		g.consume(id);info("鞋子已经磨坏")
 func attach():
@@ -371,11 +371,12 @@ func garments():
 				var pair=colors[mat]
 				m.set_surface_override_material(i,g.zone.surf(Color(pair[0]).darkened(.125*stage(pair[1])).to_html(false),"cloth"))
 			elif mat.begins_with("char_tex") or mat=="Shoes":
-				var shoe="654534" if feet=="boots" else "c6b88b" if feet.begins_with("wrap") else "b97f67" if feet=="" else "f2eedc"
+				var shoe="654534" if feet and g.WORLD[feet][1]=="boots" else "c6b88b" if feet.begins_with("wrap") else "b97f67" if feet=="" else "f2eedc"
 				m.set_surface_override_material(i,g.zone.surf(Color(shoe).darkened(.14*stage(feet)).to_html(false),"cloth"))
 	for i in 3:
 		var id=["ruck","sling1","sling2"][i]
-		back[i].visible=g.slots[id] in ["pack","back1","back2"] and g.active!=id
+		if i==0:id=equipped("pack")
+		back[i].visible=not id.is_empty() and g.slots[id] in ["pack","back1","back2"] and g.active!=id
 		if i:
 			var side=-1. if g.slots[id]=="back1" else 1.
 			var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()

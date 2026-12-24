@@ -112,6 +112,7 @@ func furnace(p,heading):
 	logs.hide()
 	stoves.append({"p":p+front*.53,"f":0.,"kind":false,"loaded":false,"on":false,"light":light,"flame":flame,"logs":logs})
 func enclosed():
+	if preload("res://housing_block.gd").indoor(g.pawn.position):return true
 	if preload("res://south_line.gd").interior(g.pawn.position):return true
 	for p in homes:
 		if absf(p.x-g.pawn.position.x)<3.98 and absf(p.z-g.pawn.position.z)<3.52:return true

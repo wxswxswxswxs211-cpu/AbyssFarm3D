@@ -29,6 +29,8 @@ var cabinet_open=false
 var shutter=0.
 var handle:Node3D
 var water:MeshInstance3D
+var pumps=[]
+var fill_spot:Vector3
 var dog:Node3D
 var crow:Node3D
 var critter:Node3D
@@ -258,13 +260,13 @@ func street():
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
-	box(Vector3(0,-.12,86),Vector3(240,.2,416),"d0d4cc","snow")
-	var ground=collide(self,Vector3(0,-.28,86),Vector3(240,.56,416))
+	# One floor across the two branches. No coplanar overlap at the old edge.
+	box(Vector3(-86,-.12,-27),Vector3(440,.2,652),"d0d4cc","snow")
+	var ground=collide(self,Vector3(-86,-.28,-27),Vector3(440,.56,652))
 	ground.set_meta("surface","earth")
 	ground.set_meta("impact_depth",.214)
 	ground.set_meta("impact_offset",.052)
-	for pair in [[0,193,64,1],[0,-21,64,1],[-31,86,1,216],[31,86,1,216]]:
-		collide(self,Vector3(pair[0],2,pair[1]),Vector3(pair[2],6,pair[3])).set_meta("surface","boundary")
+	preload("res://north_road.gd").perimeter(self)
 	var rng=RandomNumberGenerator.new();rng.seed=771
 	preload("res://skyline.gd").build(self)
 	for i in 137:
@@ -273,13 +275,16 @@ func street():
 		if abs(x)<31 and z>-14:
 			if z>=30:rng.randf();rng.randf()
 			continue
-		put("tree5" if i%2 else "tree12",x,z,rng.randf_range(6,13),-.12,rng.randf_range(-PI,PI))
+		var h=rng.randf_range(6,13)
+		var spin=rng.randf_range(-PI,PI)
+		if z<-10. and absf(x-6.5)<8.:continue
+		put("tree5" if i%2 else "tree12",x,z,h,-.12,spin)
 	for i in range(-8,9):
 		var rd=make_asset("road")
 		add_child(rd)
 		rd.rotation.y=PI2;rd.scale=Vector3(1.54,.61,1.236);rd.position=Vector3(i*4.89,.001,12.15)
 		for side in [1,-1]:
-			if side==1 and i==1:continue
+			if i==1:continue
 			box(Vector3(i*4.89,.036,12.15+side*3.65),Vector3(4.88,.129,.19),"8a887e","concrete")
 		if i%3==0:
 			var x=4.89*i
@@ -292,8 +297,9 @@ func street():
 				var p=Vector3(x+j*1.467,5.38-.65*sin(j*.1*PI),7.68)
 				beam(p,Vector3(p.x+1.467,5.38-.65*sin((j+1)*.1*PI),7.68),.026,"272727")
 	put("Cooling_tower",18,-28,19)
+	collide(self,Vector3(18.,3.,-28.),Vector3(6.66,6.,6.66)).set_meta("surface","stone")
 	put("Pipes_arch",-22,-13,7)
-	put("Cargo_1_close",11,5.2,2.4,0.,.24,true)
+	put("Cargo_1_close",12.26,5.25,2.4,0.,.085,true)
 	put("car",-6.3,9.5,1.43,.041,-.12,true)
 	put("busstop_graffiti",-7.2,17.859,2.64,0.,PI,false)
 	box(Vector3(-9.7,1.42,17.12),Vector3(.066,2.84,.066),"8b8377","steel")
@@ -309,27 +315,38 @@ func street():
 	for i in 9:
 		var gate=put("metalfence_both_sides_topbar",0,0,1.83)
 		var width=bounds(gate).size.x
-		gate.position=Vector3((i-4)*width,-.016,-10.67)
+		var x=(i-4)*width
+		# Terminate both fence runs at the opening by the shop.
+		var edge=x-width*.5
+		var end=x+width*.5
+		if x<6.5:end=minf(end,4.6)
+		else:edge=maxf(edge,8.4)
+		if end<=edge:
+			gate.free()
+			continue
+		gate.scale.x=(end-edge)/width
+		gate.position=Vector3((edge+end)*.5,-.016,-10.67)
 		collide(gate,UP*.91,Vector3(width,1.83,.145))
 	for i in range(2,6):
 		var gate=put("wooden_fence_broken" if i==3 else "wooden_fence_closed",0,0,1.135)
 		gate.position=Vector3(6.91+i*2.06,-.02,18.4)
 		collide(gate,UP*.55,Vector3(2.05,1.135,.14))
-	put("barrier",8.7,8,1.,0.,1.36,true)
+	put("barrier",9.77,8.39,1.,0.,.18,true)
 	put("GarbageBag",4.46,4.92,.76)
 	put("TrashCan",4.96,4.46,1.2,0.,0.,true)
 	put("Bags_1",-4.9,4.56,.91)
 	put("Palet_stack",-7.1,2.51,.75,0.,.14,true)
-	for x in [-7.,6.,-18.,-11.,19.5]:
+	for x in [-7.,4.56,-18.,-11.,19.5]:
 		put("tree12",x,3.92,8.4)
 		collide(self,Vector3(x,2,3.92),Vector3(.38,4,.38))
 	for i in 96:
 		var x=rng.randf_range(-18,18)
 		if x>-.7 and x<3.7:continue
 		var p=Vector3(x,-.045,rng.randf_range(4.56,7.49))
-		if Vector2(p.x-5.15,p.z-6.12).length()<.93 or (x>-.3 and x<3.7):continue
+		if Vector2(p.x-5.15,p.z-6.12).length()<.93 or absf(x-6.5)<.84 or (x>-.3 and x<3.7):continue
 		put(["tree7","tree3","tree4","tree10"][i%4],x,p.z,rng.randf_range(.143,.42),p.y,rng.randf_range(0,TAU))
 	preload("res://south_line.gd").build(self)
+	preload("res://north_road.gd").build(self)
 	daylight(false)
 func shop():
 	var home=make_asset("home")
@@ -451,12 +468,28 @@ func cupboard():
 		box(Vector3(.0,y,.067),Vector3(.719,.621,.02),"86684a","wood",false,cabinet)
 	box(Vector3(.303,.894,.084),Vector3(.061,.209,.068),"edc692","steel",false,cabinet)
 func well():
-	box(Vector3(5.195,.027,6.12),Vector3(1.11,.056,.984),"867f70","concrete")
-	var pump=make_asset("pump");add_child(pump);pump.position=WELL
-	collide(self,WELL+Vector3(0,.55,0),Vector3(.304,1.1,.304))
-	handle=make_asset("lever");add_child(handle);handle.position=WELL+Vector3(-.224,1.127,0)
-	water=box(WELL+Vector3(.264,.798,.246),Vector3(.013,.112,.014),"81c9e4")
-	water.hide()
+	var yard=preload("res://housing_chart.gd").WELL
+	for point in [WELL,Vector3(yard.x,0.,yard.y)]:
+		box(point+Vector3(.045,.027,0),Vector3(1.11,.056,.984),"867f70","concrete")
+		var pump=make_asset("pump");add_child(pump);pump.position=point
+		collide(self,point+Vector3(0,.55,0),Vector3(.304,1.1,.304)).set_meta("surface","metal")
+		var lever=make_asset("lever");add_child(lever);lever.position=point+Vector3(-.224,1.127,0)
+		var stream=box(point+Vector3(.264,.798,.246),Vector3(.013,.112,.014),"81c9e4")
+		stream.hide()
+		pumps.append({"point":point,"spot":point+(STAND-WELL),"lever":lever,"stream":stream})
+	select_pump(pumps[0])
+
+func nearby_pump(player:Vector3):
+	for station in pumps:
+		if player.distance_squared_to(station.spot)<1.65*1.65:return station
+	return {}
+
+func select_pump(station):
+	# Bind the stream and the animation to the same pump until completion.
+	handle=station.lever
+	water=station.stream
+	fill_spot=station.spot
+
 func finish_fill():
 	handle.rotation.x=0.;water.hide()
 func animal(id,p,h,clip,rot):

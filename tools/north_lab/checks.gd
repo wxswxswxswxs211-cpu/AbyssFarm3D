@@ -314,6 +314,7 @@ func run(owner):
 	await preload("res://depot_checks.gd").new().run(self)
 	await preload("res://outbreak_checks.gd").new().run(self)
 	await preload("res://yard_fight_checks.gd").new().run(self)
+	await preload("res://housing_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 

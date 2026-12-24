@@ -20,14 +20,18 @@ var frost:StandardMaterial3D
 var dark:StandardMaterial3D
 var iron:StandardMaterial3D
 
-static func build(zone):
+static func tools(zone,seed_value:int):
 	var line=new()
 	line.z=zone
-	line.rng.seed=37517
+	line.rng.seed=seed_value
 	line.metal=zone.surf("70564a","steel")
 	line.frost=zone.surf("c9d1cf","snow")
 	line.dark=zone.surf("302e2b","steel")
 	line.iron=zone.surf("655951","steel")
+	return line
+
+static func build(zone):
+	var line=tools(zone,37517)
 	line.road()
 	line.tower()
 	line.checkpoint()
