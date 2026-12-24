@@ -190,10 +190,20 @@ func load_state(d):
 	if not d.has_all(["clothes","scene","stance","active"]) or not (d.stance==0 or d.stance==1 or d.stance==2) or not d.items.has_all(g.WORLD.keys()):return false
 	if not d.clothes is Dictionary or not d.scene is Dictionary or not d.clothes.has_all(defaults.kit.keys()) or not d.scene.has_all(defaults.life.keys()):return false
 	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(g.kit.wet.keys()) or not d.clothes.soles.has_all(g.kit.soles.keys()):return false
-	for k in ["dead","timers","fires"]:
+	if not g.kit.valid_condition(d.clothes):return false
+	for k in ["dead","timers"]:
 		if not d.scene[k] is Array or d.scene[k].size()!=defaults.life[k].size():return false
-	var canonical_fires=g.life.normalize_stoves(d.scene.fires,defaults.life.fires.size())
+	if not d.scene.fires is Array:return false
+	var count=defaults.life.fires.size()
+	if d.scene.has("warmth"):
+		if not d.scene.warmth is Array or d.scene.warmth.size()!=count:return false
+		for value in d.scene.warmth:
+			if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(value) or value<0. or value>1.:return false
+	# Validate the old rows as a unit before adding the empty hearth.
+	var prior=count==10 and d.scene.fires.size()==9 and not d.get("street",{}).has("upper")
+	var canonical_fires=g.life.normalize_stoves(d.scene.fires,9 if prior else count)
 	if canonical_fires==null:return false
+	if prior:canonical_fires.append([0.,false,false,false])
 	if not d.scene.drops is Dictionary:return false
 	for id in d.scene.drops:
 		if id not in g.kit.storage or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false

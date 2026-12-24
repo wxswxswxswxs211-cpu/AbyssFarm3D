@@ -19,7 +19,7 @@ const SITES=[
 	["杂货店",610,430,"食品货架与冷柜"],
 	["医院",687,360,"急诊室和护士站的药品"],
 	["枪械店",687,430,"查看柜台和陈列柜"],
-	["居民楼",687,520,"已开放一层。沿北路至岔口，向西过烟囱"],
+	["居民楼",687,520,"向西过烟囱。首层及二层东户开放"],
 	["货运站",734,617,"已开放。沿水塔南行，进候车厅查看行李架"],
 	["燃油站",793,430,"汽油壶与值班室"],
 	["公路车库",849,520,"车辆维护工具和替换件"],
@@ -185,7 +185,7 @@ func paint(sheet):
 		var ink=Color("fff3d7") if active else (RED if i>=17 else INK)
 		label(sheet,p,"%02d"%(i+1),ink,13)
 		label(sheet,p+Vector2(39,0),SITES[i][0],ink,14)
-		if i in [13,14]:label(sheet,p+Vector2(131,0),"开放",ink,13)
+		if i in [13,14]:label(sheet,p+Vector2(131,0),"1F / 2F" if i==13 else "开放",ink,13)
 		var metres=distances.get(site(i),-1.)
 		var caption="—"
 		if metres>=0.:

@@ -165,7 +165,7 @@ func weather():
 	g.pawn.position=STAND
 	var level=kit.wet.shirt
 	kit.tick(.3)
-	t.check(kit.shelter and not kit.flakes.visible and not kit.rain.visible and kit.wet.shirt<=level,"dry under the warehouse roof")
+	t.check(kit.shelter and not kit.outdoors and kit.covered_pixel(g.pawn.position) and kit.wet.shirt<=level,"dry under the warehouse roof")
 
 func return_path():
 	await t.floor_start(Vector3(CHART.TURN.x,.004,CHART.TURN.y),PI*.5)

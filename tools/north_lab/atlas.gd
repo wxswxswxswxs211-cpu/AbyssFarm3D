@@ -8,6 +8,7 @@ const NAVY=Color("135577")
 const PALE=Color("f6eacc")
 const FRAME=Rect2(463,165,750,477)
 const ZOOM=10.
+const PLAN_ZOOM=24.
 const MINI=2.1
 const LABELS=["站前街","检查岗","水塔","货场","货运站"]
 const SITES=[Route.START,Vector2(-7,52),Route.TOWER,Route.YARD,Route.END]
@@ -18,6 +19,7 @@ var inset=Control.new()
 var center=Vector2.ZERO
 var browse=-1
 var northbound=false
+var house_level=0
 
 func _ready():
 	inset.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -57,6 +59,9 @@ func page_input(key):
 
 func here():
 	return Vector2(game.pawn.position.x,game.pawn.position.z)
+func followed_level()->int:
+	if region_page or not northbound or browse>=0:return 0
+	return North.level_at(game.pawn.position)
 func nearest():
 	var pick=0
 	var stops=North.SITES if northbound else SITES
@@ -68,7 +73,7 @@ func nearest():
 func overview(at):
 	return Vector2(277,224)+at*MINI
 func local(at):
-	return FRAME.size*.5+(at-center)*ZOOM
+	return FRAME.size*.5+(at-center)*(PLAN_ZOOM if house_level>0 else ZOOM)
 func tag(x,y,s,color=INK,sz=14):
 	regional.label(self,Vector2(x,y),s,color,sz)
 func marker(c,at,r):
@@ -84,6 +89,7 @@ func _turn_arrow(at,dir):
 	draw_polyline(PackedVector2Array([at-dir*4.+wing,at+dir*3.,at-dir*4.-wing]),Route.RETURN_INK,3.)
 
 func _draw():
+	house_level=followed_level()
 	if region_page:
 		regional.paint(self)
 		return
@@ -92,6 +98,7 @@ func _draw():
 	var names=North.LABELS if northbound else LABELS
 	var target=here() if browse<0 else stops[focus]
 	center=target if northbound else Vector2(0,clampf(target.y,2.5,169.5))
+	if house_level>0:center=North.HOUSE.get_center()
 	inset.queue_redraw()
 	draw_rect(Rect2(0,0,1366,768),Color("101915be"))
 	draw_rect(Rect2(123,56,1136,674),Color("0b0f0d80"))
@@ -104,9 +111,13 @@ func _draw():
 	draw_rect(Rect2(984,76,220,31),Color("38574f"))
 	tag(997,98,"End     切换至南线铁路" if northbound else "End     切换至北线住宅区",PALE,16)
 	tag(154,150,"北线全程     420 m" if northbound else "南线全程     156 m",RED,18)
-	tag(463,150,names[focus]+"   /   "+("当前位置" if browse<0 else "地标详图"),INK,18)
-	var length=roundi(here().distance_to(North.DOOR if northbound else stops.back()))
-	tag(992,149,"距%s直线  %d m"%["楼门" if northbound else names.back(),length],NAVY,15)
+	if house_level>0:
+		tag(463,150,"14 号居民楼   /   "+("首层" if house_level==1 else "二层"),INK,18)
+		tag(992,149,"楼梯向北上行" if house_level==1 else "楼梯向南下行",NAVY,15)
+	else:
+		tag(463,150,names[focus]+"   /   "+("当前位置" if browse<0 else "地标详图"),INK,18)
+		var length=roundi(here().distance_to(North.DOOR if northbound else stops.back()))
+		tag(992,149,"距%s直线  %d m"%["楼门" if northbound else names.back(),length],NAVY,15)
 	draw_rect(Rect2(153,165,287,477),Color("e3d8b8"))
 	draw_rect(Rect2(153,165,287,477),INK,false,1.5)
 	if northbound:_north_strip(focus)
@@ -168,7 +179,8 @@ func _north_point(at):
 
 func _north_strip(focus):
 	# One pixel per metre keeps the turn and the detail frame to scale.
-	var box=Rect2(_north_point(center)-FRAME.size/(2.*ZOOM),FRAME.size/ZOOM)
+	var scope=FRAME.size/(PLAN_ZOOM if house_level>0 else ZOOM)
+	var box=Rect2(_north_point(center)-scope*.5,scope)
 	box=box.intersection(Rect2(155,167,283,473))
 	draw_rect(box,Color("44655f24"))
 	draw_rect(box,Color("44655fac"),false,1.)
@@ -194,13 +206,17 @@ func _north_strip(focus):
 		draw_circle(p,6,INK)
 		draw_circle(p,4,RED if i==focus else PALE)
 	draw_line(Vector2(166,593),Vector2(425,593),Color("44655f80"),1.)
-	tag(167,620,"沿北路行 232 m，左转向西",Route.RETURN_INK,15)
+	var hint=["沿北路行 232 m，左转向西","从门厅左侧上楼，在平台右转","西户封闭，从东户原路返回"]
+	tag(167,620,hint[house_level],Route.RETURN_INK,15)
 	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
 		marker(self,_north_point(here()),6.)
 
 func _detail():
 	var c=inset
 	c.draw_rect(Rect2(Vector2.ZERO,FRAME.size),Color("e5dbbc"))
+	if house_level>0:
+		_house_plan(c)
+		return
 	c.draw_set_transform(local(Vector2.ZERO),0.,Vector2.ONE*ZOOM)
 	var edge=Color("5e715b60")
 	var grid=center.snapped(Vector2(10,10))
@@ -223,7 +239,7 @@ func _detail():
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),PALE,7.2)
 	c.draw_dashed_line(Vector2(-40,12.15),Vector2(40,12.15),Color("b8956c"),.16,1.4)
 	if center.y>-25:Route.south(c,game.ui.radar.freight,true)
-	if center.y<35:North.draw(c,center,true)
+	if center.y<35:North.draw(c,center,true,North.level_at(game.pawn.position))
 	for sector in [game.ui.radar.blocks,game.ui.radar.north]:
 		for r in sector:
 			if not r.grow(45.).has_point(center):continue
@@ -264,13 +280,61 @@ func _detail():
 		var p=game.wild.camp.position
 		_note(Vector2(p.x,p.z),"营火",RED)
 	marker(c,local(here()),8.)
+	_compass(c,8)
+
+func _compass(c,metres):
 	regional.label(c,Vector2(708,33),"N",INK,18)
 	c.draw_line(Vector2(713,42),Vector2(713,76),INK,2.)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(713,37),Vector2(706,58),Vector2(713,53),Vector2(720,58)]),INK)
 	c.draw_rect(Rect2(19,440,129,24),PALE)
-	c.draw_rect(Rect2(28,450,80,5),INK)
-	c.draw_rect(Rect2(68,451,39,3),PALE)
-	regional.label(c,Vector2(113,457),"8 m",INK,12)
+	var bar=metres*(PLAN_ZOOM if house_level>0 else ZOOM)
+	c.draw_rect(Rect2(28,450,bar,5),INK)
+	c.draw_rect(Rect2(28+bar*.5,451,bar*.5-1,3),PALE)
+	regional.label(c,Vector2(34+bar,457),str(metres)+" m",INK,12)
+
+func _room(c,x,z,title,color=INK):
+	var at=local(North.DOOR+Vector2(x,z))
+	var width=regional.paper_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
+	var delta=local(here())-at
+	if absf(delta.x)<width*.5+19. and absf(delta.y)<26.:
+		at.y+=-32. if delta.y>=0 else 32.
+	regional.label(c,(at+Vector2(-width*.5,6)).round(),title,color,16)
+
+func _house_plan(c):
+	var upper=house_level==2
+	var grid=Color("5e715b32")
+	for i in range(-7,8):
+		var x=FRAME.size.x*.5+i*2*PLAN_ZOOM
+		c.draw_line(Vector2(x,0),Vector2(x,FRAME.size.y),grid)
+	for i in range(-4,5):
+		var y=FRAME.size.y*.5+i*2*PLAN_ZOOM
+		c.draw_line(Vector2(0,y),Vector2(FRAME.size.x,y),grid)
+	c.draw_set_transform(local(Vector2.ZERO),0.,Vector2.ONE*PLAN_ZOOM)
+	North.draw_house(c,true,house_level)
+	c.draw_set_transform(Vector2.ZERO)
+	c.draw_rect(Rect2(20,20,61,36),RED)
+	regional.label(c,Vector2(36,46),str(house_level)+"F",PALE,24)
+	regional.label(c,Vector2(91,44),"ДОМ 14   /   ЭТАЖ 0"+str(house_level),INK,15)
+	var stairs=North.DOOR+North.STAIRS.get_center()
+	var tick=local(stairs).x
+	c.draw_line(Vector2(tick,65),Vector2(tick,93),Route.RETURN_INK,2.)
+	c.draw_circle(Vector2(tick,92),3.,Route.RETURN_INK)
+	regional.label(c,Vector2(tick-36,57),"下至首层" if upper else "上至二层",Route.RETURN_INK,18)
+	if upper:
+		_room(c,-7.,-6.,"西户封闭",RED)
+		_room(c,4.9,-9.1,"玄关")
+		_room(c,9.65,-9.1,"卧室")
+		_room(c,7.,-3.3,"裁缝间")
+		_room(c,0.,-2.8,"走廊")
+	else:
+		_room(c,-7.,-9.,"洗衣房")
+		_room(c,-7.,-3.,"厨房")
+		_room(c,7.,-9.,"卧室")
+		_room(c,7.,-3.,"客厅")
+		_room(c,0.,-2.8,"门厅")
+		regional.label(c,Vector2(345,435),"南侧出口",RED,15)
+	marker(c,local(here()),8.)
+	_compass(c,4)
 
 func _note(p,s,col=INK):
 	var at=local(p)

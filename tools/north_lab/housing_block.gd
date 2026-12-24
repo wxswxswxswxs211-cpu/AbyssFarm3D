@@ -1,7 +1,7 @@
 extends RefCounted
 
 # The threshold is the local origin. The south pavement and the house share
-# the same walking surface. Only the ground floor has furnished rooms.
+# the same walking surface. The centre stair serves the east flat above.
 const ENTRY=Vector3(-181.5,0.,-225.85)
 const FOOD=ENTRY+Vector3(-7.9,.92,-5.31)
 const BAG=ENTRY+Vector3(.85,.018,-6.5)
@@ -21,7 +21,7 @@ var glazing=StandardMaterial3D.new()
 
 static func indoor(p:Vector3):
 	var d=p-ENTRY
-	if d.y>=3.14:return false
+	if d.y>=6.34:return false
 	if d.z>0.:return absf(d.x)<1.83 and d.z<1.9 and d.y<2.56
 	return absf(d.x)<12. and d.z> -12.
 
@@ -38,6 +38,8 @@ static func build(line):
 	flat.kitchen()
 	flat.sitting_room()
 	flat.bedroom()
+	preload("res://landing.gd").build(flat)
+	preload("res://upper_rooms.gd").build(flat)
 	flat.b.bake()
 
 func prop(id,x,z,h,y=.014,rot=0.,solid=false):
@@ -59,9 +61,10 @@ func panel(x,y,z,w,h,d,color,tile="plaster"):
 	b.solid(x,y,z,w,h,d,"wood" if tile=="wood" else "stone")
 
 func facade():
-	# Lower floor outer skin is separate from the closed upper flats.
+	# The top two storeys and the west flat on the second remain closed.
 	b.piece(0,-.036,-6,24,.1,12,"a2957c","tile")
-	panel(0,7.965,-6,24,9.65,12,CREAM,"concrete")
+	panel(0,9.565,-6,24,6.45,12,CREAM,"concrete")
+	panel(-7.1,4.77,-6,9.8,3.14,12,CREAM,"concrete")
 	glazing.albedo_color=Color("a4b6b340")
 	glazing.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	glazing.roughness=.38
@@ -84,15 +87,14 @@ func facade():
 			for level in range(1,4):
 				var y=level*3.2
 				var lit=level==2 and i==0 and side<0
-				window(x,y,.093,lit)
-				window(x,y,-12.052,false)
+				if level!=1 or side<0:
+					window(x,y,.093,lit)
+					window(x,y,-12.052,false)
 				if i==1:balcony(x,y,side)
-				if i==2 and level==1 and side>0:
-					for j in 2:b.piece(x,y+1.4+j*.49,.224,2.14,.18,.075,OAK,"wood",0.,.26-.41*j)
 			b.piece(x+1.598*side,7.96,.021,.048,9.55,.053,"7f776a","concrete")
-	for level in 4:
+	for level in range(1,4):
 		b.piece(0,3.15+level*3.2,-6,24.2,.156,12.216,"867969","concrete")
-		if level>0:window(0,level*3.2,.09,false)
+		if level>1:window(0,level*3.2,.09,false)
 	b.piece(0,12.854,-6,24.44,.176,12.5,DARK)
 	b.piece(0,13.006,-6,24.53,.134,12.57,SNOW,"snow")
 	for x in [-8.,-2.,5.]:
@@ -139,29 +141,29 @@ func pane(x,y,z,w,h):
 	b.parts[glazing].append(Transform3D(Basis.from_scale(size),Vector3(x,y,z)))
 	b.solid(x,y,z,w,h,.023)
 
-func sash(x,z,broken):
+func sash(x,z,broken,base=0.):
 	var out=1. if z> -1. else -1.
 	var paint="ac9878"
 	for dx in [-.89,0.,.89]:
-		panel(x+dx,1.695,z,.1,1.63,.226,paint,"wood")
+		panel(x+dx,base+1.695,z,.1,1.63,.226,paint,"wood")
 	for y in [.93,2.06,2.46]:
-		panel(x,y,z,1.878,.1,.22,paint,"wood")
-	pane(x,2.26,z,1.69,.3)
-	pane(x+.445,1.495,z,.79,1.03)
-	if broken:shards(x-.445,z)
-	else:pane(x-.445,1.495,z,.79,1.03)
-	panel(x,.861,z,2.03,.092,.57,"806b51","wood")
-	b.piece(x,.942,z+out*.221,2.028,.074,.145,SNOW,"snow")
+		panel(x,base+y,z,1.878,.1,.22,paint,"wood")
+	pane(x,base+2.26,z,1.69,.3)
+	pane(x+.445,base+1.495,z,.79,1.03)
+	if broken:shards(x-.445,z,base)
+	else:pane(x-.445,base+1.495,z,.79,1.03)
+	panel(x,base+.861,z,2.03,.092,.57,"806b51","wood")
+	b.piece(x,base+.942,z+out*.221,2.028,.074,.145,SNOW,"snow")
 	# Gathered curtains remain above the furniture in the east flat.
 	if x>8.:
-		b.piece(x,2.607,z-out*.255,2.58,.045,.053,DARK)
+		b.piece(x,base+2.607,z-out*.255,2.58,.045,.053,DARK)
 		for side in [-1.,1.]:
 			for i in 5:
 				var len_y=1.51+.033*(i%3)
-				b.piece(x+side*(.706+.095*i),2.6-len_y*.5,z-out*(.248+.044*(i%2)),.108,len_y,.061,
+				b.piece(x+side*(.706+.095*i),base+2.6-len_y*.5,z-out*(.248+.044*(i%2)),.108,len_y,.061,
 					"934d3c" if i%2 else "763a30","cloth")
 
-func shards(x,z):
+func shards(x,z,base):
 	# A handful of edge fragments, well clear of the open half-sash.
 	var triangles=SurfaceTool.new()
 	triangles.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -172,7 +174,7 @@ func shards(x,z):
 	triangles.generate_normals()
 	var bits=MeshInstance3D.new()
 	bits.mesh=triangles.commit()
-	bits.position=Vector3(x,0,z)
+	bits.position=Vector3(x,base,z)
 	bits.material_override=glazing.duplicate()
 	bits.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
 	bits.material_override.albedo_color=Color("aacbc98a")
@@ -235,17 +237,16 @@ func hallway():
 		for j in 3:
 			var at=-4.99-i*.51
 			var y=1.04+j*.391
-			b.piece(-2.007,y,at,.212,.379,.504,DARK)
+			b.piece(2.007,y,at,.212,.379,.504,DARK)
 			if i==1 and j==1:continue
-			b.piece(-1.89,y,at,.06,.34,.464,TEAL)
-			b.piece(-1.858,y+.088,at,.021,.043,.33,"211f19")
-			b.piece(-1.854,y-.061,at,.015,.074,.123,CREAM)
-	b.solid(-2.,1.43,-5.755,.27,1.16,2.037,"metal")
+			b.piece(1.89,y,at,.06,.34,.464,TEAL)
+			b.piece(1.858,y+.088,at,.021,.043,.33,"211f19")
+			b.piece(1.854,y-.061,at,.015,.074,.123,CREAM)
+	b.solid(2.,1.43,-5.755,.27,1.16,2.037,"metal")
 	prop("Box_wood",1.45,-7.46,.861,.014,.11,true)
 	prop("Bags_1",1.453,-7.46,.55,.877,.19)
-	prop("Metal_cabinet_1",-1.41,-10.,1.72,.014,PI*.5,true)
-	prop("GarbageBag",-1.434,-8.6,.736,.014,.47,true)
-	prop("GarbageBag",-1.01,-8.945,.541)
+	prop("GarbageBag",-1.434,-9.72,.736,.014,.47,true)
+	prop("GarbageBag",-1.01,-9.345,.541)
 	b.piece(0,1.17,-11.74,1.64,2.34,.115,DARK)
 	b.piece(0,1.17,-11.676,1.474,2.25,.062,RUST)
 	b.sign_text("ЛИФТ",0,2.58,-11.706,.25)

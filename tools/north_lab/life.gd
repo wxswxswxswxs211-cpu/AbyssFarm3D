@@ -3,6 +3,7 @@ var g
 var z
 var homes=[]
 var stoves=[]
+var residual=[]
 var hounds=[]
 var dead=[]
 var chopped=[0.,0.,0.,0.]
@@ -28,6 +29,8 @@ func setup(game):
 		for i in range(-2,3):
 			if side==1 and i==0:continue
 			cabin(Vector3(12.7*i if side==1 else 13.*i,0.,-2. if side==1 else 24.5),side)
+	# Append to preserve the nine existing stove indices in older saves.
+	furnace(preload("res://housing_block.gd").ENTRY+Vector3(2.86,3.2,-3.76),PI*.5)
 	for p in [Vector3(4,0,11.5),Vector3(-3,0,16.5),Vector3(11,0,13)]:
 		var rabbit=z.fit("hare",self,p,.515)
 		hounds.append([rabbit,p,2]);dead.append(false)
@@ -97,7 +100,7 @@ func cabin(p,s):
 		z.box(Vector3(2,4.628,-2.9),Vector3(.63,.102,.63),"5a4a40","concrete",false,r)
 		z.box(Vector3(2,4.707,-2.9),Vector3(.642,.061,.642),"c1c7c2","snow",false,r)
 func furnace(p,heading):
-	var room=z.put("hearth",p.x,p.z,1.27,0.,heading)
+	var room=z.put("hearth",p.x,p.z,1.27,p.y,heading)
 	var front=Vector3.BACK.rotated(Vector3.UP,heading)
 	z.collide(self,p+Vector3.UP*.629,Vector3(.89,1.258,1.31) if absf(front.x)>.8 else Vector3(1.31,1.258,.89))
 	z.box(Vector3(0,2.03,-.154),Vector3(.216,1.62,.216),"463e39","steel",false,room)
@@ -111,6 +114,7 @@ func furnace(p,heading):
 		stick.rotation.z=a*PI*.5
 	logs.hide()
 	stoves.append({"p":p+front*.53,"f":0.,"kind":false,"loaded":false,"on":false,"light":light,"flame":flame,"logs":logs})
+	residual.append(0.)
 func enclosed():
 	if preload("res://housing_block.gd").indoor(g.pawn.position):return true
 	if preload("res://south_line.gd").interior(g.pawn.position):return true
@@ -122,6 +126,16 @@ func nearby():
 		var p=stoves[i].p
 		if g.pawn.position.distance_to(p)<1.93 and g.cast(g.eye(),p+Vector3.UP*.72,[g.pawn]).is_empty():return i
 	return -1
+func room_heat()->float:
+	var boost=0.
+	for i in residual.size():
+		if residual[i]<=0.:continue
+		var p=stoves[i].p
+		var distance=g.pawn.position.distance_to(p)
+		if distance>6.3 or absf(g.pawn.position.y-p.y)>1.15:continue
+		if g.cast(g.eye(),p+Vector3.UP*.72).is_empty():
+			boost=maxf(boost,residual[i]*22.*(1.-smoothstep(2.,6.3,distance)))
+	return boost
 func warm():
 	if g.wild.burning and g.wild.near_camp() and g.cast(g.eye(),g.wild.camp.position+Vector3.UP*.35,[g.pawn]).is_empty():return true
 	var i=nearby()
@@ -212,6 +226,10 @@ func hit():
 func tick(dt):
 	g.street.tick_doors(dt)
 	tempo+=dt
+	for j in residual.size():
+		var s=stoves[j]
+		var on_time=minf(dt,s.f) if s.on else 0.
+		residual[j]=maxf(0.,minf(1.,residual[j]+on_time/28.)-(dt-on_time)/100.)
 	for i in 4:chopped[i]=maxf(0,chopped[i]-dt)
 	for s in stoves:
 		if not s.on:continue
@@ -270,6 +288,7 @@ static func normalize_stoves(rows: Array, count: int):
 
 func restore(d):
 	cooking=0.;roast_id=""
+	for j in residual.size():residual[j]=float(d.get("warmth",[])[j]) if d.has("warmth") else 0.
 	for i in stoves.size():
 		var s=stoves[i];s.f=d.fires[i][0];s.kind=d.fires[i][1];s.on=d.fires[i][2];s.loaded=d.fires[i][3];sync_stove(s)
 	dead=d.dead;chopped=d.timers

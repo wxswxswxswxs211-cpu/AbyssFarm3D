@@ -4,6 +4,7 @@ var g
 var doors=[]
 var hall={}
 var flat={}
+var upper={}
 var locker=preload("res://depot_locker.gd").new()
 var dropped={}
 var cabin_loot=[]
@@ -39,6 +40,13 @@ func add_flat():
 	g.zone.add_child(room)
 	room.position=preload("res://housing_block.gd").ENTRY-Vector3.BACK*3.5
 	flat=build_panel(room,1.77,2.38)
+	# East apartment, right-handed leaf opening into the flat.
+	var frame=Node3D.new()
+	g.zone.add_child(frame)
+	frame.rotation.y=PI*.5
+	frame.position=preload("res://housing_block.gd").ENTRY+preload("res://landing.gd").GATE-frame.basis.z*3.5
+	upper=build_panel(frame,1.68,2.38)
+	upper.swing=-1.
 	preload("res://housing_goods.gd").stock(g)
 
 func add_hall():
@@ -67,10 +75,11 @@ func add_door(room):
 
 func panel_for(index):
 	if index<doors.size():return doors[index]
-	return hall if index==doors.size() else flat
+	if index==doors.size():return hall
+	return flat if index==doors.size()+1 else upper
 
 func door_target():
-	for i in doors.size()+2:
+	for i in doors.size()+3:
 		var panel=panel_for(i)
 		var door=panel.body
 		if door.global_position.distance_squared_to(g.pawn.position)>13.:continue
@@ -88,10 +97,10 @@ func turn_door(key):
 func tick_doors(dt):
 	locker.tick(g,dt)
 	g.zone.loft.tick(g,dt)
-	for i in doors.size()+2:
+	for i in doors.size()+3:
 		var panel=panel_for(i)
 		var door=panel.body
-		var goal=1.54 if panel.open else 0.
+		var goal=1.54*panel.get("swing",1.) if panel.open else 0.
 		if is_equal_approx(door.rotation.y,goal):continue
 		var a=door.get_parent().to_local(g.pawn.position)-door.position
 		var q=Vector2(a.x,a.z)
@@ -101,7 +110,7 @@ func tick_doors(dt):
 		while absf(current-end)>.0001:
 			var angle=move_toward(current,end,.062)
 			var edge=Vector2(cos(angle),-sin(angle))*panel.width
-			if q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,edge))<.365:
+			if a.y> -1.8 and a.y<2.43 and q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,edge))<.365:
 				g.notify("门被挡住了，请后退",.32);break
 			current=angle
 		door.rotation.y=current
@@ -186,6 +195,7 @@ func save_data():
 	var states=[]
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
 	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"flat":[flat.open,flat.body.rotation.y],
+		"upper":[upper.open,-upper.body.rotation.y],
 		"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],
 		"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
@@ -233,6 +243,9 @@ func restore(d):
 	var house=street.get("flat",[false,0.])
 	flat.open=house[0]
 	flat.body.rotation.y=house[1]
+	var east=street.get("upper",[false,0.])
+	upper.open=east[0]
+	upper.body.rotation.y=-east[1]
 	var loft=street.get("loft",[false,0.])
 	g.zone.loft.opened=loft[0]
 	g.zone.loft.door.rotation.y=loft[1]

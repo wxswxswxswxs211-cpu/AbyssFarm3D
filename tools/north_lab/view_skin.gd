@@ -16,6 +16,8 @@ func setup(g):
 	uniform vec3 base:source_color;
 	uniform vec3 tone:source_color;
 	uniform vec3 glove:source_color;
+	uniform vec3 sleeve:source_color;
+	uniform bool long_sleeve;
 	uniform bool covered;
 	uniform float reference;
 	void vertex() {
@@ -32,6 +34,10 @@ func setup(g):
 		float grain=fract(52.982*fract(dot(patch,vec2(.06711,.00584))))-.5;
 		vec3 skin=base*tone*(1.+.09*weave+.087*grain);
 		vec3 cloth=glove*(1.+.66*weave+.15*grain);
+		if (long_sleeve) {
+			vec3 textile=sleeve*(1.+.32*weave+.17*grain);
+			skin=covered?textile:mix(textile,skin,smoothstep(.12,.21,COLOR.g));
+		}
 		ALBEDO=mix(skin,cloth,cuff);
 		ROUGHNESS=mix(.94,.98,cuff);
 	}"""
@@ -46,6 +52,8 @@ func update(g):
 	var hands=g.kit.equipped("hands")
 	# Same base colours as survivor.dress_limbs() and tailor.garments().
 	var fabric=Color("402f26") if hands=="glove" else Color("d2c6a6")
+	var sleeve=g.kit.coat_color()
+	if g.identity.fitted:sleeve*=Color(g.identity.DYES[g.identity.style.coat])
 	if is_instance_valid(rifle_arms):
 		var shape=glove_mesh if hands!="" else bare_mesh
 		if rifle_arms.mesh!=shape:rifle_arms.mesh=shape
@@ -54,6 +62,8 @@ func update(g):
 		mat.set_shader_parameter("tone",tone)
 		mat.set_shader_parameter("covered",hands!="")
 		mat.set_shader_parameter("glove",fabric)
+		mat.set_shader_parameter("long_sleeve",g.kit.coat_worn())
+		mat.set_shader_parameter("sleeve",sleeve)
 
 func _prepare(arm:MeshInstance3D):
 	var rig=arm.get_node(arm.skeleton)

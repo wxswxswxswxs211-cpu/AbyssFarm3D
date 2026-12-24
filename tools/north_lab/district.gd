@@ -2,6 +2,8 @@ extends Node3D
 # North Shore / building 12. Runtime GLB loading avoids modifying the parent project's import cache.
 var cache={}
 var surfaces={}
+var soil:MeshInstance3D
+var weather_meshes={}
 var hinge:StaticBody3D
 var loft=preload("res://watch_floor.gd").new()
 var night=false
@@ -53,6 +55,10 @@ func make_asset(id:String)->Node3D:
 		if err:push_error(id);return Node3D.new()
 		var n=doc.generate_scene(st)
 		for m in n.find_children("*","MeshInstance3D",true,false):
+			# Remember shared GLB surfaces before the roads and trees are
+			# instanced into forest batches. Individual nodes may be freed.
+			if id=="road" or id.begins_with("tree") or id.begins_with("bush") or id=="pine_tree_snow":
+				weather_meshes[m.mesh]=id
 			var external={"bush01_winter":"bush1_winter","bush03_winter":"bush3_winter","bush02":"bush2_fall","tree03":"tree03_fall","tree04_winter":"tree04_winter"}
 			if external.has(id):
 				var leaf=StandardMaterial3D.new()
@@ -163,6 +169,7 @@ func surf(col:String,tile:="",lit:=false)->StandardMaterial3D:
 	var key=col+tile+str(lit)
 	if surfaces.has(key):return surfaces[key]
 	var s=StandardMaterial3D.new()
+	if tile=="snow" and col not in ["aca89b","756f66"]:s.set_meta("snow_cap",true)
 	s.albedo_color=Color(col)
 	s.roughness=.96
 	if tile!="":
@@ -211,22 +218,35 @@ func daylight(dark:bool):
 func paint_sky():
 	shift.last_paint=shift.minute
 	var d=shift.daylight
-	var rain=shift.overcast
-	var twilight=4.*d*(1.-d)*(1.-rain)
+	var cover=shift.overcast
+	var fog=shift.fog
+	var light_dir=shift.sun_dir
+	var twilight=4.*d*(1.-d)*(1.-smoothstep(.5,1.,cover))*(1.-fog)
 	night=d<.5
-	var phase=shift.minute/1440.*TAU
-	sun.rotation=Vector3(-.26-.49*pow(cos(phase),2.),phase-4.27,0.)
-	sun.light_energy=lerpf(.095,.395,d)*(1.-.78*rain)
-	sun.light_color=Color("87a3c0").lerp(Color("ffe9ca"),d).lerp(Color("ffb17b"),twilight)
-	env.ambient_light_color=Color("758a9b").lerp(Color("b0bcc0"),d)
-	env.ambient_light_energy=lerpf(.134,.349,d)*(1.-.25*rain)*(1.-.58*shift.interior)
-	var horizon=Color("3a4957").lerp(Color("c7c5bb"),d).lerp(Color("d6ac8c"),twilight*.76).darkened(rain*.22)
+	# The moon takes over from the sun as the latter crosses the horizon.
+	# Fade the shadow before the change of direction.
+	sun.basis=Basis.looking_at(light_dir if light_dir.y<0. else -light_dir,Vector3.UP)
+	sun.light_energy=lerpf(.095,.415,d)*(1.-.81*cover)*(1.-.84*fog)*smoothstep(0.,.105,absf(light_dir.y))
+	sun.light_color=Color("87a3c0").lerp(Color("ffe9ca"),d).lerp(Color("ff9856"),twilight)
+	var day_color=Color("c9c8bb") if shift.season==1 else Color("b0bcc0")
+	env.ambient_light_color=Color("758a9b").lerp(day_color,d).lerp(Color("db9c83"),twilight*.48)
+	env.ambient_light_energy=lerpf(.134,.349,d)*(1.-.23*cover)*(1.-.58*shift.interior)
+	var horizon=Color("3a4957").lerp(Color("c7c5bb"),d).lerp(Color("fa9362"),twilight*.82).darkened(cover*.2)
 	env.fog_light_color=horizon
 	env.fog_light_energy=lerpf(.36,.77,d)
-	env.fog_depth_end=lerpf(76.,106.,d)-rain*32.
+	env.fog_depth_begin=lerpf(7.5,1.4,fog)
+	env.fog_depth_end=lerpf(lerpf(76.,110.,d)-cover*32.,18.,fog)
+	env.fog_depth_curve=lerpf(1.18,.76,fog)
+	env.fog_sky_affect=fog*.74
+	var day_sky=Color("597b92") if shift.season==1 else Color("6f7d88")
 	clouds.set_shader_parameter("horizon",horizon)
-	clouds.set_shader_parameter("ceiling",Color("101924").lerp(Color("6f7b81"),d).darkened(.38*rain))
-	clouds.set_shader_parameter("light",lerpf(.32,.83,d))
+	clouds.set_shader_parameter("ceiling",Color("101924").lerp(day_sky,d).lerp(Color("674766"),twilight*.54).darkened(.31*cover))
+	clouds.set_shader_parameter("solar",light_dir)
+	clouds.set_shader_parameter("daylight",d)
+	clouds.set_shader_parameter("twilight",twilight)
+	clouds.set_shader_parameter("cover",cover)
+	clouds.set_shader_parameter("drift",(shift.day*shift.DAY+shift.minute)*.007)
+	clouds.set_shader_parameter("mist",fog)
 	var power=1.-smoothstep(.16,.81,d)
 	for l in streetlights:l.light_energy=4.4*power
 	if glass:glass.emission_energy_multiplier=.015+power*2.45
@@ -261,7 +281,7 @@ func street():
 	sun.directional_shadow_max_distance=54
 	add_child(sun)
 	# One floor across the two branches. No coplanar overlap at the old edge.
-	box(Vector3(-86,-.12,-27),Vector3(440,.2,652),"d0d4cc","snow")
+	soil=box(Vector3(-86,-.12,-27),Vector3(440,.2,652),"d0d4cc","snow")
 	var ground=collide(self,Vector3(-86,-.28,-27),Vector3(440,.56,652))
 	ground.set_meta("surface","earth")
 	ground.set_meta("impact_depth",.214)

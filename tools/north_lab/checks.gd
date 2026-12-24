@@ -260,7 +260,7 @@ func run(owner):
 	if g.take("fruit00"):
 		g.use("fruit00");g.timeline(1.49)
 	check(g.slots.fruit00=="used" and g.food==91,"fruit consumed")
-	g.wild.update(156.)
+	g.wild.update(156./g.wild.harvest_rate())
 	check(g.slots.fruit00=="world" and g.drops.fruit00.visible,"fruit regrows")
 	g.wild.gather("bush1");g.wild.split()
 	check(g.wild.twigs==2 and g.wild.long_wood==0,"split long branch")
@@ -315,6 +315,11 @@ func run(owner):
 	await preload("res://outbreak_checks.gd").new().run(self)
 	await preload("res://yard_fight_checks.gd").new().run(self)
 	await preload("res://housing_checks.gd").new().run(self)
+	await preload("res://floor_map_checks.gd").new().run(self)
+	await preload("res://upper_checks.gd").new().run(self)
+	await preload("res://estate_checks.gd").new().run(self)
+	preload("res://sky_checks.gd").new().run(self)
+	await preload("res://season_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -329,7 +334,7 @@ func survival_checks():
 	var legacy=saved.duplicate(true);legacy.version=3;legacy.items.flask="grip"
 	for id in kit.storage:legacy.items.erase(id)
 	check(play.load_state(legacy) and legacy.active=="flask" and legacy.items.flask.begins_with("p"),"v3 hand link migration")
-	check(life.stoves.size()==9 and life.homes.size()==9,"nine hearths for ten interiors")
+	check(life.stoves.size()==10 and life.homes.size()==9,"nine original hearths and the upstairs apartment hearth")
 	check(kit.bins(2).is_empty(),"no phantom capacity")
 	play.map_toggle();check(not play.atlas,"map denied before pickup")
 	press_key(KEY_PAGEDOWN)

@@ -98,16 +98,19 @@ var frozen=false
 var prompts=""
 var running_tests=false
 var field_test=false
+var season_test=OS.get_cmdline_user_args().has("--seasons")
+var season_spot=0
 var fitting=OS.get_cmdline_user_args().has("--fitting")
 var body_shadow=preload("res://body_shadow.gd").new()
 var portrait_age=0.
 var fixture=OS.get_cmdline_user_args().has("--bag")
+var terrain=preload("res://terrain_cycle.gd").new()
 func _ready():
 	running_tests=OS.get_cmdline_user_args().has("--check") or OS.get_cmdline_user_args().has("--shots") or OS.get_cmdline_user_args().has("--cast") or OS.get_cmdline_user_args().has("--rifle")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--winter") or OS.get_cmdline_user_args().has("--motion")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--stride")
 	running_tests=running_tests or OS.get_cmdline_user_args().has("--field-review")
-	field_test=not running_tests and (fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
+	field_test=not running_tests and (season_test or fitting or OS.get_cmdline_user_args().has("--range") or OS.get_cmdline_user_args().has("--dusk"))
 	add_child(zone);zone.street();zone.shop()
 	add_child(wild);wild.grow(self);looks.init(self)
 	add_child(pawn);pawn.position=START
@@ -124,6 +127,7 @@ func _ready():
 	kit.setup(self)
 	add_child(guns);guns.setup(self)
 	add_child(life);life.setup(self)
+	kit.cover_roofs()
 	zone.loft.stock(self)
 	street.add_hall()
 	street.add_flat()
@@ -141,6 +145,7 @@ func _ready():
 	add_child(ui);ui.setup(self)
 	ui.add_child(creator);creator.setup(self);guns.ui_setup()
 	add_child(encounter);encounter.setup(self)
+	terrain.setup(self)
 	if not OS.get_cmdline_user_args().has("--shots"):zone.ambience()
 	if not running_tests:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -416,7 +421,7 @@ func use(id):
 			return
 		if inspection:toggle_bag()
 		sequence("present",id);show_prop(id)
-	elif id in ["scissors","knife"]:
+	elif id in looks.GROOM_TOOLS:
 		looks.groom_menu(id)
 	elif id in ["lighter","flip"]:
 		if inspection:toggle_bag()
@@ -600,6 +605,9 @@ func route_input(e):
 			return
 		if e.keycode==KEY_TAB:toggle_bag();return
 		if inspection:return
+		if field_test and season_test and e.keycode in [KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
+			if lock=="":preload("res://field_test.gd").seek(self,e.keycode)
+			return
 		if encounter.practice and e.keycode in [KEY_F6,KEY_F7]:
 			encounter.drill((encounter.course+1)%encounter.ROUTES.size() if e.keycode==KEY_F6 else encounter.course)
 			return
@@ -618,7 +626,9 @@ func route_input(e):
 				if fitting and field_test and identity.locked:
 					identity.last_death="试穿重生";identity.respawn()
 			KEY_O:first=false;portrait=not portrait;street.reset_view()
-			KEY_N:zone.daylight(not zone.night)
+			KEY_N:
+				zone.shift.skip_to_next(not zone.night)
+				zone.paint_sky();terrain.tick(self)
 			KEY_SPACE:play.jump_or_climb()
 			KEY_F5:store_game()
 			KEY_F9:restore()
@@ -704,12 +714,29 @@ func _physics_process(dt):
 	breath.tick(dt,energy,run,burden.factor,false)
 	update_street(dt)
 
+func ground_velocity(desired:Vector3,dt:float)->Vector3:
+	if not pawn.is_on_floor() or jumped or lock!="":return desired
+	var pos=pawn.position
+	var depth=terrain.drift(pos)*zone.shift.snow_depth
+	if depth>.015:
+		var drag=clampf(depth/.36,0.,1.)
+		if run:energy=maxf(0.,energy-dt*drag*2.2)
+		return desired*(1.-drag*.48)
+	if zone.shift.ice<.15 or not terrain.road(pos):return desired
+	# Slew the horizontal velocity, not position. Walls and kerbs still
+	# resolve through the same collision path as on dry asphalt.
+	var shoe=kit.equipped("feet")
+	var grip=1.42 if shoe and WORLD[shoe][1]=="boots" else 1.
+	if play.slow or play.stance!=0:grip*=1.45
+	var traction=lerpf(44.,5.,sqrt(zone.shift.ice))*grip
+	return pawn.velocity.slide(Vector3.UP).move_toward(desired,dt*traction)
 func travel(dt,input,walking,sprint):
 	var moving=input.length()>.1
 	var old_energy=energy
 	var speed=play.pace(moving,sprint,dt,walking)
 	var velocity=Basis(Vector3.UP,yaw)*Vector3(input.x,0,input.y)*speed
 	var ground=pawn.is_on_floor()
+	if ground:velocity=ground_velocity(velocity,dt)
 	if not ground and jumped:
 		# A released movement key should not cancel an airborne stride.
 		var drift=Vector2(pawn.velocity.x,pawn.velocity.z).move_toward(Vector2(velocity.x,velocity.z),dt*4.4)
@@ -735,6 +762,7 @@ func travel(dt,input,walking,sprint):
 
 func update_street(dt):
 	zone.shift.tick(self,dt)
+	terrain.tick(self)
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
 	encounter.tick(dt)
@@ -775,6 +803,7 @@ func action_hint(target):
 func auto_path():
 	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
 func start_life():
+	if field_test and season_test:preload("res://field_test.gd").seasons(self);return
 	if field_test and fitting:creator.open();return
 	if field_test and OS.get_cmdline_user_args().has("--outbreak"):
 		encounter.drill(0);return
@@ -801,6 +830,8 @@ func store_game(file_path=""):
 	if lock!="":return
 	var d={"version":4,"guns":guns.ammo,"survivor":identity.style if identity.fitted else identity.choose(1 if female else 0),"street":street.save_data(),"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
 	d.shift=zone.shift.save(self)
+	d.climate=zone.shift.save_climate()
+	d.scene.warmth=life.residual.duplicate()
 	encounter.save_into(d)
 	if file_path=="":file_path=path_save()
 	var f=FileAccess.open(file_path,FileAccess.WRITE)
@@ -833,6 +864,7 @@ func restore(file_path=""):
 	loads=d.loads;opened=d.opened;hydration=int(d.hydration);zone.cabinet_open=d.cup
 	zone.shutter=1. if d.cup else 0.;zone.life(0.,pawn.position);zone.post.visible=d.filter
 	food=int(d.food);energy=d.energy;zone.shift.restore(self,d)
+	terrain.tick(self)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
 	encounter.restore(d)
 	lit=d.light;flash.visible=lit

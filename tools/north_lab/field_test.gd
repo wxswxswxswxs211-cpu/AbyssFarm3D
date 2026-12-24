@@ -63,3 +63,50 @@ static func patrol(g):
 	g.refresh();g.orbit.reset();g.camera_tick(.5)
 	g.notify("试用模式    直上楼梯    F 进入值班室    Tab 查看负重",5.)
 	g.ui.status()
+
+# Sandbox navigation only. No teleport shortcuts or file access in survival.
+const STOPS=[
+	["14 号楼",Vector3(-170.,.01,-214.4),1.04,.025],
+	["二楼火炉",preload("res://housing_block.gd").ENTRY+Vector3(4.87,3.212,-3.12),1.21,-.36],
+	["输电塔",Vector3(6.27,.01,-125.04),.31,.075],
+	["供暖站西望",Vector3(-74.,.01,-220.85),PI*.5,.17],
+	["管桥东望",Vector3(-106.,.01,-220.4),-PI*.5,.15]
+]
+static func seasons(g):
+	dusk(g)
+	g.kit.temperature=36.8
+	g.slots.paper="p4";g.slots.log1="p5"
+	g.slots.merge({"cloth1":"top","shirt":"p2","boots":"feet","shoes":"p3","winter_pants":"legs","trousers":"p6"},true)
+	g.refresh()
+	g.zone.shift.set_day(24);g.zone.shift.set_time(840.)
+	g.zone.shift.set_weather(g,3,true)
+	g.season_spot=-1
+	seek(g,KEY_F4)
+	g.notify("四季巡览不存档    F1 季节    F2 天气    F3 时段    F4 换地点",10.)
+
+static func seek(g,key):
+	var s=g.zone.shift
+	match key:
+		KEY_F1:
+			var kind=s.sky_mode
+			s.set_day([3,10,16,24][(s.season+1)%4])
+			s.set_weather(g,kind,true)
+		KEY_F2:s.set_weather(g,(s.sky_mode+1)%s.COVER.size(),true)
+		KEY_F3:
+			var next=s.sunrise+25.
+			for at in [s.sunrise+25.,840.,s.sunset-25.,1320.]:
+				if at>s.minute+6.:next=at;break
+			s.set_time(next)
+		KEY_F4:
+			g.season_spot=(g.season_spot+1)%STOPS.size()
+			var row=STOPS[g.season_spot]
+			g.play.clear();g.guns.stop();g.street.reset_view()
+			g.pawn.position=row[1];g.pawn.velocity=Vector3.ZERO;g.kit.previous=row[1]
+			g.pawn.rotation.y=row[2];g.yaw=row[2];g.pitch=row[3]
+			g.jumped=false;g.portrait=false;g.first=g.season_spot==1
+			g.play.posture(0,true);g.orbit.reset();g.camera_tick(.5)
+			s.interior=1. if g.life.enclosed() else 0.
+			g.kit.clock=0.
+	g.zone.paint_sky();g.terrain.tick(g)
+	g.notify("%s   %s   %s季  %s  %d ℃    雪深 %d cm"%[STOPS[g.season_spot][0],s.clock_text(),s.season_name(),s.weather_name(g.kit.raining),roundi(s.air),roundi(s.snow_depth*100)],4.)
+	g.ui.status()

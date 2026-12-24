@@ -1,6 +1,8 @@
 extends Node3D
 
-# Only the street and the dedicated encounter route use these spawn points.
+# Street encounters retain their original three save rows. Remote actors
+# are loaded on approach, each with an independent optional record.
+const ESTATE=preload("res://estate_patrol.gd")
 const SITES=[Vector3(-14.,.03,14.),Vector3(16.,.03,13.),Vector3(0.,.03,-8.)]
 const YARD=Vector3(-1.35,.03,127.35)
 const YARD_KIND=1
@@ -11,6 +13,8 @@ var g
 var fx=preload("res://fight_fx.gd").new()
 var mob=[]
 var yard
+var estate
+var pumping=false
 var bird
 var active=false
 var practice=false
@@ -31,6 +35,8 @@ func reset():
 	for z in mob:z.free()
 	mob.clear()
 	yard=null
+	estate=null
+	pumping=false
 	if is_instance_valid(bird):bird.free()
 	bird=null
 	fx.reset()
@@ -38,8 +44,8 @@ func reset():
 	recovery=0.;delay=0.;incoming=0;breathing_room=0.
 	g.pawn.set_collision_mask_value(2,false)
 
-func spawn(index,at):
-	var z=preload("res://infected.gd").new()
+func spawn(index,at,actor=preload("res://infected.gd")):
+	var z=actor.new()
 	add_child(z)
 	z.setup(self,index,at)
 	mob.append(z)
@@ -60,7 +66,8 @@ func valid(d):
 	if not data is Dictionary or not data.get("crow") is bool or not data.get("street") is Array or data.street.size()!=SITES.size():return false
 	for i in SITES.size():
 		if not valid_row(data.street[i],i):return false
-	return not data.has("yard") or valid_row(data.yard,YARD_KIND)
+	if data.has("yard") and not valid_row(data.yard,YARD_KIND):return false
+	return not data.has("estate") or valid_row(data.estate,ESTATE.KIND)
 
 func save_into(d):
 	if active and not practice and mob.size()>=SITES.size():
@@ -72,6 +79,8 @@ func save_into(d):
 		# Keep the original three street rows even when the south actor is live.
 		if yard:d.infected.yard=[yard.hp,yard.arm,yard.leg]
 		elif saved.has("yard"):d.infected.yard=saved.yard.duplicate()
+		if estate:d.infected.estate=[estate.hp,estate.arm,estate.leg]
+		elif saved.has("estate"):d.infected.estate=saved.estate.duplicate()
 	elif not saved.is_empty():d.infected=saved.duplicate(true)
 
 func restore(d):
@@ -93,7 +102,25 @@ func populate():
 	if saved.get("crow",false):
 		bird.dead=true;bird.state="down";bird.hide()
 	near_yard()
+	near_estate()
 	breathing_room=2.
+
+func near_estate():
+	if estate or not active or practice or g.field_test:return
+	if g.pawn.position.distance_squared_to(ESTATE.LOOP[0])>10000.:return
+	var start=0 if g.pawn.position.distance_squared_to(ESTATE.LOOP[0])>16. else 2
+	estate=spawn(ESTATE.KIND,ESTATE.LOOP[start],ESTATE)
+	estate.corner=(start+1)%ESTATE.LOOP.size()
+	estate.sight=5.6
+	if saved.has("estate"):restore_row(estate,saved.estate)
+
+func listen_for_pump():
+	# Reaching for a bottle is silent. Only the first press attracts the
+	# patrol, and cancelling cannot revoke a noise that already happened.
+	var stroke=g.lock=="fill" and g.elapsed>=.62
+	if stroke and not pumping and estate and estate.hp>0 and estate.position.distance_to(g.zone.fill_spot)<=14.:
+		estate.investigate(g.zone.fill_spot)
+	pumping=stroke
 
 func near_yard():
 	if yard or not active or practice or g.pawn.position.distance_squared_to(YARD)>10000.:return
@@ -145,6 +172,8 @@ func tick(dt):
 		if g.running_tests or g.field_test or not g.identity.locked:return
 		populate()
 	near_yard()
+	near_estate()
+	listen_for_pump()
 	fx.tick(dt)
 	recovery=maxf(0.,recovery-dt)
 	if breathing_room>0.:
@@ -179,8 +208,11 @@ func alert():
 	# Firing ends the initial grace period. A hit must animate immediately.
 	delay=0.;breathing_room=0.
 	near_yard()
+	near_estate()
 	for z in mob:
-		if z.position.distance_to(g.pawn.position)<22.:z.notice(g.pawn.position)
+		if z==estate:
+			if z.position.distance_to(g.pawn.position)<30.:z.investigate(g.pawn.position)
+		elif z.position.distance_to(g.pawn.position)<22.:z.notice(g.pawn.position)
 
 func hurt(source:Vector3,amount:int,cost:float,reason:String):
 	if g.hp<=0 or recovery>0. or breathing_room>0. or g.frozen or g.play.atlas or g.inspection or g.creator.visible:return

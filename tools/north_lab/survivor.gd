@@ -163,14 +163,24 @@ func paint(mesh,i,base,skin_only=false,cloth_only=false):
 	sh.set_shader_parameter("fit",(style.chest-2)*.5 if cloth_only else 0.)
 	mesh.set_surface_override_material(i,sh)
 func dress_limbs():
-	# The original Forearm/Shin/Gloves textures are winter clothing.
-	# Use the same bare base as looks.dress() and tint it like the face.
+	# Restore the long sleeves and trouser cuffs, without painting the
+	# exposed hand, finger or face channels as part of the fabric.
 	var base=g.zone.surf("bd896e")
 	var gloves=g.kit.equipped("hands")
+	var coat=g.kit.coat_worn()
+	var pants=g.kit.equipped("legs")=="winter_pants"
 	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
 	for m in [g.skin,hands]:
+		var shape=m.find_blend_shape_by_name("Summer")
+		if shape>=0:m.set_blend_shape_value(shape,0. if coat else 1.)
 		for i in m.mesh.get_surface_count():
 			var part=m.mesh.surface_get_material(i).resource_name
+			if (coat and part=="Forearm") or (pants and part=="Shin" and m==g.skin):
+				var tone=g.kit.coat_color() if part=="Forearm" else g.kit.trouser_color()
+				var cloth=g.zone.surf(tone.to_html(false),"cloth")
+				if fitted:paint(m,i,cloth,false,true)
+				else:m.set_surface_override_material(i,cloth)
+				continue
 			if part=="Forearm" or (part=="Shin" and m==g.skin) or (part=="Gloves" and not gloves):
 				if fitted:paint(m,i,base,true)
 				else:m.set_surface_override_material(i,base)
@@ -212,14 +222,14 @@ func roll():
 func tick(dt):
 	if not locked:return
 	hunger_clock+=dt*(1.75 if g.run or g.kit.temperature<35. else 1.)
-	thirst_clock+=dt*(2. if g.run else 1.)
+	thirst_clock+=dt*((2. if g.run else 1.)+smoothstep(37.,38.6,g.kit.temperature)*1.6)
 	if hunger_clock>=50.:g.food=maxi(g.food-1,0);hunger_clock-=50.
 	if thirst_clock>=39.:g.hydration=maxi(g.hydration-1,0);thirst_clock-=39.
-	if g.kit.temperature<33.5 or not g.food or not g.hydration:
+	if g.kit.temperature<33.5 or g.kit.temperature>39.1 or not g.food or not g.hydration:
 		damage_clock+=dt
 		if damage_clock>=6.:
 			damage_clock=0.;g.hp=maxi(0,g.hp-2)
-			last_death="体温过低" if g.kit.temperature<33.5 else "缺水" if not g.hydration else "饥饿"
+			last_death="体温过低" if g.kit.temperature<33.5 else "中暑" if g.kit.temperature>39.1 else "缺水" if not g.hydration else "饥饿"
 	else:damage_clock=0.
 	if g.hp<=0:
 		respawn()

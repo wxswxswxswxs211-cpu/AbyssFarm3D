@@ -8,9 +8,10 @@ const MASS={
 	"kit":.58,"pills":.064,"scissors":.11,"lighter":.02,"flip":.07,"opener":.091,
 	"pet":.04,"glass":.38,"flask":.25,"cap":.13,"mask":.83,"glove":.21,"torch":.29,
 	"paper":.07,"shirt":.2,"trousers":.31,"shoes":.59,"boots":1.42,"ruck":1.16,
-	"sling1":3.28,"sling2":3.45,"knife":.21,"axe":1.95
+	"sling1":3.28,"sling2":3.45,"knife":.21,"axe":1.95,"winter_pants":.79
 }
 const PREFIX={
+	"scissors_":.11,
 	"kit_":.58,"opener_":.091,"boots_":1.42,"ruck_":1.16,"pet_":.04,
 	"cloth":.54,"gauze":.04,"mitt":.09,"wrap":.16,"pole":.54,"spear":.5,
 	"meat":.56,"spit":1.06,"supper":.92,"log":2.65,"can":.44,"fruit":.147,"meds":.064

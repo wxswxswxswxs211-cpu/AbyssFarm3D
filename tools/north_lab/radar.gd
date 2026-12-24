@@ -18,6 +18,7 @@ var detail:StyleBoxFlat
 var origin=Vector2.ZERO
 var heading=0.0
 var zoom=4.0
+var house_level=0
 var occupied=[]
 var values=[100,100,100,100]
 var camp_at=Vector2.ZERO
@@ -58,8 +59,10 @@ func refresh():
 	var next=xz(game.pawn.position)
 	var site=xz(game.wild.camp.position)
 	var active=game.wild.fuel>0
-	var scale_to=8.0 if game.inside() or Route.HALL.has_point(next) or North.HOUSE.has_point(next) else 4.0
-	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active:return
+	var level=North.level_at(game.pawn.position)
+	var scale_to=8.0 if game.inside() or Route.HALL.has_point(next) or level>0 else 4.0
+	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active and level==house_level:return
+	house_level=level
 	origin=next
 	heading=game.yaw
 	zoom=scale_to
@@ -101,7 +104,7 @@ func plan():
 	for x in [-19.5,19.5]:
 		for i in 5:draw_rect(Rect2(x-.5,9.4+i*1.25,1.,.6),Color("ede9de"))
 	if origin.y>-21:Route.south(self,freight,false)
-	if origin.y<42:North.draw(self,origin,false)
+	if origin.y<42:North.draw(self,origin,false,house_level)
 	for sector in [blocks,north]:
 		for r in sector:
 			if not r.grow(34.).has_point(origin):continue
@@ -119,6 +122,14 @@ func plan():
 	var north=Vector2.UP.rotated(heading)
 	var edge=north*(1./maxf(absf(north.x)/98.,absf(north.y)/47.))+MAP*.5
 	occupied=[edge,HERE]
+	if house_level>0:
+		# Keep the floor tab clear of the rotating north mark.
+		var tab=Vector2(8 if edge.x>55 else 181,7)
+		draw_rect(Rect2(tab,Vector2(31,18)),INK)
+		draw_rect(Rect2(tab,Vector2(3,18)),COLORS[0])
+		draw_string(Pixel.face(),tab+Vector2(8,13),str(house_level)+"F",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
+		occupied.append(tab+Vector2(9,9))
+		occupied.append(tab+Vector2(23,9))
 	for pump in game.zone.pumps:pin(xz(pump.point),"well",COLORS[2])
 	if camp_exists:pin(camp_at,"fire",Color("ff975e") if fire_on else Color("cbc4af"))
 	if zoom<8:pin(Vector2.ZERO,"shop",Color("f9d890"))
@@ -130,7 +141,7 @@ func plan():
 	pin(North.SHELTER,"stop",Color("f4ede3"))
 	pin(North.PYLON,"power",Color("ffe279"))
 	pin(North.STACK,"stack",Color("ffad81"))
-	pin(North.DOOR,"flat",Color("a7eed0"))
+	if house_level!=2:pin(North.DOOR,"flat",Color("a7eed0"))
 	draw_circle(edge,8,INK)
 	draw_string(Pixel.face(),edge.round()+Vector2(-3,4),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)
 	poly(HERE,[0,-11,9,9,0,6,-9,9],INK)

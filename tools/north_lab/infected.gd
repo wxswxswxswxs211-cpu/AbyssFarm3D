@@ -10,6 +10,8 @@ const VITALS=[100,92,166]
 const SIZE=[1.,.95,1.095]
 const NOTICE=[9.,11.,8.5]
 const TURN=[4.8,7.,3.7]
+# Spring, summer, autumn, winter. Keep the original winter pavement pace.
+const SEASON_PACE=[1.08,1.17,1.08,1.]
 var arena
 var g
 var kind=0
@@ -115,6 +117,17 @@ func steer(toward,dt):
 					break
 	return toward.rotated(Vector3.UP,sidestep)
 
+func idle_step(_dt:float)->Vector3:
+	return Vector3.ZERO
+
+func can_follow(_point:Vector3)->bool:
+	return true
+
+func travel_scale()->float:
+	var shift=g.zone.shift
+	var snow=clampf(shift.snow_depth/.36,0.,1.)
+	return SEASON_PACE[shift.season]*lerpf(1.,.94,snow)
+
 func tick(dt:float):
 	if state=="dead":
 		if phase<1.:
@@ -127,8 +140,14 @@ func tick(dt:float):
 	var chest=position+Vector3.UP*1.24*scale_factor
 	var target=victim.lerp(g.eye(),.73)
 	var clear=dist<23. and g.cast(chest,target).is_empty()
-	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)
-	if clear and (dist<detect or (memory>0. and dist<17.)):
+	# A glance through a broken pane does not let the body lunge through
+	# its masonry sill. Recheck both rays at the strike's contact frame.
+	var in_reach=clear and dist<REACH[kind] and absf(victim.y-position.y)<.72 and g.cast(position+Vector3.UP*.74,victim+Vector3.UP*.74).is_empty()
+	# Fog shortens both initial detection and pursuit vision. It never
+	# blocks hearing or erases the last known position from memory.
+	var visibility=lerpf(1.,.48,clampf(g.zone.shift.fog,0.,1.))
+	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)*visibility
+	if clear and (dist<detect or (memory>0. and dist<17.*visibility)) and can_follow(victim):
 		notice(victim)
 	else:memory=maxf(0.,memory-dt)
 	cooldown=maxf(0.,cooldown-dt)
@@ -137,7 +156,7 @@ func tick(dt:float):
 	if state=="strike":
 		var old=phase
 		phase=minf(phase+dt/SWING[kind],1.)
-		if old<.6 and phase>=.6 and clear and dist<REACH[kind] and absf(d.normalized().dot(strike_dir)-1.)<.37 and absf(victim.y-position.y)<.72:
+		if old<.6 and phase>=.6 and in_reach and absf(d.normalized().dot(strike_dir)-1.)<.37:
 			arena.hurt(position,roundi(DAMAGE[kind]*(.56 if arm else 1.)),GUARD_COST[kind],LABEL[kind])
 		if phase>=1.:enter("chase")
 	elif state=="stagger":
@@ -159,7 +178,7 @@ func tick(dt:float):
 				if windup<0.:move=dash*4.65
 				if windup<-.54 or leg:
 					dash=Vector3.ZERO;cooldown=.8;move=Vector3.ZERO
-			if clear and dist<REACH[kind]-.19 and absf(victim.y-position.y)<.72 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
+			if in_reach and dist<REACH[kind]-.19 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
 				enter("strike");move=Vector3.ZERO
 			elif not dash:
 				if kind==1 and not leg and clear and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
@@ -169,8 +188,12 @@ func tick(dt:float):
 					move=dir*SPEED[kind]*(.46 if leg else 1.)
 			if dir.length_squared()>.01 and state=="chase":
 				rotation.y=rotate_toward(rotation.y,atan2(-dir.x,-dir.z),dt*TURN[kind])
+	if state=="idle":move=idle_step(dt)
+	# Scale only horizontal motion. Turn rate, gravity, wind-up, wounds,
+	# strike timing and damage remain tied to the actual actor type.
+	if not move.is_zero_approx():move*=travel_scale()
 	velocity.x=move.x;velocity.z=move.z
 	velocity.y=maxf(-9.,velocity.y-16.*dt)
 	move_and_slide()
 	pace=get_real_velocity().slide(Vector3.UP).length()
-	model.pose(state,phase,pace,dt)
+	model.pose("chase" if state=="idle" and pace>.1 else state,phase,pace,dt)

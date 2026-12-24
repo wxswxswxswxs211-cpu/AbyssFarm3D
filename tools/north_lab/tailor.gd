@@ -11,12 +11,17 @@ var back=[]
 var cloths=[]
 var storage=[]
 var temperature=36.8
+var heat_stress=false
 var phase=0.
 var outdoors=false
 var raining=false
 var shelter=false
 var rain:CPUParticles3D
 var flakes:CPUParticles3D
+var roofs:Image
+const ORIGIN=Vector2(-200.,-245.)
+const SIZE=Vector2(250.,420.)
+const SCALE=4
 var previous=Vector3.ZERO
 var marks=""
 var clock=0.
@@ -72,17 +77,12 @@ func setup(game):
 	var streak=QuadMesh.new()
 	streak.size=Vector2(.006,.122)
 	rain.angle_min=-7.;rain.angle_max=-4.
-	var mat=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	var mat=ShaderMaterial.new()
+	mat.shader=Shader.new()
+	mat.shader.code=FileAccess.get_file_as_string("res://precipitation.gdshader")
 	# The screen-reading PSX quad also uses the transparent pass. Draw
 	# precipitation after that quad without disabling the depth test.
 	mat.render_priority=2
-	mat.billboard_mode=BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	mat.distance_fade_min_distance=.86
-	mat.distance_fade_max_distance=2.42
-	mat.albedo_color=Color(.68,.76,.86,.29)
 	streak.material=mat;rain.mesh=streak
 	rain.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rain.emitting=false
@@ -109,18 +109,39 @@ func setup(game):
 	var flake=QuadMesh.new()
 	flake.size=Vector2(.024,.019)
 	var ice=mat.duplicate()
-	ice.albedo_color=Color(.82,.87,.91,.57)
-	var edge=GradientTexture2D.new()
-	edge.width=8;edge.height=8
-	edge.fill=GradientTexture2D.FILL_RADIAL
-	edge.fill_from=Vector2(.5,.5);edge.fill_to=Vector2(1.,.5)
-	edge.gradient=Gradient.new()
-	edge.gradient.colors=PackedColorArray([Color.WHITE,Color.WHITE,Color(1,1,1,0)])
-	edge.gradient.offsets=PackedFloat32Array([0.,.58,1.])
-	ice.albedo_texture=edge
+	ice.set_shader_parameter("snow",true)
 	flake.material=ice;flakes.mesh=flake
 	flakes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(flakes)
+
+# Rasterise static shelters once. The exact ray above the player still
+# governs wet clothes. This mask only clips particles beneath nearby roofs.
+func cover_roofs():
+	var entry=preload("res://housing_block.gd").ENTRY
+	roofs=Image.create(int(SIZE.x)*SCALE,int(SIZE.y)*SCALE,false,Image.FORMAT_R8)
+	var spans=[
+		Rect2(-4.24,-4.12,8.48,8.46),
+		Rect2(entry.x-12.15,entry.z-12.15,24.3,12.36),
+		Rect2(entry.x-1.88,entry.z,3.76,1.94),
+		preload("res://north_works.gd").SHELTER,
+		preload("res://south_chart.gd").STORE,
+		Rect2(10.95,153.95,14.1,10.1),Rect2(-10.1,48.95,6.2,6.1)
+	]
+	for p in g.life.homes:spans.append(Rect2(p.x-4.15,p.z-3.7,8.3,7.4))
+	for span in spans:
+		var a=((span.position-ORIGIN)*SCALE).floor()
+		var b=((span.end-ORIGIN)*SCALE).ceil()
+		roofs.fill_rect(Rect2i(Vector2i(a),Vector2i(b-a)),Color.WHITE)
+	var tex=ImageTexture.create_from_image(roofs)
+	for particles in [flakes,rain]:
+		var mat=particles.mesh.material
+		mat.set_shader_parameter("roofs",tex)
+		mat.set_shader_parameter("bounds",Vector4(ORIGIN.x,ORIGIN.y,SIZE.x,SIZE.y))
+
+func covered_pixel(p):
+	var uv=(Vector2(p.x,p.z)-ORIGIN)/SIZE
+	return Rect2(Vector2.ZERO,Vector2.ONE).has_point(uv) and roofs.get_pixelv(Vector2i(uv*SIZE*SCALE)).r>.5
+
 func equipped(slot):
 	var id=g.slots.find_key(slot)
 	return id if id!=null else ""
@@ -212,7 +233,7 @@ func replace_one(id,result):
 	return true
 func recipe(id,tool):
 	if not g.owns(tool) or not g.owns(id) or id!=g.active or g.slots[id] in WORN:return ""
-	if tool=="knife" and id in cloths:return "cut"
+	if tool in g.looks.GROOM_TOOLS and id in cloths:return "cut"
 	if tool=="knife" and id.begins_with("pole"):return "spear"
 	if id.begins_with("spear") and tool.begins_with("meat"):return "spit"
 	if id.begins_with("meat") and tool.begins_with("spear"):return "spit"
@@ -230,7 +251,11 @@ func combine(tool,id):
 	g.refresh();info("已制作  "+g.label(output))
 	return true
 func cut(id,kind):
-	if kind not in ["gauze","mitt","wrap"] or recipe(id,"knife")!="cut":return false
+	if kind not in ["gauze","mitt","wrap"]:return false
+	var ready=false
+	for tool in g.looks.GROOM_TOOLS:
+		if recipe(id,tool)=="cut":ready=true;break
+	if not ready:return false
 	var out=free_of(kind)
 	if not replace_one(id,out):return false
 	if wet.has(out):wet[out]=wet[id]
@@ -254,32 +279,52 @@ func wettest():
 	for id in wet:
 		if g.slots[id] in WORN:high=maxi(high,stage(id))
 	return high
-func cooling(level:int,indoors:bool,hot:bool)->float:
-	if hot:return .19
-	if indoors:return .024 if level==0 else -.005*level
-	var chill=1.-g.zone.shift.daylight
-	var insulation=0.
+func insulation()->float:
+	var score=0.
 	for id in wet:
-		if not g.slots[id] in WORN:continue
 		var rating=0.
 		match g.slots[id]:
 			"head":rating=.26
 			"hands":rating=.18 if id=="glove" else .09
-			"feet":rating=.16 if g.WORLD[id][1]=="boots" else .06
+			"feet":
+				rating=.16 if g.WORLD[id][1]=="boots" else .06
+				rating*=lerpf(.45,1.,clampf(soles.get(id,100.)*.02,0.,1.))
 			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") else .07
-			"legs":rating=.06
-		insulation+=rating*(1.-.8*float(wet[id])*.01)
-	var cold=chill*(.018-.021*minf(1.,insulation))
-	return .023*(1.-chill)-cold if level==0 else -.014*level-cold
+			"legs":rating=.29 if id=="winter_pants" else .06
+			_:continue
+		score+=rating*(1.-.8*clampf(float(wet[id])*.01,0.,1.))
+	return score
 
-# Old saves record precipitation and time. Derive its phase from the sun
-# so reloading at dusk does not force an extra weather roll.
+func ambient(indoors:bool)->float:
+	var air=g.zone.shift.air
+	if not indoors:return air
+	# An unheated room moderates the weather. It cannot maintain warmth
+	# indefinitely. Openings and floor slabs screen hearth radiation.
+	return air+clampf((17.-air)*.34,-4.,9.)+g.life.room_heat()
+
+func cooling(level:int,indoors:bool,hot:bool)->float:
+	var shift=g.zone.shift
+	var layers=insulation()
+	var air=ambient(indoors)
+	var wind=0. if indoors else 2.+shift.overcast*1.5
+	var activity=4. if g.run else 0.
+	var comfort=air+layers*26.+activity-wind-level*(2.6 if indoors else 4.2)
+	heat_stress=false
+	if hot and temperature<36.8:return .19
+	if hot:comfort+=8.
+	if comfort<14.:return maxf(-.048,(comfort-14.)*.00091)
+	# Heat stress is most likely in bulky clothing in the high summer sun.
+	if air>20. and comfort>43.:
+		heat_stress=true
+		return minf(.031,(comfort-43.)*.00155)
+	if temperature>36.8:return -.029
+	return minf(.024,.003+(comfort-14.)*.0016)
+
 func snowing():
-	return raining and g.zone.shift.daylight<.45
-
+	return raining and g.zone.shift.air<=0.
 func tick(dt):
 	next_weather-=dt
-	if next_weather<=0:weather(not raining)
+	if next_weather<=0:g.zone.shift.roll_weather(g)
 	clock-=dt
 	if clock<=0:
 		clock=.14
@@ -288,10 +333,10 @@ func tick(dt):
 	outdoors=raining and not shelter
 	rain.position=g.pawn.position+Vector3.UP*8.1
 	var snowy=snowing()
-	rain.visible=outdoors and not snowy
+	rain.visible=raining and not snowy
 	rain.emitting=rain.visible
 	flakes.position=g.pawn.position+Vector3(1.7,5.8,-.62)+g.pawn.velocity.slide(Vector3.UP)*1.46
-	flakes.visible=outdoors and snowy
+	flakes.visible=snowy
 	flakes.emitting=flakes.visible
 	var hot=g.life.warm()
 	var distance=Vector2(previous.x,previous.z).distance_to(Vector2(g.pawn.position.x,g.pawn.position.z))
@@ -300,14 +345,24 @@ func tick(dt):
 	for id in wet:
 		var worn=g.slots[id] in WORN
 		if not worn and g.active!=id:continue
-		if outdoors:wet[id]=minf(100,wet[id]+dt*2.6)
+		if outdoors:wet[id]=minf(100,wet[id]+dt*(.63 if snowy else 2.6))
+		elif worn and temperature>37.65 and home[id]=="top":wet[id]=minf(100.,wet[id]+dt*.32)
+		if worn and home[id]=="feet" and g.pawn.is_on_floor() and distance<1.:
+			var powder=g.zone.shift.snow_depth*g.terrain.drift(g.pawn.position)
+			wet[id]=minf(100.,wet[id]+distance*powder*(.18 if g.WORLD[id][1]=="boots" else .94))
 		if hot:wet[id]=maxf(0,wet[id]-dt*6.)
-		elif not outdoors and home[id]!="feet":wet[id]=maxf(0,wet[id]-dt*.14)
+		elif not outdoors and home[id]!="feet":wet[id]=maxf(0,wet[id]-dt*(.23 if g.zone.shift.air>20. else .14))
 	var level=wettest()
 	var before=temperature
-	temperature=clampf(temperature+dt*cooling(level,g.inside() or g.life.enclosed(),hot),32.,36.8)
+	var change=cooling(level,g.inside() or g.life.enclosed(),hot)
+	var next=clampf(temperature+change*dt,32.,39.8)
+	# Resting warmth can bring you back to normal without causing fever.
+	if change>0. and not heat_stress:next=minf(next,36.8)
+	if before>36.8 and next<36.8:next=36.8
+	temperature=next
+	if before<37.8 and temperature>=37.8:g.notify("穿得太厚了    换薄衣、避开炉火并补水",4.)
 	if before>=35. and temperature<35.:
-		g.notify("体温过低    进屋避风，靠火烘干衣物",5.)
+		g.notify("体温过低    换上干燥厚衣或点炉取暖",5.)
 	if temperature<34.5:
 		phase+=dt
 		if phase>8.:g.hp=maxi(1,g.hp-1);phase=0.
@@ -315,10 +370,14 @@ func tick(dt):
 	var state=""
 	for id in wet:
 		if g.slots[id] in WORN:state+=str(stage(id))
-	if state!=marks:marks=state;garments()
+	if state!=marks:
+		marks=state;garments();g.identity.update()
 func weather(on):
 	var snow=snowing()
 	raining=on
+	var sky=g.zone.shift
+	if on:sky.sky_mode=sky.Weather.PRECIPITATION
+	elif sky.sky_mode==sky.Weather.PRECIPITATION:sky.sky_mode=sky.Weather.CLEAR
 	next_weather=105. if on else 180.
 	clock=0.
 	if on:g.notify("开始下雪了，进屋避寒" if snowing() else "开始下雨了，寻找屋顶避雨")
@@ -353,14 +412,21 @@ func attach():
 					g.zone.box(Vector3(x+end*(span-.012)*.5,y,.032),Vector3(.012,.034,.117),"503823","cloth",false,prop)
 				g.zone.box(Vector3(x,y,-.035),Vector3(.032,.025,.009),"a38d63","steel",false,prop)
 		back.append(prop)
+func coat_worn():
+	var top=equipped("top")
+	return top!="" and g.WORLD[top][1]=="fold_green"
+func coat_color():
+	return Color("44664c").darkened(.125*stage(equipped("top")))
+func trouser_color():
+	return Color("39423e").darkened(.125*stage("winter_pants"))
 func garments():
-	g.guns.arms_palette.update(g)
 	var shirt=equipped("top")
 	var pants=equipped("legs")
 	var feet=equipped("feet")
 	var hands=equipped("hands")
 	var c=g.looks.TOP[int(g.looks.profile().shirt)] if shirt=="shirt" else "b9afa2" if not shirt else ["395678","44664c","9b4532"][int(shirt.right(1))%3]
 	var colors={"Shirt":[c,shirt],"Jacket":[c,shirt],"Shorts":[g.looks.BOTTOM[int(g.looks.profile().shirt)] if pants else "54565c",pants]}
+	if pants=="winter_pants":colors.Shorts[0]="39423e"
 	for m in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
 		for i in m.mesh.get_surface_count():
 			var mat=m.mesh.surface_get_material(i).resource_name
@@ -385,6 +451,14 @@ func garments():
 			var centre=.031 if i==1 else .008
 			back[i].position=rest*Vector3(lane*side-centre,.902 if i==1 else .846,-.37 if packed else -.146)
 			back[i].basis=rest.basis*Basis(Vector3.BACK,.089-.021*side)
+static func valid_condition(d):
+	for v in [d.temp,d.walk]:
+		if typeof(v) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(v):return false
+	if d.temp<32. or d.temp>39.8 or d.walk<0.:return false
+	for group in [d.wet,d.soles]:
+		for value in group.values():
+			if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(value) or value<0. or value>100.:return false
+	return true
 func data():
 	return {"wet":wet,"soles":soles,"temp":temperature,"rain":raining,"weather":next_weather,"walk":walk_total}
 func restore(d):

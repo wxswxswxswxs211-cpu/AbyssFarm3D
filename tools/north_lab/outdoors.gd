@@ -73,17 +73,21 @@ func color_fruit(id):
 	var n=g.drops[id];n.scale=Vector3.ONE*[1.,.79,.82][stage]
 	for mesh in n.find_children("*","MeshInstance3D",true,false):
 		mesh.material_override=null if stage==0 else z.surf("805338" if stage==1 else "3c3a24","cloth")
+func harvest_rate()->float:
+	return [.82,1.25,1.55,.34][z.shift.season]
 func update(dt):
 	time+=dt
+	var growth=dt*harvest_rate()
+	var ripening=dt*clampf(.72+z.shift.air*.027,.28,1.6)
 	for id in ages:
 		if g.slots[id]=="used":
-			clocks[id]+=dt
+			clocks[id]+=growth
 			if clocks[id]>=155.:
 				g.drops[id].position=g.WORLD[id][2]
 				clocks[id]=0.;ages[id]=0.;g.slots[id]="world";g.drops[id].show();color_fruit(id)
 		else:
 			var before=state(id)
-			ages[id]+=dt
+			ages[id]+=ripening
 			if before!=state(id):color_fruit(id)
 	for i in found.size():found[i]=maxf(found[i]-dt,0.)
 	if burning:

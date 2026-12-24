@@ -17,7 +17,8 @@ func _initialize():
 	cfg.store_string("list=[]\n");cfg.close()
 	if pack.add_file("res://.godot/global_script_class_cache.cfg",ProjectSettings.globalize_path("user://demo_classes.cfg"))!=OK:quit(4);return
 	for file in DirAccess.get_files_at("res://"):
-		if (file.ends_with(".gd") and file not in ["package_demo.gd","verify_stove_saves.gd","verify_north_paper.gd"]) or file in ["review.tscn","project.godot","overcast.gdshader"]:
+		var script=file.ends_with(".gd") and file!="package_demo.gd" and not file.begins_with("verify_")
+		if script or file in ["review.tscn","project.godot"] or file.ends_with(".gdshader"):
 			if not add(file):quit(2);return
 	for file in DirAccess.get_files_at("res://art"):
 		if file in ["tree02_winter.glb","knit.glb","thumb_knit.png","Pill_Gdt.glb"]:continue

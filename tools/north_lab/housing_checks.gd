@@ -131,7 +131,7 @@ func explore():
 	g.street.tick_doors(.93)
 	t.check(reached and is_zero_approx(entry.body.rotation.y) and g.life.enclosed(),"enter lobby and let the door swing shut")
 	g.kit.tick(.28)
-	t.check(g.kit.shelter and not g.kit.rain.visible,"dry lobby")
+	t.check(g.kit.shelter and not g.kit.outdoors and g.kit.covered_pixel(g.pawn.position),"dry lobby")
 	for side in [-1.,1.]:
 		for end in [0.,-12.]:
 			var dir=Vector3.BACK if end==0. else Vector3.FORWARD

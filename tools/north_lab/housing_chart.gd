@@ -11,6 +11,8 @@ const END=Vector2(-181.5,-219.85)
 const DOOR=Vector2(-181.5,-225.85)
 const WELL=Vector2(-182.7,-212.5)
 const HOUSE=Rect2(-193.5,-237.85,24,12)
+const STAIRS=Rect2(-1.87,-10.05,1.5,5.)
+const EAST_ENTRY=Vector2(2.2,-8.9)
 const NORTH=Rect2(-21,-246,55,226)
 const WEST=Rect2(-208,-246,188,52)
 const SITES=[START,SHELTER,PYLON,BEND,STACK,END]
@@ -20,6 +22,13 @@ const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vec
 static func distance_along(i):
 	var p=SURVEY[i]
 	return roundi(START.y-p.y+START.x-p.x)
+
+static func level_at(pos:Vector3)->int:
+	var at=Vector2(pos.x,pos.z)
+	if not HOUSE.has_point(at):return 0
+	# Switch partway up the flight, but never on a jump near the lower end.
+	if STAIRS.has_point(at-DOOR) and at.y-DOOR.y<=STAIRS.get_center().y and pos.y>=1.55:return 2
+	return 2 if pos.y>=2.88 else 1
 
 static func draw_road(c,from,to,width,road,ink,stripe,paper):
 	c.draw_line(from,to,ink,width+.4)
@@ -40,7 +49,7 @@ static func survey_marks(c,where):
 			var pos=segment[0]+dir*metres
 			if visible.has_point(pos):Route.arrow(c,pos,dir,Route.RETURN_INK,Color("fbefcc"))
 
-static func draw(c,where:Vector2,paper:bool):
+static func draw(c,where:Vector2,paper:bool,level:=1):
 	var ink=Color("454d43") if paper else Color("222635")
 	var road=Color("fbefcc") if paper else Color("c7c3c1")
 	var stripe=Color("ab5037") if paper else Color("837f80")
@@ -78,12 +87,51 @@ static func draw(c,where:Vector2,paper:bool):
 	c.draw_circle(STACK,1.8,rust)
 	c.draw_circle(STACK,1.,yard)
 	c.draw_line(END,DOOR,road,2.2)
+	draw_house(c,paper,level)
+
+static func draw_house(c,paper:bool,level:int):
+	var ink=Color("454d43") if paper else Color("202333")
+	var yard=Color("d7cdab") if paper else Color("51576a")
+	var open=Color("fbefcc") if paper else Color("858998")
 	c.draw_rect(HOUSE,ink)
 	c.draw_rect(HOUSE.grow(-.3),yard)
-	c.draw_rect(Rect2(DOOR-Vector2(.9,.43),Vector2(1.8,.86)),road)
+	c.draw_rect(Rect2(DOOR+Vector2(-2.2,-11.7),Vector2(4.4,11.4)),open)
+	if level==2:
+		var closed=Rect2(DOOR+Vector2(-11.7,-11.7),Vector2(9.5,11.4))
+		c.draw_rect(closed,Color("c4b897") if paper else Color("353842"))
+		for i in range(-11,10):
+			var a=closed.position+Vector2(maxi(i,0),maxi(-i,0))
+			var b=a+Vector2.ONE*minf(closed.end.x-a.x,closed.end.y-a.y)
+			c.draw_line(a,b,Color("454d4355") if paper else Color("15182488"),.08)
+		c.draw_line(DOOR+Vector2(-2.2,-12),DOOR+Vector2(-2.2,0),ink,.2)
+		for span in [[-12,EAST_ENTRY.y-.9],[EAST_ENTRY.y+.9,0]]:
+			c.draw_line(DOOR+Vector2(EAST_ENTRY.x,span[0]),DOOR+Vector2(EAST_ENTRY.x,span[1]),ink,.2)
+		for span in [[2.2,4.75],[6.55,12]]:
+			c.draw_line(DOOR+Vector2(span[0],-6.35),DOOR+Vector2(span[1],-6.35),ink,.2)
+		for span in [[-12,-9.8],[-8.,-6.35]]:
+			c.draw_line(DOOR+Vector2(7.45,span[0]),DOOR+Vector2(7.45,span[1]),ink,.2)
+	else:
+		_ground_plan(c,ink,open,paper)
+	_stair_plan(c,level==2,paper)
+
+static func _ground_plan(c,ink,open,paper):
+	c.draw_rect(Rect2(DOOR-Vector2(.9,.43),Vector2(1.8,.86)),open)
 	for s in [-1.,1.]:
 		for span in [[-12,-4],[-2.2,0]]:
 			c.draw_line(DOOR+Vector2(s*2.2,span[0]),DOOR+Vector2(s*2.2,span[1]),ink,.2)
 		for span in [[2.2,4.75],[6.55,12]]:
 			c.draw_line(DOOR+Vector2(s*span[0],-6),DOOR+Vector2(s*span[1],-6),ink,.2)
-		c.draw_line(DOOR+Vector2(s*.96,.1),DOOR+Vector2(s*1.51,1.23),rust,.29)
+		c.draw_line(DOOR+Vector2(s*.96,.1),DOOR+Vector2(s*1.51,1.23),Color("964833") if paper else Color("ad8870"),.29)
+
+static func _stair_plan(c,down:bool,paper:bool):
+	var box=Rect2(DOOR+STAIRS.position,STAIRS.size)
+	var mid=box.get_center()
+	var dir=Vector2.DOWN if down else Vector2.UP
+	var tint=Route.RETURN_INK if paper else Color("18232d")
+	var line=Color("fbefcc") if paper else Color("91f4ce")
+	c.draw_rect(box,tint)
+	for i in range(1,10):
+		var p=box.position+Vector2(0,.5*i)
+		c.draw_line(p,p+Vector2(box.size.x,0),Color(line,.38),.085)
+	c.draw_line(mid-dir*1.84,mid+dir*1.76,line,.18)
+	c.draw_polyline(PackedVector2Array([mid+dir*1.04+Vector2.LEFT*.55,mid+dir*1.9,mid+dir*1.04+Vector2.RIGHT*.55]),line,.24)

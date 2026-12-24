@@ -1,6 +1,6 @@
 extends RefCounted
 const CUTS=["短发","齐肩","束发"]
-const GROOM_TOOLS=["scissors","knife"]
+const GROOM_TOOLS=["scissors","scissors_upper","knife"]
 const STUBBLE_AT=14400.
 const TOP=["435b65","965240","777d57"]
 const BOTTOM=["303b40","504138","373e54"]
@@ -83,7 +83,12 @@ func dress():
 func groom_menu(id=""):
 	if g.lock!="" or g.frozen or g.play.atlas or g.creator.visible:return false
 	if id=="":
-		id=g.active if g.active in GROOM_TOOLS and g.owns(g.active) else "scissors" if g.owns("scissors") else "knife"
+		if g.active in GROOM_TOOLS and g.owns(g.active):id=g.active
+		else:
+			for tool in GROOM_TOOLS:
+				if g.owns(tool):
+					id=tool
+					break
 	if id not in GROOM_TOOLS or not g.owns(id):
 		g.kit.info("先找到剪刀或小刀，再修剪")
 		return false
@@ -147,7 +152,7 @@ func edit(k):
 			p.face[index]=fmod(p.face[index]+.5,1.5)
 			g.notify(["下颌","眉眼","鼻形"][index]+"   "+str(roundi(100*p.face[index]))+"%")
 		KEY_K:
-			if not g.owns("scissors"):g.notify("先在店里找到剪刀");return
+			if not g.owns("scissors") and not g.owns("scissors_upper"):g.notify("先找到剪刀");return
 			p.age=0.;p.trim=0.;p.hair=0
 			g.identity.style.beard=0;g.identity.style.hair=1
 			g.notify("已剪短头发" if g.female else "已修剪头发和胡子")

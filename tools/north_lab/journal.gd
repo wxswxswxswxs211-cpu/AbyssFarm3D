@@ -52,6 +52,7 @@ var cut_target=""
 var buttons={}
 var source=""
 var health:Label
+var almanac:Label
 var pack_readout:Label
 var pack_timing:Label
 var pack_ticks=[]
@@ -134,6 +135,7 @@ func setup(g):
 	preview_stage()
 	rect(bag,50,97,5,550,"141419a5")
 	var load_panel=rect(bag,59,45,360,44,"151619cb")
+	almanac=txt(rect(bag,59,12,360,30,"151619cb"),"",8,0,344,30,Pixel.BODY,BONE,true)
 	pack_readout=txt(load_panel,"",13,0,186,30,Pixel.BODY)
 	pack_timing=txt(load_panel,"",175,0,170,30,Pixel.BODY,DIM)
 	pack_timing.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -323,12 +325,17 @@ func redraw_bag():
 	var shoe=game.kit.equipped("feet")
 	health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.kit.temperature,game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
 	var protection="火边" if game.life.warm() else "屋内" if game.inside() or game.life.enclosed() else "遮蔽" if game.kit.shelter else "雪中" if game.kit.snowing() else "雨中" if game.kit.raining else "室外"
-	health.text=game.zone.shift.clock_text()+"   "+protection+"    "+health.text
-	health.add_theme_color_override("font_color",Color("e8ad76" if game.kit.temperature<35. else BONE))
+	var clock=game.zone.shift
+	var inside=game.inside() or game.life.enclosed()
+	var road="结冰" if clock.ice>=.15 else "路湿" if clock.wetness>.42 else "路干"
+	if clock.snow_depth>.01:road+="  雪深 %d cm"%roundi(clock.snow_depth*100.)
+	almanac.text="%s %d 日   %s   %s  %d ℃   %s"%[clock.season_name(),clock.day%7+1,clock.clock_text(),clock.weather_name(game.kit.raining),roundi(clock.air),road]
+	health.text=protection+(" %d ℃"%roundi(game.kit.ambient(true)) if inside else "")+"    "+health.text
+	health.add_theme_color_override("font_color",Color("e8ad76" if game.kit.temperature<35. or game.kit.temperature>37.7 else BONE))
 	if cut_target!=game.active:cut_target=""
 	for k in buttons:
 		if k in ["gauze","mitt","wrap"]:buttons[k].visible=cut_target!=""
-		elif k in ["crop","beard","shave"]:buttons[k].visible=cut_target=="" and game.active in ["knife","scissors"] and game.owns(game.active)
+		elif k in ["crop","beard","shave"]:buttons[k].visible=cut_target=="" and game.active in game.looks.GROOM_TOOLS and game.owns(game.active)
 		elif k=="wring":buttons[k].visible=cut_target=="" and game.active in game.kit.wet and game.kit.stage(game.active)>0
 		else:buttons[k].visible=game.life.nearby()>=0 or game.wild.near_camp() or game.wild.twigs>=2
 	tips.text="拖放物品  ·  双击使用  ·  双击长木棍折枝\n1–5 或滚轮切换手持    G 丢弃    F 交互"
