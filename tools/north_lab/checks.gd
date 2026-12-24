@@ -321,6 +321,9 @@ func run(owner):
 	preload("res://sky_checks.gd").new().run(self)
 	await preload("res://season_checks.gd").new().run(self)
 	await preload("res://trail_checks.gd").new().run(self)
+	preload("res://winter_look_checks.gd").new().run(self)
+	await preload("res://beacon_checks.gd").new().run(self)
+	await preload("res://fog_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 

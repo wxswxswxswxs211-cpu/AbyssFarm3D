@@ -15,6 +15,7 @@ var sun:DirectionalLight3D
 var env:Environment
 var lamps=[]
 var streetlights=[]
+var beacons=preload("res://north_beacons.gd").new()
 var door_goal=false
 var angle=0.0
 var audio={}
@@ -249,6 +250,7 @@ func paint_sky():
 	clouds.set_shader_parameter("mist",fog)
 	var power=1.-smoothstep(.16,.81,d)
 	for l in streetlights:l.light_energy=4.4*power
+	beacons.paint(shift)
 	if glass:glass.emission_energy_multiplier=.015+power*2.45
 	if porch:porch.light_energy=lerpf(.93,1.98,power)
 func street():
@@ -469,7 +471,9 @@ func step(ground:String,running:bool):
 
 func stop_sounds():
 	for source in [wind,score,foot]:
-		if source:source.stop()
+		if source:
+			source.stop()
+			source.stream=null
 func _exit_tree():
 	stop_sounds()
 

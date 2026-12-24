@@ -196,12 +196,14 @@ func save_data():
 	for panel in doors:states.append([panel.open,panel.body.rotation.y])
 	return {"doors":states,"hall":[hall.open,hall.body.rotation.y],"flat":[flat.open,flat.body.rotation.y],
 		"upper":[upper.open,-upper.body.rotation.y],
+		"guide_power":g.zone.beacons.powered,
 		"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],
 		"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
 	if not d.get("street",{}) is Dictionary or not locker.adapt(d):return false
+	if not g.zone.beacons.adapt(d):return false
 	if not g.zone.loft.adapt_save(d):return false
 	if not preload("res://south_line.gd").adapt(d):return false
 	if not preload("res://housing_goods.gd").adapt(d):return false
@@ -237,6 +239,7 @@ func restore(d):
 		g.drops[id].position=g.WORLD[id][2]
 	var street=d.get("street",{})
 	locker.restore(street)
+	g.zone.beacons.set_power(street.get("guide_power",false),g.zone.shift)
 	var entrance=street.get("hall",[false,0.])
 	hall.open=entrance[0]
 	hall.body.rotation.y=entrance[1]

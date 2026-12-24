@@ -16,5 +16,7 @@ if not exist "art\motion.json" (
 set "APPDATA=%TEMP%\TishinaSeasonPreview"
 set "LOCALAPPDATA=%APPDATA%"
 if not exist "%APPDATA%" mkdir "%APPDATA%"
-start "" "%GODOT%" --log-file "%APPDATA%\north.log" -- --seasons
+set "NORTH_ROUTE="
+if /i "%~1"=="--return" set "NORTH_ROUTE=--return"
+start "" "%GODOT%" --log-file "%APPDATA%\north.log" -- --seasons %NORTH_ROUTE%
 endlocal

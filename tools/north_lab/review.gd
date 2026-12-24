@@ -98,8 +98,9 @@ var frozen=false
 var prompts=""
 var running_tests=false
 var field_test=false
-var season_test=OS.get_cmdline_user_args().has("--seasons")
+var season_test=OS.get_cmdline_user_args().has("--seasons") or OS.get_cmdline_user_args().has("--return")
 var season_spot=0
+var night_walk
 var fitting=OS.get_cmdline_user_args().has("--fitting")
 var body_shadow=preload("res://body_shadow.gd").new()
 var portrait_age=0.
@@ -276,6 +277,7 @@ func focused():
 		var pt=drops[id].position+Vector3.UP*WORLD[id][3]*.5
 		var score=-cam.global_basis.z.dot(cam.position.direction_to(pt))
 		if score>(.816 if first else .943) and score>limit:limit=score;best=id
+	if zone.beacons.targeted(self,limit):return "feeder"
 	if street.locker.handle_focused(self,limit):return "locker"
 	if best!="":return best
 	if street.locker.targeted(self):return "locker"
@@ -487,7 +489,7 @@ func interact():
 	if portrait:portrait=false;return
 	if lock!="":return
 	var id=focused()
-	if id in ["door","cabinet","loft","locker"] or id.begins_with("home:"):sequence("reach",id)
+	if id in ["door","cabinet","loft","locker","feeder"] or id.begins_with("home:"):sequence("reach",id)
 	elif id=="well":refill()
 	elif id!="":sequence("take",id)
 	elif life.nearby()>=0:
@@ -523,6 +525,7 @@ func timeline(dt):
 			"reach":
 				if id.begins_with("home:"):street.turn_door(id)
 				elif id=="locker":street.locker.toggle(self)
+				elif id=="feeder":zone.beacons.use(self)
 				elif id=="loft":
 					if zone.loft.targeted(self):zone.loft.opened=not zone.loft.opened
 				elif id=="cabinet":zone.cabinet_open=not zone.cabinet_open
@@ -612,6 +615,10 @@ func route_input(e):
 			return
 		if e.keycode==KEY_TAB:toggle_bag();return
 		if inspection:return
+		if night_walk and e.keycode==KEY_F7:
+			# Reload the trial from fresh scene data, even after a death.
+			if get_tree().reload_current_scene()!=OK:notify("重试失败，请重新进入夜归巡览")
+			return
 		if field_test and season_test and e.keycode in [KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
 			if lock=="":preload("res://field_test.gd").seek(self,e.keycode)
 			return
@@ -770,6 +777,7 @@ func travel(dt,input,walking,sprint):
 	gait.carry_motion(self,dt)
 
 func update_street(dt):
+	zone.beacons.post.advance(dt)
 	zone.shift.tick(self,dt)
 	terrain.tick(self)
 	timeline(dt)
@@ -785,10 +793,13 @@ func update_street(dt):
 	if life.roast_id:prompts="烤制中    "+str(ceili(6.-life.cooking))+" 秒"
 	if portrait:prompts="O    返回街道"
 	if lock!="":prompts={"climb":"攀爬中   ·   S 或 Esc 中断","punch":"","swing":"","snack":"进食中","fill":"取水中","drink":"饮水中","present":"查看物品","open_can":"开罐中    ·    Esc 中断","take":"拾取中","reach":"开关门","eat":"进食中    ·    Esc 中断"}[lock]
+	if lock=="reach" and (event=="feeder" or (not event and zone.beacons.targeted(self))):prompts="扳动开关"
 	identity.tick(dt)
+	if night_walk:night_walk.advance(self,dt)
 	ui.status()
 func action_hint(target):
 	match target:
+		"feeder":return "F    拉闸 · 关闭北路雾灯" if zone.beacons.powered else "F    合闸 · 点亮北路雾灯"
 		"loft":return "F    关门" if zone.loft.opened else "F    开门"
 		"door":return "F    关门" if zone.door_goal else "F    开门"
 		"cabinet":return "F    关上木柜" if zone.cabinet_open else "F    打开木柜"

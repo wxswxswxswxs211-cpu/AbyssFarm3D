@@ -42,21 +42,21 @@ static func draw_road(c,from,to,width,road,ink,stripe,paper):
 	c.draw_line(from,to,road,width)
 	if paper:c.draw_dashed_line(from,to,stripe,.22,1.74)
 
-static func survey_marks(c,where):
+static func survey_marks(c,where,returning):
 	# Trace the outside perimeter only. The two strips overlap at the bend.
 	var rim=[Vector2(NORTH.position.x,NORTH.end.y),Vector2(NORTH.position.x,WEST.end.y),WEST.position+Vector2(0,WEST.size.y),WEST.position,Vector2(NORTH.end.x,NORTH.position.y),NORTH.end]
 	var visible=Rect2(where-Vector2(39,25),Vector2(78,50))
 	for i in range(1,rim.size()):
 		if visible.intersects(Rect2(rim[i-1],rim[i]-rim[i-1]).abs().grow(.2)):
 			c.draw_dashed_line(rim[i-1],rim[i],Color("725d4788"),.15,.62)
-	# The arrows point toward house 14, like the signs on the ground.
+	# The lit circuit points back to the shop. Otherwise follow house 14.
 	for segment in [[START,BEND],[BEND,END]]:
 		var dir=segment[0].direction_to(segment[1])
 		for metres in range(24,roundi(segment[0].distance_to(segment[1])),20):
 			var pos=segment[0]+dir*metres
-			if visible.has_point(pos):Route.arrow(c,pos,dir,Route.RETURN_INK,Color("fbefcc"))
+			if visible.has_point(pos):Route.arrow(c,pos,-dir if returning else dir,Route.RETURN_INK,Color("fbefcc"))
 
-static func draw(c,where:Vector2,paper:bool,level:=1):
+static func draw(c,where:Vector2,paper:bool,level:=1,returning:=false):
 	var ink=Color("454d43") if paper else Color("222635")
 	var road=Color("fbefcc") if paper else Color("c7c3c1")
 	var stripe=Color("ab5037") if paper else Color("837f80")
@@ -89,12 +89,12 @@ static func draw(c,where:Vector2,paper:bool,level:=1):
 			for segment in [[-15,4.6],[8.4,15]]:
 				c.draw_line(Vector2(segment[0],-10.67),Vector2(segment[1],-10.67),ink,.21)
 	if absf(where.y-BEND.y)>46:
-		if paper:survey_marks(c,where)
+		if paper:survey_marks(c,where,returning)
 		return
 	draw_road(c,BEND+Vector2(3.8,0),END,7.18,road,ink,stripe,paper)
 	c.draw_rect(Rect2(BEND-Vector2(3.59,3.59),Vector2(7.18,7.18)),road)
 	c.draw_polyline(PackedVector2Array([BEND+Vector2(0,3.6),BEND,BEND-Vector2(3.6,0)]),stripe,.24)
-	if paper:survey_marks(c,where)
+	if paper:survey_marks(c,where,returning)
 	for r in [Rect2(-107,-206,22,10),Rect2(-187.71,-199.69,24.3,5.28)]:
 		c.draw_rect(r,ink)
 		c.draw_rect(r.grow(-.25),rust)

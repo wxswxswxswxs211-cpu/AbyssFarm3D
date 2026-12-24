@@ -40,6 +40,7 @@ func setup(game):
 	uniform bool uniform_cloth;
 	uniform bool mapped_skin;
 	uniform int atlas_id;
+	uniform int winter_piece=0;
 	uniform float fit;
 	varying float region;
 	void vertex(){
@@ -48,9 +49,45 @@ func setup(game):
 		VERTEX.z+=fit*shape*.069*smoothstep(-.12,.045,VERTEX.z);
 		VERTEX.x+=fit*shape*.115*VERTEX.x;
 	}
+	// Coordinates are taken from the pattern before the skeleton bends it.
+	// A double row of stitching, worn knee patch and turned-up boot cuff
+	// must line up across both the old shorts and calf material islands.
+	float tailoring(vec3 v){
+		if(winter_piece==2){
+			float wrist=dot(v-vec3(.533,1.107,-.027),vec3(-.67,.61,-.42));
+			if(wrist<.052)return wrist>.038?1.4:.52;
+			return wrist<.066?.71:1.;
+		}
+		float h=v.y;
+		if(h<.178)return .42;
+		if(h<.232)return h>.217 || h<.192?1.48:.70;
+		if(h<.25)return .58;
+		float seam=abs(v.z+.09-.065*h);
+		float fold=abs(h-.517);
+		float edge=max(fold-.090,max(abs(v.x-.136)-.065,-v.z-.007));
+		if(edge<.012){
+			if(edge>.0)return .51;
+			return edge>-.012?1.86:1.36;
+		}
+		if(h>.878)return h<.90?1.27:.56;
+		if(v.x>.157 && h>.655 && h<.817 && seam<.071){
+			if(h>.767)return h<.781?.47:1.55;
+			return h<.671 || seam>.055?.61:1.15;
+		}
+		if(seam<.011)return .56;
+		if(seam<.022)return 1.41;
+		if(fold<.04)return .68;
+		return 1.;
+	}
 	void fragment(){
 		vec4 p=base;
-		if(textured){p*=texture(atlas,UV);}
+		float stitching=1.;
+		if(winter_piece!=0){
+			vec3 rest=COLOR.rgb*vec3(1.,2.,1.)-vec3(0.,0.,.5);
+			vec2 weave=vec2(rest.x+rest.z*.63,rest.y)*1.24;
+			p.rgb*=texture(atlas,weave).rgb;
+			stitching=tailoring(rest)*1.12;
+		}else if(textured){p*=texture(atlas,UV);}
 		if(alpha_cut && p.a<.4){discard;}
 		float mask=uniform_skin?1.:(mapped_skin?COLOR.r:0.);
 		if(mapped_skin && COLOR.g>.5){
@@ -71,7 +108,7 @@ func setup(game):
 		}
 		float area=uniform_cloth?1.:smoothstep(.20,.45,region)*(1.-smoothstep(1.44,1.55,region));
 		vec3 fabric=mix(p.rgb,vec3(dot(p.rgb,vec3(.30,.58,.12)))*dye,area*min(1.,length(dye-vec3(1.))*1.9));
-		ALBEDO=mix(fabric,p.rgb*tone,mask);
+		ALBEDO=mix(fabric*stitching,p.rgb*tone,mask);
 		ROUGHNESS=.96;
 	}"""
 func display_name(index):
@@ -131,6 +168,7 @@ func install():
 			m.transform=Transform3D.IDENTITY
 			preload("res://cast_arms.gd").fit(style.id,m,g.rig)
 			SkinMask.install(style.id,m)
+			if style.id==10:m.mesh=g.looks.workwear(m.mesh,-1)
 			bound.append(m)
 		template.free()
 		g.skin.visible=bound.is_empty()
@@ -144,7 +182,7 @@ func rescue_color(label:String):
 		if tag in part:return Color(.063,.088,.095)
 	if "arm" in part or "chest" in part:return Color(.36,.159,.062)
 	return Color(.124,.17,.18)
-func paint(mesh,i,base,skin_only=false,cloth_only=false):
+func paint(mesh,i,base,skin_only=false,cloth_only=false,winter_piece=0):
 	if not base is BaseMaterial3D:return
 	var rescue=style.id==10 and (base.resource_name.begins_with("Rescue_") or base.resource_name=="Visor")
 	var color=rescue_color(base.resource_name).linear_to_srgb() if rescue else base.albedo_color
@@ -158,10 +196,14 @@ func paint(mesh,i,base,skin_only=false,cloth_only=false):
 	sh.set_shader_parameter("mapped_skin",imported and SkinMask.ISLANDS.has(style.id))
 	sh.set_shader_parameter("atlas_id",style.id)
 	sh.set_shader_parameter("uniform_cloth",cloth_only or rescue)
-	sh.set_shader_parameter("tone",Color(SKINS[style.skin]))
-	sh.set_shader_parameter("dye",Color.WHITE if rescue and base.resource_name=="Visor" else Color(DYES[style.coat]))
-	sh.set_shader_parameter("fit",(style.chest-2)*.5 if cloth_only else 0.)
+	sh.set_shader_parameter("winter_piece",winter_piece)
+	sh.set_shader_parameter("tone",Color(SKINS[style.skin]) if fitted and not cloth_only else Color.WHITE)
+	sh.set_shader_parameter("dye",Color.WHITE if not fitted or (rescue and base.resource_name=="Visor") else Color(DYES[style.coat]))
+	sh.set_shader_parameter("fit",(style.chest-2)*.5 if cloth_only and not winter_piece else 0.)
 	mesh.set_surface_override_material(i,sh)
+func winter_cloth(mesh,i,sleeve):
+	var tone=g.kit.coat_color() if sleeve else g.kit.trouser_color()
+	paint(mesh,i,g.zone.surf(tone.to_html(false),"cloth"),false,true,2 if sleeve else 1)
 func dress_limbs():
 	# Restore the long sleeves and trouser cuffs, without painting the
 	# exposed hand, finger or face channels as part of the fabric.
@@ -173,13 +215,12 @@ func dress_limbs():
 	for m in [g.skin,hands]:
 		var shape=m.find_blend_shape_by_name("Summer")
 		if shape>=0:m.set_blend_shape_value(shape,0. if coat else 1.)
+		var legs=m.find_blend_shape_by_name("BareLegs")
+		if legs>=0:m.set_blend_shape_value(legs,0. if pants else 1.)
 		for i in m.mesh.get_surface_count():
 			var part=m.mesh.surface_get_material(i).resource_name
-			if (coat and part=="Forearm") or (pants and part=="Shin" and m==g.skin):
-				var tone=g.kit.coat_color() if part=="Forearm" else g.kit.trouser_color()
-				var cloth=g.zone.surf(tone.to_html(false),"cloth")
-				if fitted:paint(m,i,cloth,false,true)
-				else:m.set_surface_override_material(i,cloth)
+			if (coat and part=="Forearm") or (pants and part in ["Shin","Shorts"] and m==g.skin):
+				winter_cloth(m,i,part=="Forearm")
 				continue
 			if part=="Forearm" or (part=="Shin" and m==g.skin) or (part=="Gloves" and not gloves):
 				if fitted:paint(m,i,base,true)
@@ -194,7 +235,12 @@ func update():
 	for m in bound:
 		watchcap.wear(m,g.cap.visible)
 		for j in m.mesh.get_surface_count():
-			paint(m,j,m.mesh.surface_get_material(j))
+			var mat=m.mesh.surface_get_material(j)
+			# The scout is the only additional preset with separate leg
+			# panels. Leave the one-piece skins and armour atlases intact.
+			if style.id==10 and g.kit.equipped("legs")=="winter_pants" and (mat.resource_name.ends_with(" Calf") or mat.resource_name.ends_with(" Thigh")):
+				winter_cloth(m,j,false)
+			else:paint(m,j,mat)
 		for attr in SHAPE_STEP:
 			var k=m.find_blend_shape_by_name(attr)
 			if k>=0:m.set_blend_shape_value(k,(style[attr.to_lower()]-2)*SHAPE_STEP[attr])
@@ -239,6 +285,8 @@ func tick(dt):
 		g.store_game(g.auto_path());auto_timer=45.
 func respawn():
 	if not locked:return
+	g.encounter.after_death()
+	if g.night_walk:g.night_walk.fail()
 	g.cancel();g.guns.reset();g.guns.live.clear()
 	var site=g.pawn.position
 	var old=display_name(style.id)
@@ -271,4 +319,5 @@ func respawn():
 	g.play.exhausted=false;g.play.posture(0,true)
 	g.actor_change();g.camera_tick(.2)
 	g.store_game(g.auto_path())
-	g.notify(old+"  /  "+(last_death if last_death else "死亡")+"     新幸存者   "+display_name(style.id),6.)
+	var retry="    F7 重试夜归" if g.night_walk else ""
+	g.notify(old+"  /  "+(last_death if last_death else "死亡")+"     新幸存者   "+display_name(style.id)+retry,6.)

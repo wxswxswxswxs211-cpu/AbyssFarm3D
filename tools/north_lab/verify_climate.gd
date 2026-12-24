@@ -29,6 +29,7 @@ func run():
 		var pos=load("res://field_test.gd").STOPS[g.season_spot][1]
 		t.check(g.season_spot==(i+1)%stops and g.pawn.is_on_floor() and pos.distance_to(g.pawn.position)<.1,"F4 "+str(i)+" "+str(g.pawn.position))
 		if i==0:t.check(g.life.nearby()==9 and g.kit.shelter,"tour second floor stove in range")
+		if i==5:t.check(g.first and g.focused()=="feeder","tour faces the fog light switch")
 	t.press_key(KEY_F5);t.press_key(KEY_F9)
 	t.check(not FileAccess.file_exists(g.auto_path()) and not FileAccess.file_exists(g.path_save()),"tour leaves both save slots untouched")
 	g.set_physics_process(false)

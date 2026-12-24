@@ -66,9 +66,3 @@ func idle_step(dt:float)->Vector3:
 	var dir=steer(delta.normalized(),dt)
 	rotation.y=rotate_toward(rotation.y,atan2(-dir.x,-dir.z),dt*TURN[kind])
 	return dir*(.39 if leg else .78)*maxf(0.,(-basis.z).dot(dir))
-
-func tick(dt:float):
-	# Give up at the sound's origin unless a fresh sighting renews pursuit.
-	if state=="chase" and search_path.is_empty() and position.distance_to(last_seen)<1.1:
-		memory=minf(memory,1.25)
-	super.tick(dt)

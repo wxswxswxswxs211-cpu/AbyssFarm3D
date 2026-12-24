@@ -428,7 +428,8 @@ func garments():
 	var hands=equipped("hands")
 	var c=g.looks.TOP[int(g.looks.profile().shirt)] if shirt=="shirt" else "b9afa2" if not shirt else ["395678","44664c","9b4532"][int(shirt.right(1))%3]
 	var colors={"Shirt":[c,shirt],"Jacket":[c,shirt],"Shorts":[g.looks.BOTTOM[int(g.looks.profile().shirt)] if pants else "54565c",pants]}
-	if pants=="winter_pants":colors.Shorts[0]="39423e"
+	# The thigh and calf use the same lined material in dress_limbs().
+	if pants=="winter_pants":colors.erase("Shorts")
 	for m in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
 		for i in m.mesh.get_surface_count():
 			var mat=m.mesh.surface_get_material(i).resource_name

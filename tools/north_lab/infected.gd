@@ -24,6 +24,7 @@ var leg=false
 var arm=false
 var cooldown=0.
 var memory=0.
+var tracking=false
 var sight=0.
 var search_path=[]
 var last_seen:Vector3
@@ -77,9 +78,19 @@ func notice(point):
 	last_seen=point
 	if state=="idle":state="chase"
 
+func investigate(point:Vector3):
+	if hp<=0:return
+	notice(point)
+	# A single sound must last long enough to reach its source, including
+	# for a limping walker. It never grants a longer visual range.
+	var speed=SPEED[kind]*travel_scale()*(.46 if leg else 1.)
+	memory=maxf(memory,position.distance_to(point)/speed+1.)
+
 func enter(next):
 	state=next;phase=0.;pace=0.;dash=Vector3.ZERO
-	if next=="dead" or next=="idle":search_path.clear()
+	if next=="dead" or next=="idle":
+		search_path.clear()
+		memory=0.;tracking=false
 	if next=="dead":
 		hp=0;collision_layer=0;collision_mask=0
 		velocity=Vector3.ZERO
@@ -92,7 +103,9 @@ func enter(next):
 
 func damage(zone:String,power:int,bullet:bool):
 	if hp<=0:return
-	notice(g.pawn.position)
+	# alert() already recorded the muzzle's location at firing time.
+	# A later projectile impact cannot reveal the shooter's new position.
+	if not bullet:notice(g.pawn.position)
 	if bullet and zone=="head":
 		hp=0
 	else:
@@ -141,16 +154,17 @@ func tick(dt:float):
 	var dist=d.length()
 	var chest=position+Vector3.UP*1.24*scale_factor
 	var target=victim.lerp(g.eye(),.73)
-	var clear=dist<23. and g.cast(chest,target).is_empty()
+	# Keep a small margin for a target already in view. Once the line is
+	# broken, neither a remembered sighting nor a sound extends vision.
+	var fog=clampf(g.zone.shift.fog,0.,1.)
+	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)*lerpf(1.,.48,fog)
+	var limit=lerpf(17.,detect*1.12,fog) if tracking else detect
+	var clear=dist<maxf(limit,REACH[kind]) and g.cast(chest,target).is_empty()
 	# A glance through a broken pane does not let the body lunge through
 	# its masonry sill. Recheck both rays at the strike's contact frame.
 	var in_reach=clear and dist<REACH[kind] and absf(victim.y-position.y)<.72 and g.cast(position+Vector3.UP*.74,victim+Vector3.UP*.74).is_empty()
-	# Fog shortens both initial detection and pursuit vision. It never
-	# blocks hearing or erases the last known position from memory.
-	var visibility=lerpf(1.,.48,clampf(g.zone.shift.fog,0.,1.))
-	var detect=sight*(1.22 if g.run else .59 if g.play.stance else 1.)*visibility
-	if clear and (dist<detect or (memory>0. and dist<17.*visibility)) and can_follow(victim):
-		notice(victim)
+	tracking=clear and dist<limit and can_follow(victim)
+	if tracking:notice(victim)
 	else:memory=maxf(0.,memory-dt)
 	cooldown=maxf(0.,cooldown-dt)
 	stagger_lock=maxf(0.,stagger_lock-dt)
@@ -171,7 +185,7 @@ func tick(dt:float):
 		var goal:Vector3=last_seen if search_path.is_empty() else search_path[0]
 		var delta=(goal-position).slide(Vector3.UP)
 		var dir=delta.normalized()
-		if memory<=0. or (not clear and search_path.is_empty() and delta.length()<.34):
+		if memory<=0. or (not tracking and search_path.is_empty() and delta.length()<=.79):
 			enter("idle")
 		else:
 			if dash.length_squared()>0.:
@@ -183,9 +197,9 @@ func tick(dt:float):
 			if in_reach and dist<REACH[kind]-.19 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
 				enter("strike");move=Vector3.ZERO
 			elif not dash:
-				if kind==1 and not leg and clear and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
+				if kind==1 and not leg and tracking and search_path.is_empty() and dist>2.75 and dist<4.6 and cooldown<=0.:
 					dash=dir;windup=.34
-				elif (not search_path.is_empty() or delta.length()>.79) and (dist>REACH[kind]-.26 or not clear):
+				elif (not search_path.is_empty() or delta.length()>.79) and (not tracking or dist>REACH[kind]-.26):
 					dir=steer(dir,dt)
 					move=dir*SPEED[kind]*(.46 if leg else 1.)
 			if dir.length_squared()>.01 and state=="chase":

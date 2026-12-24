@@ -14,7 +14,11 @@ var fx=preload("res://fight_fx.gd").new()
 var mob=[]
 var yard
 var estate
+const FEEDER=preload("res://switch_post.gd").BASE
+const WORKER=FEEDER+Vector3(8.1,.012,-2.97)
+var worker
 var pumping=false
+var foot_beat=-1
 var bird
 var active=false
 var practice=false
@@ -36,7 +40,9 @@ func reset():
 	mob.clear()
 	yard=null
 	estate=null
+	worker=null
 	pumping=false
+	foot_beat=g.gait.last_beat
 	if is_instance_valid(bird):bird.free()
 	bird=null
 	fx.reset()
@@ -67,6 +73,7 @@ func valid(d):
 	for i in SITES.size():
 		if not valid_row(data.street[i],i):return false
 	if data.has("yard") and not valid_row(data.yard,YARD_KIND):return false
+	if data.has("works") and not valid_row(data.works,0):return false
 	return not data.has("estate") or valid_row(data.estate,ESTATE.KIND)
 
 func save_into(d):
@@ -81,6 +88,8 @@ func save_into(d):
 		elif saved.has("yard"):d.infected.yard=saved.yard.duplicate()
 		if estate:d.infected.estate=[estate.hp,estate.arm,estate.leg]
 		elif saved.has("estate"):d.infected.estate=saved.estate.duplicate()
+		if worker:d.infected.works=[worker.hp,worker.arm,worker.leg]
+		elif saved.has("works"):d.infected.works=saved.works.duplicate()
 	elif not saved.is_empty():d.infected=saved.duplicate(true)
 
 func restore(d):
@@ -94,6 +103,7 @@ func restore_row(z,entry):
 
 func populate():
 	active=true
+	foot_beat=g.gait.last_beat
 	g.pawn.set_collision_mask_value(2,true)
 	for i in SITES.size():
 		var z=spawn(i,SITES[i])
@@ -103,7 +113,39 @@ func populate():
 		bird.dead=true;bird.state="down";bird.hide()
 	near_yard()
 	near_estate()
+	near_works()
 	breathing_room=2.
+
+func near_works():
+	if worker or not active or practice or g.field_test:return
+	if g.pawn.position.distance_squared_to(FEEDER)>45.*45.:return
+	post_worker()
+
+func post_worker():
+	# When loading near the default position use the opposite shoulder.
+	var origin=WORKER
+	if g.pawn.position.distance_squared_to(origin)<25.:
+		origin.z-=6.3
+		if g.pawn.position.distance_squared_to(origin)<25.:
+			origin.x+=5.2 if g.pawn.position.x<=origin.x else -5.2
+	worker=spawn(0,origin)
+	worker.sight=6.3
+	if saved.has("works"):restore_row(worker,saved.works)
+
+func preview_works():
+	# Deliberately omit the street, crow and other territories during the
+	# guided run. F4 takes the player back to the peaceful seasonal tour.
+	restore({})
+	active=true
+	g.pawn.set_collision_mask_value(2,true)
+	post_worker()
+
+func switch_noise():
+	near_works()
+	if worker and worker.hp>0 and worker.position.distance_squared_to(FEEDER)<196.:
+		worker.investigate(FEEDER+Vector3.FORWARD*1.58)
+		return true
+	return false
 
 func near_estate():
 	if estate or not active or practice or g.field_test:return
@@ -122,8 +164,28 @@ func listen_for_pump():
 		estate.investigate(g.zone.fill_spot)
 	pumping=stroke
 
+func foot_radius()->float:
+	var metres=1. if g.play.stance==2 else 1.75 if g.play.stance else 2.7 if g.play.slow else 9. if g.run else 5.
+	return metres*lerpf(1.,1.32,g.burden.factor)
+
+func listen_for_steps():
+	# Consume the same grounded foot contacts as stride.drive(). Button
+	# presses, airborne movement and standing still produce no new beat.
+	var beat=g.gait.last_beat
+	if beat==foot_beat:return
+	foot_beat=beat
+	if beat<0 or practice or breathing_room>0. or g.jumped or not g.pawn.is_on_floor():return
+	var source:Vector3=g.pawn.position
+	var radius=foot_radius()
+	for z in mob:
+		if z.hp<=0:continue
+		var distance=z.position.distance_to(source)
+		if distance>radius:continue
+		if distance>radius*.38 and g.cast(z.position+Vector3.UP*1.24,source+Vector3.UP*.38):continue
+		z.investigate(source)
+
 func near_yard():
-	if yard or not active or practice or g.pawn.position.distance_squared_to(YARD)>10000.:return
+	if yard or not active or practice or g.night_walk or g.pawn.position.distance_squared_to(YARD)>10000.:return
 	yard=spawn(YARD_KIND,YARD)
 	# Quiet road users are 7.85 m away. Running, firing or rummaging is risky.
 	yard.sight=7.1
@@ -173,7 +235,9 @@ func tick(dt):
 		populate()
 	near_yard()
 	near_estate()
+	near_works()
 	listen_for_pump()
+	listen_for_steps()
 	fx.tick(dt)
 	recovery=maxf(0.,recovery-dt)
 	if breathing_room>0.:
@@ -182,7 +246,9 @@ func tick(dt):
 	if delay>0.:
 		delay-=dt
 		if delay>0.:return
-		for z in mob:z.notice(g.pawn.position)
+		# The farthest mixed-drill walker starts 17 m away. Give it
+		# time to approach the initial mark even in winter fog.
+		for z in mob:z.investigate(g.pawn.position)
 	var alive=false
 	for z in mob:
 		z.tick(dt)
@@ -196,23 +262,24 @@ func tick(dt):
 	if practice and g.hp<=0:
 		drill(course)
 		g.notify("受伤倒地    已重新开始    F6  换对手",3.)
-	elif g.hp<=0:
-		# Respawn is handled by survivor.tick after this call. Surviving
-		# infected go back to their own territories, not to the spawn point.
-		for z in mob:
-			if z.hp<=0:continue
-			z.position=z.home;z.velocity=Vector3.ZERO;z.memory=0.;z.enter("idle")
-		breathing_room=4.
+
+func after_death():
+	# Includes exposure and thirst, which can kill after the combat tick.
+	for z in mob:
+		if z.hp<=0:continue
+		z.position=z.home;z.velocity=Vector3.ZERO;z.enter("idle")
+	breathing_room=4.
 
 func alert():
 	# Firing ends the initial grace period. A hit must animate immediately.
 	delay=0.;breathing_room=0.
 	near_yard()
 	near_estate()
+	near_works()
 	for z in mob:
 		if z==estate:
 			if z.position.distance_to(g.pawn.position)<30.:z.investigate(g.pawn.position)
-		elif z.position.distance_to(g.pawn.position)<22.:z.notice(g.pawn.position)
+		elif z.position.distance_to(g.pawn.position)<22.:z.investigate(g.pawn.position)
 
 func hurt(source:Vector3,amount:int,cost:float,reason:String):
 	if g.hp<=0 or recovery>0. or breathing_room>0. or g.frozen or g.play.atlas or g.inspection or g.creator.visible:return
@@ -225,7 +292,7 @@ func hurt(source:Vector3,amount:int,cost:float,reason:String):
 		amount=ceili(amount*(.12 if g.play.long_item() else .29 if g.active=="knife" else .44))
 	else:
 		if braced:g.play.clear()
-		if g.lock in ["climb","eat","drink","snack","fill","open_can","present"]:g.cancel()
+		if g.lock in ["climb","eat","drink","snack","fill","open_can","present"] or (g.lock=="reach" and g.event=="feeder"):g.cancel()
 		if g.guns.mode in ["reload","unload","inspect"]:g.guns.stop()
 	incoming+=1
 	g.hp=maxi(0,g.hp-amount);g.portrait=false

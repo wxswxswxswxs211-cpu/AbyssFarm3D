@@ -123,6 +123,12 @@ func _draw():
 		if northbound and focus==North.HUT_SITE:
 			destination=North.HUT_DOOR
 			name_on_map="暖屋西门"
+		elif northbound and game.zone.beacons.powered:
+			destination=North.START
+			name_on_map="站前街"
+		elif northbound and focus==4:
+			destination=game.zone.beacons.SITE
+			name_on_map="雾灯电箱"
 		tag(992,149,"距%s直线  %d m"%[name_on_map,roundi(here().distance_to(destination))],NAVY,15)
 	draw_rect(Rect2(153,165,287,477),Color("e3d8b8"))
 	draw_rect(Rect2(153,165,287,477),INK,false,1.5)
@@ -195,9 +201,9 @@ func _north_strip(focus):
 	draw_polyline(path,PALE,4.)
 	draw_polyline(path,RED,2.)
 	for at in [Vector2(379.5,515),Vector2(379.5,434),Vector2(379.5,345)]:
-		_turn_arrow(at,Vector2.UP)
+		_turn_arrow(at,Vector2.DOWN if game.zone.beacons.powered else Vector2.UP)
 	for at in [Vector2(328,323.15),Vector2(233,323.15)]:
-		_turn_arrow(at,Vector2.LEFT)
+		_turn_arrow(at,Vector2.RIGHT if game.zone.beacons.powered else Vector2.LEFT)
 	var turn=_north_point(North.HUT_TURN)
 	var door=_north_point(North.HUT_DOOR)
 	draw_line(turn,door,Route.RETURN_INK,3.)
@@ -220,7 +226,9 @@ func _north_strip(focus):
 		draw_circle(p,4,RED if i==focus else PALE)
 	draw_line(Vector2(166,593),Vector2(425,593),Color("44655f80"),1.)
 	var hint=["沿北路行 232 m，左转向西","从门厅左侧上楼，在平台右转","西户封闭，从东户原路返回"]
+	if game.zone.beacons.powered:hint[0]="向东到路口，右转回商店" if center.x<North.BEND.x-8. else "沿北路向南回商店"
 	if focus==North.HUT_SITE:hint[0]="北路 %d m 处往东，从西门进屋"%North.distance_along(focus)
+	if focus==4:hint[0]="沿灯向东，再右转回商店" if game.zone.beacons.powered else "管桥东侧，路南合闸开雾灯"
 	tag(167,620,hint[house_level],Route.RETURN_INK,15)
 	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
 		marker(self,_north_point(here()),6.)
@@ -253,7 +261,7 @@ func _detail():
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),PALE,7.2)
 	c.draw_dashed_line(Vector2(-40,12.15),Vector2(40,12.15),Color("b8956c"),.16,1.4)
 	if center.y>-25:Route.south(c,game.ui.radar.freight,true)
-	if center.y<35:North.draw(c,center,true,North.level_at(game.pawn.position))
+	if center.y<35:North.draw(c,center,true,North.level_at(game.pawn.position),game.zone.beacons.powered)
 	for sector in [game.ui.radar.blocks,game.ui.radar.north]:
 		for r in sector:
 			if not r.grow(45.).has_point(center):continue
@@ -274,8 +282,12 @@ func _detail():
 	c.draw_circle(local(North.HUT_STOVE),6,RED if lit else INK)
 	c.draw_circle(local(North.HUT_STOVE),3,PALE)
 	_note(North.HUT_STOVE+Vector2(6,0),"炉火已燃" if lit else "火炉未点燃",RED if lit else INK)
-	_note(North.BEND+Vector2(-7,-6.7),"向西至居民楼",RED)
+	_note(North.BEND+Vector2(-7,-6.7),"向南回商店" if game.zone.beacons.powered else "向西至居民楼",RED)
 	_note(North.STACK+Vector2(0,4.2),"供暖烟囱")
+	var feed=game.zone.beacons
+	var ink=Route.RETURN_INK if feed.powered else RED
+	c.draw_rect(Rect2(local(feed.SITE)-Vector2(5,5),Vector2(10,10)),ink)
+	_note(feed.SITE+Vector2(7,0),"雾灯 · 已通电" if feed.powered else "雾灯 · 未通电",ink)
 	_note(North.DOOR-Vector2(0,14.5),"14  居民楼",RED)
 	_note(North.DOOR+Vector2(5,1.9),"入口")
 	_note(Vector2(-175,-205.5),"活动场地")

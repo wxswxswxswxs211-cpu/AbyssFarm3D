@@ -26,6 +26,7 @@ var fire_on=false
 var camp_exists=false
 var hut_stove={"on":false}
 var hut_lit=false
+var powered=false
 
 func setup(g,inventory=false):
 	game=g
@@ -68,7 +69,8 @@ func refresh():
 	var active=game.wild.fuel>0
 	var level=North.level_at(game.pawn.position)
 	var scale_to=8.0 if game.inside() or Route.HALL.has_point(next) or level>0 or North.Hut.BOUNDS.has_point(next) else 4.0
-	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active and level==house_level and hut_lit==hut_stove.on:return
+	if new_values==values and next==origin and heading==game.yaw and zoom==scale_to and camp_at==site and fire_on==game.wild.burning and camp_exists==active and level==house_level and hut_lit==hut_stove.on and powered==game.zone.beacons.powered:return
+	powered=game.zone.beacons.powered
 	hut_lit=hut_stove.on
 	house_level=level
 	origin=next
@@ -155,6 +157,7 @@ func plan():
 	pin(North.SHELTER,"stop",Color("f4ede3"))
 	pin(North.PYLON,"power",Color("ffe279"))
 	pin(North.STACK,"stack",Color("ffad81"))
+	pin(game.zone.beacons.SITE,"power",Color("a7eed0") if powered else Color("ffad81"))
 	if house_level!=2:pin(North.DOOR,"flat",Color("a7eed0"))
 	draw_circle(edge,8,INK)
 	draw_string(Pixel.face(),edge.round()+Vector2(-3,4),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE)

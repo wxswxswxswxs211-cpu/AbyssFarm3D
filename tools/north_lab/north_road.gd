@@ -41,6 +41,7 @@ static func build(zone):
 	road.line.finish()
 	WORKS.build(road.line)
 	road.line.finish()
+	zone.beacons.build(road.line)
 	road.estate()
 	road.line.finish()
 	road.thicket()
@@ -90,8 +91,10 @@ func asphalt():
 			for side in [-1.,1.]:
 				var margin=rng.randf_range(.52,1.28)
 				line.piece(p+right*side*(HALF+.5*margin-.05)-Vector3.UP*.013,Vector3(margin,.063,1.035),gravel,axis)
-				if i%13==5 and i<length-6 and (west and i<120 or not west and absf(p.z+68.)>6.):
+				if i%13==5 and i<length-6 and (side<0. or (i<120 if west else absf(p.z+68.)>6.)):
 					var at=p+side*right*4.51
+					if west and side<0. and i==96:at.x+=2.8 # Leave the switch approach open.
+					if side<0.:z.beacons.add_marker(line,at,axis)
 					line.piece(at+Vector3.UP*.49,Vector3(.112,.977,.12),z.surf("d0cab4","concrete"))
 					line.piece(at+Vector3.UP*.773,Vector3(.123,.21,.13),line.dark)
 					line.piece(at+Vector3.UP*.777,Vector3(.091,.087,.15),z.surf("bb4d22","steel"),axis)

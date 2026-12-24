@@ -12,6 +12,7 @@ var beard:Node3D
 var head:Node3D
 var fade=StandardMaterial3D.new()
 var face_mat=ShaderMaterial.new()
+var patterns={}
 func init(game):
 	g=game
 	fade.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -42,8 +43,52 @@ func init(game):
 	}"""
 func profile():
 	return profiles[int(g.female)]
+
+# The GLBs combine a fitted shirt and bare calves in one Summer morph.
+# Split at surface boundaries, including the matching shoe and shorts
+# edge vertices. Keep the source mesh intact for all other actors.
+func workwear(src:ArrayMesh,summer:int)->ArrayMesh:
+	if patterns.has(src):return patterns[src]
+	var copy=ArrayMesh.new()
+	copy.blend_shape_mode=src.blend_shape_mode
+	for i in src.get_blend_shape_count():copy.add_blend_shape(src.get_blend_shape_name(i))
+	if summer>=0:copy.add_blend_shape("BareLegs")
+	for j in src.get_surface_count():
+		var a=src.surface_get_arrays(j)
+		var shapes=src.surface_get_blend_shape_arrays(j)
+		var mat=src.surface_get_material(j)
+		var part=mat.resource_name
+		if summer>=0:
+			var neutral=shapes[summer].duplicate()
+			for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT]:
+				if neutral[channel]==null:continue
+				if src.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_NORMALIZED:
+					neutral[channel]=a[channel]
+				else:
+					neutral[channel]=neutral[channel].duplicate()
+					if channel==Mesh.ARRAY_TANGENT:neutral[channel].fill(0.)
+					else:neutral[channel].fill(Vector3.ZERO)
+			if part in ["Shorts","Shin","Shoes"]:
+				shapes.append(shapes[summer])
+				shapes[summer]=neutral
+			else:shapes.append(neutral)
+		# Rest coordinates survive skinning, so the seams follow the knee
+		# in a crouch and the cuff never slides over the hand.
+		if part in ["Shin","Shorts","Forearm"] or part.begins_with("Rescue_"):
+			var coords=PackedColorArray()
+			for v in a[Mesh.ARRAY_VERTEX]:
+				coords.append(Color(absf(v.x),v.y*.5,v.z+.5))
+			a[Mesh.ARRAY_COLOR]=coords
+		copy.add_surface_from_arrays(src.surface_get_primitive_type(j),a,shapes)
+		copy.surface_set_material(j,mat)
+	patterns[src]=copy
+	return copy
+
 func attach(socket):
 	head=socket
+	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
+	for body in [g.skin,hands]:
+		body.mesh=workwear(body.mesh,body.find_blend_shape_by_name("Summer"))
 	var frame=g.rig.get_bone_global_rest(g.rig.find_bone("head")).basis.inverse()
 	socket_frame=frame
 	hair=Node3D.new();socket.add_child(hair);hair.basis=frame
@@ -157,6 +202,8 @@ func edit(k):
 			g.identity.style.beard=0;g.identity.style.hair=1
 			g.notify("已剪短头发" if g.female else "已修剪头发和胡子")
 	dress()
+	g.kit.garments()
+	g.identity.update()
 func save_data():
 	return {"at":Time.get_unix_time_from_system(),"people":profiles}
 func restore(d):
