@@ -15,6 +15,7 @@ var sweep=PhysicsShapeQueryParameters3D.new()
 func _init():
 	tip.radius=.041
 	sweep.shape=tip
+	sweep.collision_mask=1
 
 func reset():
 	tuck=0.

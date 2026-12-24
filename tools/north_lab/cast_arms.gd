@@ -8,7 +8,10 @@ var edit={}
 var rig
 
 static func fit(index,body,sk):
-	if index not in [4,12] or not body.mesh is ArrayMesh or not body.skin:return
+	if index>=14:
+		preload("res://extra_rig.gd").fit(index,body,sk)
+		return
+	if index not in [4,11,12] or not body.mesh is ArrayMesh or not body.skin:return
 	var pass_=new()
 	pass_.rig=sk
 	pass_.repair(index,body)
@@ -91,9 +94,33 @@ func scout():
 		glove(s,[150,151,147,146,145,144] if s<0 else [161,163,155,154,160,157],
 			[[96,34,-6],[95,-32,-8],[111,30,-4],[110,-26,-5],[106,30,21],[106,-27,23]])
 
+func hunter():
+	# This source leaned forward in its bind pose. Centre the elbow rings
+	# on the actual arm chain and use matching weights across both UV seams.
+	# The right arm has an extra ring above the elbow.
+	set_band([63,65],[[-395,1340,-141],[-366,1305,-187]],"upperarm_r","lowerarm_r",.29)
+	paired([49,52],[1,3],[[244,1468,-82],[226,1467,-218]],"clavicle","upperarm",.39)
+	paired([51],[5],[[258,1481,-194]],"clavicle","upperarm",.55)
+	paired([56,55,53,57,76],[6,8,7,30,27],
+		[[268,1441,-64],[275,1430,-205],[301,1466,-135],[224,1343,-86],[233,1339,-207]],"clavicle","upperarm",.75)
+	paired([58,77,54,59,75],[9,12,10,25,26],
+		[[310,1393,-62],[314,1384,-204],[346,1422,-135],[252,1308,-96],[261,1303,-197]],"upperarm")
+	paired([60,62,61,74,66],[11,15,13,24,16],
+		[[345,1359,-69],[347,1350,-192],[380,1385,-136],[281,1289,-101],[288,1282,-179]],"upperarm","lowerarm",.075)
+	paired([64,67,73,69,71],[14,17,23,19,21],
+		[[425,1305,-143],[394,1270,-181],[404,1283,-83],[336,1224,-160],[341,1228,-102]],"upperarm","lowerarm",.54)
+	paired([68,70,72,203,204],[18,20,22,227,228],
+		[[458,1260,-156],[390,1191,-153],[391,1190,-86],[449,1253,-57],[468,1273,-111]],"upperarm","lowerarm",.87)
+	paired([205,206,207,222],[229,230,231,246],
+		[[496,1205,-37],[454,1147,-48],[515,1202,-106],[470,1148,-121]],"lowerarm")
+	paired([208,209,210,211,216,217,219,221],[232,233,234,235,240,241,243,245],
+		[[556,1144,-19],[519,1117,0],[534,1109,-7],[499,1095,-18],[516,1088,-30],[530,1090,-31],[534,1098,-86],[569,1135,-71]],"lowerarm","hand",.52)
+	paired([212,213,214,215,218,220,223,224,225,226],[236,237,238,239,242,244,247,248,249,250],
+		[[545,1064,39],[524,1051,32],[551,1056,22],[532,1044,17],[550,1079,-15],[603,1012,-24],[627,1033,-24],[579,1117,9],[610,1041,48],[587,1024,43]],"hand")
+
 func repair(index,body):
 	var src=body.mesh
-	if src.get_surface_count()!=(1 if index==4 else 24):return
+	if src.get_surface_count()!={4:1,11:2,12:24}[index]:return
 	var weld={}
 	var ids=[]
 	var rest=PackedVector3Array()
@@ -114,6 +141,9 @@ func repair(index,body):
 	if index==4:
 		if rest.size()!=210 or rest[13].distance_to(Vector3(-.387,1.355,.251))>.002:return
 		hood()
+	elif index==11:
+		if rest.size()!=633 or rest[227].distance_to(Vector3(.488,1.281,-.115))>.002:return
+		hunter()
 	else:
 		if rest.size()!=340 or rest[72].distance_to(Vector3(-.088,.959,.052))>.002:return
 		scout()
@@ -135,6 +165,15 @@ func repair(index,body):
 		var weights=a[Mesh.ARRAY_WEIGHTS]
 		var affected=PackedInt32Array()
 		for i in vtx.size():
+			if index==11 and not edit.has(ids[j][i]):
+				# The boots were about 28 cm behind the ankles. Realign the
+				# lower body progressively, retaining the original fur silhouette.
+				var v:Vector3=vtx[i]
+				var correction=.284*(1.-clampf((v.y-.22)/1.25,0.,1.))
+				v.z+=correction
+				v.x-=signf(v.x)*.031*(1.-smoothstep(.26,.90,v.y))
+				vtx[i]=v
+				continue
 			if not edit.has(ids[j][i]):continue
 			affected.append(i)
 			var e=edit[ids[j][i]]
@@ -150,6 +189,9 @@ func repair(index,body):
 		a[Mesh.ARRAY_WEIGHTS]=weights
 		for shape in shapes:
 			var target=shape[Mesh.ARRAY_VERTEX]
+			if index==11 and src.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_NORMALIZED:
+				var original=src.surface_get_arrays(j)[Mesh.ARRAY_VERTEX]
+				for i in vtx.size():target[i]+=vtx[i]-original[i]
 			for i in affected:target[i]=vtx[i] if src.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_NORMALIZED else Vector3.ZERO
 			shape[Mesh.ARRAY_VERTEX]=target
 		copy.add_surface_from_arrays(src.surface_get_primitive_type(j),a,shapes)

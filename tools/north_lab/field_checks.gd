@@ -47,7 +47,7 @@ func gear():
 	while g.energy>.0001 and frames<1500:
 		g.play.pace(true,true,DT)
 		frames+=1
-	t.check(absf(frames*DT-loadout.budget())<DT+.001 and top_speed<5.5 and top_speed>5.,"heavy sprint matches displayed duration %.2f s"%(frames*DT))
+	t.check(absf(frames*DT-loadout.budget())<DT+.001 and top_speed<4.61 and top_speed>4.55,"heavy sprint matches displayed duration %.2f s"%(frames*DT))
 	g.play.pace(false,false,1.)
 	t.check(g.energy>5. and g.energy<7.,"heavy load slows recovery")
 	var breath=g.breath
@@ -75,7 +75,7 @@ func climb_and_enter():
 	var office=g.zone.loft
 	t.check(office.apertures==6,"shop upper door and both windows cut from original facade")
 	await t.floor_start(Vector3(-1.,.01,10.48))
-	var safe=march(1.87,Vector2.UP)
+	var safe=march(2.23,Vector2.UP)
 	var p=g.pawn.position
 	t.check(safe and absf(p.y-2.58)<.03 and p.z<5.35,"real stairs to shop landing "+str(p))
 	g.camera_tick(.2)
@@ -83,7 +83,7 @@ func climb_and_enter():
 	t.press_key(KEY_F);g.timeline(.96);g.street.tick_doors(1.)
 	await t.wait_frames(2)
 	t.check(office.opened and office.door.rotation.y>1.52,"interact opens hinged shop office door")
-	for i in 47:g.travel(DT,Vector2.UP,false,false)
+	for i in 56:g.travel(DT,Vector2.UP,false,false)
 	p=g.pawn.position
 	t.check(p.z<3.4 and absf(p.y-2.58)<.04 and g.inside(),"enter upstairs office without teleport "+str(p))
 	g.pawn.position=Vector3(-1.,2.58,3.89)
@@ -95,7 +95,7 @@ func climb_and_enter():
 	office.opened=true;g.street.tick_doors(1.)
 	await t.wait_frames(2)
 	await t.floor_start(Vector3(-1.,2.59,2.98),PI)
-	safe=march(2.34,Vector2.UP)
+	safe=march(2.79,Vector2.UP)
 	t.check(safe and g.pawn.position.z>9. and g.pawn.position.y<.02,"descend shop stairway "+str(g.pawn.position))
 
 func loot_and_save():

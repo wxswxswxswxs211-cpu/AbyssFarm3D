@@ -73,6 +73,7 @@ var gait=preload("res://stride.gd").new()
 var foot_step=preload("res://foot_step.gd").new()
 var burden=preload("res://burden.gd").new()
 var breath=preload("res://exertion.gd").new()
+var encounter=preload("res://encounter.gd").new()
 var legs
 var orbit=preload("res://shoulder.gd").new()
 var slots={}
@@ -135,6 +136,7 @@ func _ready():
 	actor_change()
 	add_child(ui);ui.setup(self)
 	ui.add_child(creator);creator.setup(self);guns.ui_setup()
+	add_child(encounter);encounter.setup(self)
 	if not OS.get_cmdline_user_args().has("--shots"):zone.ambience()
 	if not running_tests:
 		Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -238,7 +240,9 @@ func eye():
 	var crouch=.415*clampf(minf(elapsed,3.3-elapsed)*1.4,0.,1.) if lock=="fill" else 0.
 	return pawn.position+Vector3.UP*((1.634-[0.,.47,1.21][play.stance])*identity.factor()-crouch)
 func cast(a,b,ignore=[]):
-	var query=PhysicsRayQueryParameters3D.create(a,b)
+	# Locomotion bodies are on layer 2. Only geometry may obstruct a
+	# barrel or cover a target; precise combat uses the animated hit zones.
+	var query=PhysicsRayQueryParameters3D.create(a,b,1)
 	var exclude:Array[RID]=[pawn.get_rid()]
 	for ob in ignore:exclude.append(ob.get_rid())
 	query.exclude=exclude
@@ -580,6 +584,9 @@ func route_input(e):
 			return
 		if e.keycode==KEY_TAB:toggle_bag();return
 		if inspection:return
+		if encounter.practice and e.keycode in [KEY_F6,KEY_F7]:
+			encounter.drill((encounter.course+1)%encounter.ROUTES.size() if e.keycode==KEY_F6 else encounter.course)
+			return
 		if e.keycode in [KEY_H,KEY_V]:
 			first=not first;portrait=false;street.reset_view()
 			return
@@ -714,6 +721,7 @@ func update_street(dt):
 	zone.shift.tick(self,dt)
 	timeline(dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
+	encounter.tick(dt)
 	for id in CUP_ITEMS:drops[id].visible=slots[id]=="world" and (id in street.dropped or zone.shutter>.94)
 	if not zone.slide(dt,pawn.position):notify("门被挡住了，后退一步",.35)
 	if inside():goals[0]=true
@@ -751,6 +759,8 @@ func auto_path():
 	return "user://automated_auto.json" if running_tests else "user://tishina_auto.json"
 func start_life():
 	if field_test and fitting:creator.open();return
+	if field_test and OS.get_cmdline_user_args().has("--outbreak"):
+		encounter.drill(0);return
 	if field_test and OS.get_cmdline_user_args().has("--patrol"):
 		preload("res://field_test.gd").patrol(self);return
 	if field_test and OS.get_cmdline_user_args().has("--dusk"):
@@ -774,6 +784,7 @@ func store_game(file_path=""):
 	if lock!="":return
 	var d={"version":4,"guns":guns.ammo,"survivor":identity.style if identity.fitted else identity.choose(1 if female else 0),"street":street.save_data(),"stance":play.stance,"clothes":kit.data(),"scene":life.data(),"active":active,"hp":hp,"wild":wild.save_data(),"looks":looks.save_data(),"loads":loads,"opened":opened,"hydration":hydration,"cup":zone.cabinet_open,"filter":zone.post.visible,"p":Array([pawn.position.x,pawn.position.y,pawn.position.z]),"yaw":yaw,"pitch":pitch,"first":first,"female":female,"items":slots,"quick":quick,"goals":goals,"food":food,"energy":energy,"night":zone.night,"door":zone.door_goal,"angle":zone.angle,"light":lit}
 	d.shift=zone.shift.save(self)
+	encounter.save_into(d)
 	if file_path=="":file_path=path_save()
 	var f=FileAccess.open(file_path,FileAccess.WRITE)
 	if not f:notify("存档失败");return
@@ -788,7 +799,7 @@ func restore(file_path=""):
 	if file_path=="":file_path=path_save()
 	if not FileAccess.file_exists(file_path):notify("尚无审核存档");return
 	var d=JSON.parse_string(FileAccess.get_file_as_string(file_path))
-	if not d is Dictionary or not d.has("night") or not zone.shift.valid(d):
+	if not d is Dictionary or not d.has("night") or not zone.shift.valid(d) or not encounter.valid(d):
 		notify("审核存档不完整");return
 	if d.get("p") is Array:
 		for n in d.p:
@@ -806,6 +817,7 @@ func restore(file_path=""):
 	zone.shutter=1. if d.cup else 0.;zone.life(0.,pawn.position);zone.post.visible=d.filter
 	food=int(d.food);energy=d.energy;zone.shift.restore(self,d)
 	zone.door_goal=d.door;zone.angle=d.angle;zone.hinge.rotation.y=zone.angle
+	encounter.restore(d)
 	lit=d.light;flash.visible=lit
 	pawn.rotation.y=yaw;actor_change();camera_tick(.1)
 	notify("已读取旧审核存档，原文件未改" if play.restored_legacy_stoves else "已恢复审核进度")

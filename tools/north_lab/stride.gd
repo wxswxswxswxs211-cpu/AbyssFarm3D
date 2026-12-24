@@ -229,7 +229,10 @@ func drive(g,clip,actual,speed,moving,landed,dt):
 		reverse=backwards
 		last_beat=-1
 	if step and speed>.01:
-		player.speed_scale=clampf(actual.length()/speed*g.burden.pace_ratio/g.identity.factor(),.35,1.3)
+		# Keep travel per footfall consistent with the authored stride lengths.
+		var nominal=speed/g.burden.pace_ratio
+		if not g.play.stance:nominal=6.2 if g.run else 1.6 if g.play.slow else 3.4
+		player.speed_scale=clampf(actual.length()/nominal/g.identity.factor(),.35,1.3)
 	elif clip=="stride/air":
 		player.speed_scale=1.
 	if not step:last_beat=-1

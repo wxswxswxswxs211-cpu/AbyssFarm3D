@@ -200,6 +200,7 @@ func melee_target():
 
 func hit():
 	var i=melee_target()
+	if g.encounter.melee(INF if i<0 else hounds[i][0].position.distance_to(g.pawn.position)):return
 	if i<0:return
 	hounds[i][2]-=1 if g.active=="" else 2
 	if hounds[i][2]<=0:

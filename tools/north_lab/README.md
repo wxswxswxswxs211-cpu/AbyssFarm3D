@@ -1,5 +1,9 @@
 # TISHINA · 站前街 12 号商店
 
+## P3G · 街区遭遇
+
+[战斗练习](E:/codex/AbyssFarm3D/builds/TISHINA_P3G_Encounter/街区遭遇.cmd) 使用 `-- --range --outbreak`。F6 轮换五种遭遇，F7 重试。[角色试穿](E:/codex/AbyssFarm3D/builds/TISHINA_P3G_Encounter/角色试穿.cmd) 使用 `-- --fitting`。两者均隔离正常存档。见[角色修复和战斗测试](../../docs/北岸P3G街区遭遇.md)。
+
 ## P3F · 楼梯与负重
 
 [新版试玩](E:/codex/AbyssFarm3D/builds/TISHINA_P3F_Field/楼梯与负重.cmd) 在 12 号店的外楼梯前开始。上楼按 F 进入值班室，Tab 查负重。试贴墙机瞄、后退复瞄和双手挥斧。此入口使用 `-- --range --patrol`，跳过正式存档。正常游玩启动 TISHINA.exe。见[完整说明与测试记录](../../docs/北岸P3F楼梯与负重.md)。

@@ -255,6 +255,8 @@ func fire():
 	var aim=g.cam.position+ray*190.
 	var impact=g.cast(g.cam.position,aim)
 	if impact:aim=impact.position
+	var actor_hit=g.encounter.trace(g.cam.position,aim)
+	if actor_hit:aim=actor_hit.point
 	var forward=from.direction_to(aim)
 	if not clearance.blocked and not g.first and not ads and forward.dot(ray)>0.:
 		clearance.probe(g,equipped,forward,0.)
@@ -266,6 +268,7 @@ func fire():
 		return
 	r_time=-1.
 	state.rounds-=1
+	g.encounter.alert()
 	clip("aimfire" if ads and equipped else "fire")
 	mode="fire";duration=.24 if equipped==0 else 1.04;remaining=duration
 	sound.stream=load_wav("m4_report" if not equipped else "romero_report")
@@ -285,6 +288,8 @@ func flight(dt):
 		shot.v.y-=9.8*dt;shot.life-=dt
 		var hit=g.cast(shot.p,end)
 		if hit:end=hit.position
+		var enemy=g.encounter.trace(shot.p,end)
+		if enemy:end=enemy.point
 		var used=false
 		for j in g.life.hounds.size():
 			if g.life.dead[j]:continue
@@ -296,6 +301,9 @@ func flight(dt):
 			if prey[2]<=0:
 				g.life.dead[j]=true;prey[0].hide();g.life.drop("meat"+str(j),prey[0].position+Vector3.UP*.036)
 			break
+		if enemy and not used:
+			g.encounter.apply_hit(enemy.target,end,shot.v.normalized(),enemy.zone,15 if shot.power==1 else 39,true)
+			used=true
 		if hit and not used:impacts.stamp(hit,shot.power==1)
 		if hit or shot.life<=0. or used:live.remove_at(i)
 		else:shot.p=end

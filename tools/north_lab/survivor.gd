@@ -1,4 +1,5 @@
 extends RefCounted
+const SkinMask=preload("res://skin_mask.gd")
 const SKINS=["ffffff","f1ccb0","d49d78","aa7458","754833"]
 const DYES=["ffffff","82b9c4","c57155","9dba74","736882","4e555e"]
 const BASE={"id":0,"hair":0,"beard":0,"skin":0,"coat":0,"jaw":2,"brow":2,"nose":2,"chest":2,"height":175,"life":0}
@@ -37,6 +38,8 @@ func setup(game):
 	uniform bool alpha_cut;
 	uniform bool uniform_skin;
 	uniform bool uniform_cloth;
+	uniform bool mapped_skin;
+	uniform int atlas_id;
 	uniform float fit;
 	varying float region;
 	void vertex(){
@@ -49,8 +52,23 @@ func setup(game):
 		vec4 p=base;
 		if(textured){p*=texture(atlas,UV);}
 		if(alpha_cut && p.a<.4){discard;}
-		float mask=uniform_skin?1.:smoothstep(.013,.09,p.r-p.b)*smoothstep(.012,.056,p.r-p.g)*smoothstep(.055,.19,p.g);
-		if(uniform_cloth){mask=0.;}
+		float mask=uniform_skin?1.:(mapped_skin?COLOR.r:0.);
+		if(mapped_skin && COLOR.g>.5){
+			// Mixed collar/sleeve islands only. Cool cloth and saturated
+			// red patterns stay outside the complexion mask.
+			mask=step(1.08*p.g,p.r)*step(1.02*p.b,p.g)*step(.30*p.r,p.g)*step(.038,p.g);
+			if(atlas_id==5){
+				vec2 texel=UV*256.;
+				float neck=length((texel-vec2(36.,13.))/vec2(14.,10.));
+				mask=max(1.-step(1.,neck),step(163.,texel.y));
+			}
+			if(atlas_id==24){
+				vec2 xy=UV*512.;
+				bool panel=xy.x<104. || (xy.x>160. && xy.y>455. && xy.y<475.);
+				mask=panel?smoothstep(.025,.102,p.g)*smoothstep(.002,.022,p.g-p.b):1.;
+			}
+			if(atlas_id==32 && UV.x<.48){mask*=step(.105,p.g);}
+		}
 		float area=uniform_cloth?1.:smoothstep(.20,.45,region)*(1.-smoothstep(1.44,1.55,region));
 		vec3 fabric=mix(p.rgb,vec3(dot(p.rgb,vec3(.30,.58,.12)))*dye,area*min(1.,length(dye-vec3(1.))*1.9));
 		ALBEDO=mix(fabric,p.rgb*tone,mask);
@@ -112,6 +130,7 @@ func install():
 			m.skin=g.skin.skin
 			m.transform=Transform3D.IDENTITY
 			preload("res://cast_arms.gd").fit(style.id,m,g.rig)
+			SkinMask.install(style.id,m)
 			bound.append(m)
 		template.free()
 		g.skin.visible=bound.is_empty()
@@ -134,7 +153,10 @@ func paint(mesh,i,base,skin_only=false,cloth_only=false):
 	sh.set_shader_parameter("atlas",base.albedo_texture)
 	sh.set_shader_parameter("alpha_cut",base.transparency!=0)
 	sh.set_shader_parameter("base",color)
-	sh.set_shader_parameter("uniform_skin",skin_only)
+	var imported=not skin_only and not cloth_only
+	sh.set_shader_parameter("uniform_skin",skin_only or (imported and SkinMask.channels(style.id,i,base)))
+	sh.set_shader_parameter("mapped_skin",imported and SkinMask.ISLANDS.has(style.id))
+	sh.set_shader_parameter("atlas_id",style.id)
 	sh.set_shader_parameter("uniform_cloth",cloth_only or rescue)
 	sh.set_shader_parameter("tone",Color(SKINS[style.skin]))
 	sh.set_shader_parameter("dye",Color.WHITE if rescue and base.resource_name=="Visor" else Color(DYES[style.coat]))

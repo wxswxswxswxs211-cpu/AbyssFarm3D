@@ -310,6 +310,7 @@ func run(owner):
 	await preload("res://wall_checks.gd").new().run(self)
 	await preload("res://step_checks.gd").run(self)
 	await preload("res://field_checks.gd").new().run(self)
+	await preload("res://outbreak_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -503,14 +504,14 @@ func street_checks():
 	g.slots=play.defaults.items.duplicate()
 	g.wild.twigs=0;g.wild.bark=0
 	g.energy=100.
-	check(play.pace(true,false,.1)==3.4 and play.pace(true,true,.1,true)==1.6 and not g.run,"jog and quiet walk")
-	check(play.pace(true,true,1.)==6.2 and g.run,"sprint at 6.2 m/s")
+	check(play.pace(true,false,.1)==2.85 and play.pace(true,true,.1,true)==1.45 and not g.run,"jog and quiet walk")
+	check(play.pace(true,true,1.)==5.35 and g.run,"sprint at 5.35 m/s")
 	for i in 14:play.pace(true,true,1.)
 	check(g.energy>37. and g.run,"sprint continues after previous 15 second cutoff")
 	for i in 9:play.pace(true,true,1.)
-	check(g.energy<.001 and play.pace(true,true,.1)==3.4 and not g.run,"24 second sprint budget")
+	check(g.energy<.001 and play.pace(true,true,.1)==2.85 and not g.run,"24 second sprint budget")
 	play.pace(false,false,3.)
-	check(play.pace(true,true,.1)==6.2 and g.run,"sprint recovery")
+	check(play.pace(true,true,.1)==5.35 and g.run,"sprint recovery")
 	press_key(KEY_C);check(play.stance==1 and play.pace(true,true,.1)==1.2,"C crouch")
 	press_key(KEY_X);check(play.stance==2,"X prone")
 	press_key(KEY_X);check(play.stance==0,"X stand")
@@ -599,6 +600,8 @@ func creation_checks():
 	check(ui.visible and not life.locked,"first entry opens character selection")
 	for i in 38:
 		ui.select_person(i)
+		preload("res://skin_checks.gd").run(self)
+		if i==11 or i>=26:verify_limbs(i,life.bound[0])
 		check(ui.display!=null and (g.skin.visible if i<2 else not life.bound.is_empty() and not g.skin.visible and life.bound[0].skin==g.skin.skin) and g.anim.has_animation("run"),"bound playable preset "+str(i))
 		var before=g.slots.cap
 		g.slots.cap="head";g.refresh()
@@ -643,6 +646,26 @@ func creation_checks():
 	g.restore(g.auto_path())
 	check(life.style==after and g.hp==100,"automatic save restores current life")
 	await wait_frames(2)
+
+func verify_limbs(index,m):
+	var clean=true
+	var wrists=[0,0]
+	for surface in m.mesh.get_surface_count():
+		var a=m.mesh.surface_get_arrays(surface)
+		for i in a[Mesh.ARRAY_VERTEX].size():
+			var v=a[Mesh.ARRAY_VERTEX][i]
+			var b=a[Mesh.ARRAY_BONES][4*i]
+			var name=String(m.skin.get_bind_name(b))
+			if not name:name=String(g.rig.get_bone_name(m.skin.get_bind_bone(b)))
+			if name.begins_with("thigh_") and absf(v.x)>.35:clean=false
+			if index==11 and name.begins_with("hand_"):
+				var side=0 if name=="hand_l" else 1
+				var socket=g.rig.get_bone_global_rest(g.rig.find_bone(name)).origin
+				if v.distance_to(socket)>.184:clean=false
+				wrists[side]+=1
+			if index==11 and v.y<.23 and absf(v.z)>.252:clean=false
+	if index==11:clean=clean and mini(wrists[0],wrists[1])>5
+	check(clean,"fingertips free of thigh weights and aligned limbs "+str(index))
 
 func reload_key(down):
 	var key=InputEventKey.new();key.keycode=KEY_R;key.pressed=down
@@ -959,7 +982,7 @@ func stride_checks():
 	check(p.stance==2 and g.active=="sling1","prone retains armed slot")
 	press_key(KEY_X)
 	g.guns.ads=true
-	check(p.pace(true,true,.1)==3.4 and not g.run,"aim prevents sprint")
+	check(p.pace(true,true,.1)==2.85 and not g.run,"aim prevents sprint")
 	g.guns.ads=false
 	press_key(KEY_Z)
 	check(not g.active and p.stance==0,"stow preserves stance")

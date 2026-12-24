@@ -7,6 +7,9 @@ var holding=""
 var hold=0.
 var exhausted=false
 const ENDURANCE=24.
+const WALK_SPEED=1.45
+const JOG_SPEED=2.85
+const SPRINT_SPEED=5.35
 const JUMP_SPEED=6.04
 const GRAVITY=10.5
 var landing_time=0.
@@ -106,7 +109,7 @@ func pace(moving,sprint,dt,walking=false):
 	if g.energy>=19.:exhausted=false
 	slow=walking
 	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted and not g.guns.ads
-	var base_speed=0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else 1.6 if walking else 6.2 if g.run else 3.4
+	var base_speed=0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else WALK_SPEED if walking else SPRINT_SPEED if g.run else JOG_SPEED
 	return g.burden.pace(g,walking,dt,base_speed)
 func _path_blocked(start:Vector3,finish:Vector3):
 	var pose=g.pawn.global_transform

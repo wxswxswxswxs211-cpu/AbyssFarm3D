@@ -1,0 +1,160 @@
+extends CharacterBody3D
+
+const LABEL=["滞行者","疾行者","蛮力者"]
+const SPEED=[1.38,2.62,1.14]
+const REACH=[1.23,1.16,1.54]
+const SWING=[1.12,.85,1.67]
+const DAMAGE=[17,13,32]
+const GUARD_COST=[19.,15.,42.]
+const VITALS=[100,92,166]
+const SIZE=[1.,.95,1.095]
+const NOTICE=[9.,11.,8.5]
+const TURN=[4.8,7.,3.7]
+var arena
+var g
+var kind=0
+var model
+var home:Vector3
+var state="idle"
+var phase=0.
+var hp=100
+var leg=false
+var arm=false
+var cooldown=0.
+var memory=0.
+var last_seen:Vector3
+var strike_dir=Vector3.FORWARD
+var windup=0.
+var dash=Vector3.ZERO
+var stagger_lock=0.
+var path_age=0.
+var sidestep=0.
+var flank=1.
+var pace=0.
+var scale_factor=1.
+var personal_space=.29
+
+func setup(owner_fight,index,spawn_point):
+	arena=owner_fight;g=arena.g;kind=index
+	collision_layer=2;collision_mask=3
+	home=spawn_point;position=home;last_seen=home
+	hp=VITALS[kind]
+	scale_factor=SIZE[kind]
+	personal_space=[.28,.245,.345][kind]
+	var c=CollisionShape3D.new()
+	c.shape=CapsuleShape3D.new()
+	c.shape.radius=personal_space
+	c.shape.height=1.73*scale_factor
+	c.position.y=c.shape.height*.5+.002
+	add_child(c)
+	model=preload("res://fever_body.gd").new()
+	add_child(model);model.kind=index;model.setup(g)
+	model.scale*=scale_factor
+	var toward=g.pawn.position-position
+	rotation.y=atan2(-toward.x,-toward.z)
+	model.pose("idle",0.,0.,.01)
+	floor_snap_length=.17
+	flank=1. if position.x<0 else -1.
+
+func notice(point):
+	if state=="dead":return
+	memory=5.
+	last_seen=point
+	if state=="idle":state="chase"
+
+func enter(next):
+	state=next;phase=0.;pace=0.;dash=Vector3.ZERO
+	if next=="dead":
+		hp=0;collision_layer=0;collision_mask=0
+		velocity=Vector3.ZERO
+	if next=="strike":
+		strike_dir=-basis.z
+		cooldown=SWING[kind]+[.75,.62,1.25][kind]
+	if next=="stagger":
+		stagger_lock=.78
+		cooldown=maxf(cooldown,.49)
+
+func damage(zone:String,power:int,bullet:bool):
+	if hp<=0:return
+	notice(g.pawn.position)
+	if bullet and zone=="head":
+		hp=0
+	else:
+		if zone=="leg":leg=true
+		if zone=="arm":arm=true
+		hp-=maxi(1,roundi(power*float({"leg":.62,"arm":.68}.get(zone,1.))))
+	if hp<=0:
+		enter("dead")
+	elif stagger_lock<=0. and (kind!=2 or power>=45 or zone=="leg"):
+		enter("stagger")
+
+func steer(toward,dt):
+	# The body sweep covers shoulder height. A step, car or wall is never a ramp.
+	path_age-=dt
+	if path_age<=0.:
+		path_age=.14
+		sidestep=0.
+		var t=global_transform
+		t.origin.y+=.055
+		if test_move(t,toward*.71):
+			for angle in [.62,-.62,1.13,-1.13,1.55,-1.55]:
+				if not test_move(t,toward.rotated(Vector3.UP,angle*flank)*.74):
+					sidestep=angle*flank
+					break
+	return toward.rotated(Vector3.UP,sidestep)
+
+func tick(dt:float):
+	if state=="dead":
+		if phase<1.:
+			phase=minf(1.,phase+dt/1.04)
+			model.pose(state,phase,0.,dt)
+		return
+	var victim:Vector3=g.pawn.position
+	var d=(victim-position).slide(Vector3.UP)
+	var dist=d.length()
+	var chest=position+Vector3.UP*1.24*scale_factor
+	var target=victim.lerp(g.eye(),.73)
+	var clear=dist<23. and g.cast(chest,target).is_empty()
+	var detect=NOTICE[kind]*(1.22 if g.run else .59 if g.play.stance else 1.)
+	if clear and (dist<detect or (memory>0. and dist<17.)):
+		notice(victim)
+	else:memory=maxf(0.,memory-dt)
+	cooldown=maxf(0.,cooldown-dt)
+	stagger_lock=maxf(0.,stagger_lock-dt)
+	var move=Vector3.ZERO
+	if state=="strike":
+		var old=phase
+		phase=minf(phase+dt/SWING[kind],1.)
+		if old<.6 and phase>=.6 and clear and dist<REACH[kind] and absf(d.normalized().dot(strike_dir)-1.)<.37 and absf(victim.y-position.y)<.72:
+			arena.hurt(position,roundi(DAMAGE[kind]*(.56 if arm else 1.)),GUARD_COST[kind],LABEL[kind])
+		if phase>=1.:enter("chase")
+	elif state=="stagger":
+		phase=minf(1.,phase+dt/.38)
+		if phase>=1.:enter("chase")
+	elif state=="chase":
+		var delta=(last_seen-position).slide(Vector3.UP)
+		var dir=delta.normalized()
+		if memory<=0. or (not clear and delta.length()<.34):
+			enter("idle")
+		else:
+			if dash.length_squared()>0.:
+				windup-=dt
+				dir=dash
+				if windup<0.:move=dash*4.65
+				if windup<-.54 or leg:
+					dash=Vector3.ZERO;cooldown=.8;move=Vector3.ZERO
+			if clear and dist<REACH[kind]-.19 and absf(victim.y-position.y)<.72 and cooldown<=0. and (-basis.z).dot(d.normalized())>.78:
+				enter("strike");move=Vector3.ZERO
+			elif not dash:
+				if kind==1 and not leg and clear and dist>2.75 and dist<4.6 and cooldown<=0.:
+					dash=dir;windup=.34
+				elif delta.length()>.79 and (dist>REACH[kind]-.26 or not clear):
+					dir=steer(dir,dt)
+					move=dir*SPEED[kind]*(.46 if leg else 1.)
+			if dir.length_squared()>.01 and state=="chase":
+				rotation.y=rotate_toward(rotation.y,atan2(-dir.x,-dir.z),dt*TURN[kind])
+	velocity.x=move.x;velocity.z=move.z
+	velocity.y=maxf(-9.,velocity.y-16.*dt)
+	move_and_slide()
+	pace=get_real_velocity().slide(Vector3.UP).length()
+	model.pose(state,phase,pace,dt)
