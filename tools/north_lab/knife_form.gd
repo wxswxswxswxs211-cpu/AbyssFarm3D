@@ -1,6 +1,6 @@
 extends RefCounted
 
-# utility.glb after District.fit(.233). The +X edge is sharpened. The
+# Trail knife after District.fit(.233). The +X edge is sharpened. The
 # tang runs from y=0 to .103, with a slight curve towards the spine.
 const HANDLE=Vector3(-.003,.052,0.)
 const TIP=Vector3(-.010,.233,0.)

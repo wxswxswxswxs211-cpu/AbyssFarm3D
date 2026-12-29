@@ -14,6 +14,21 @@ const LOOT={
 var door:StaticBody3D
 var opened=false
 var apertures=0
+var old_stairwell=0
+var storefront=0
+
+# The ground floor has a front window and two on the west side. Remove
+# only the old baked window quads, without touching wall fills or the door.
+static func old_pane(a,b,c):
+	var bottom=minf(a.y,minf(b.y,c.y))
+	var top=maxf(a.y,maxf(b.y,c.y))
+	if absf(bottom-1.021)>.005 or absf(top-2.127)>.005:return false
+	if minf(a.z,minf(b.z,c.z))>4.:
+		return absf(minf(a.x,minf(b.x,c.x))+3.483)<.004 and absf(maxf(a.x,maxf(b.x,c.x))+1.887)<.004
+	if maxf(a.x,maxf(b.x,c.x))> -3.99:return false
+	var left=minf(a.z,minf(b.z,c.z))
+	var right=maxf(a.z,maxf(b.z,c.z))
+	return absf(left+3.012)<.004 and absf(right+1.)<.004 or absf(left-1.)<.004 and absf(right-3.012)<.004
 
 func stock(g):
 	for id in LOOT:
@@ -43,12 +58,18 @@ func adapt_save(d):
 	if not d.opened.has("can_loft"):d.opened.can_loft=false
 	return true
 
+static func inner_return(pt):
+	return pt.x>.055 and pt.x<3.94 and pt.z> -1.01 and pt.z<4.014 and pt.y<2.547 and (absf(pt.x-.057)<.003 or absf(pt.x-3.938)<.003)
+
 func cut_front(home):
-	# Remove only the two upper window quads and the painted door. Keep all
-	# original UVs, normals and material resources on the rest of the house.
+	# Remove the two upper window quads, painted door and old interior
+	# return, retaining the original UVs and normals on the shell.
 	for m in home.find_children("*","MeshInstance3D",true,false):
 		var bounds=m.mesh.get_aabb()
 		# The old bars are an opaque card painted over the window.
+		if m.name.begins_with("grillWindows") and bounds.end.y<2.31:
+			m.hide()
+			continue
 		if bounds.position.z>4.04 and bounds.position.y>3.4 and bounds.size.z<.025:
 			m.hide()
 			continue
@@ -61,6 +82,16 @@ func cut_front(home):
 			var a=points[idx[i]]
 			var b=points[idx[i+1]]
 			var c=points[idx[i+2]]
+			# The supplied shell includes part of a former ground-floor
+			# staircase, including a single diagonal face across the aisle.
+			# It has no collision and survives hiding the exterior stair node.
+			# Match its measured bounds rather than relying on GLB indices.
+			if old_pane(a,b,c):
+				storefront+=1
+				continue
+			if inner_return(a) and inner_return(b) and inner_return(c):
+				old_stairwell+=1
+				continue
 			var cut=false
 			if minf(a.z,minf(b.z,c.z))>4. and minf(a.y,minf(b.y,c.y))>2.65:
 				var lo=minf(a.x,minf(b.x,c.x))
@@ -83,7 +114,7 @@ func cut_front(home):
 		m.mesh=result
 
 func tread(z,p,size):
-	z.box(p,size,"857262","steel")
+	z.box(p,size,"918374","zinc")
 	var collider=z.collide(z,p,size)
 	collider.set_meta("surface","metal")
 	collider.set_meta("stairs",true)

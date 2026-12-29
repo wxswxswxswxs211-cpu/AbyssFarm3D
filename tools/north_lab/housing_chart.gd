@@ -24,10 +24,12 @@ const NORTH=Rect2(-21,-246,55,226)
 const WEST=Rect2(-208,-246,188,52)
 # Keep landmark IDs stable. The new spur lies between sites 2 and 3.
 const HUT_SITE=6
-const ORDER=[0,1,2,HUT_SITE,3,4,5]
-const SITES=[START,SHELTER,PYLON,BEND,STACK,END,HUT_DOOR]
-const LABELS=["站前街","候车亭","输电塔","西行路口","供暖站","居民楼","林务暖屋"]
-const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vector2(STACK.x,BEND.y),END,HUT_TURN]
+const YARD=preload("res://service_plan.gd")
+const YARD_SITE=7
+const ORDER=[0,1,2,HUT_SITE,3,4,YARD_SITE,5]
+const SITES=[START,SHELTER,PYLON,BEND,STACK,END,HUT_DOOR,YARD.BOUNDS.position+YARD.BOUNDS.size*.5]
+const LABELS=["站前街","候车亭","输电塔","西行路口","供暖站","居民楼","林务暖屋","检修院"]
+const SURVEY=[START,Vector2(START.x,SHELTER.y),Vector2(START.x,PYLON.y),BEND,Vector2(STACK.x,BEND.y),END,HUT_TURN,Vector2(YARD.NORTH.x,BEND.y)]
 
 static func distance_along(i):
 	var p=SURVEY[i]
@@ -78,7 +80,7 @@ static func draw(c,where:Vector2,paper:bool,level:=1,returning:=false):
 				var diag=Vector2(3,3*side)
 				c.draw_line(PYLON-diag,PYLON+diag,ink,.26)
 		if absf(where.y-HUT_DOOR.y)<39:
-			var path=Route.RETURN_INK if paper else Color("a7eed0")
+			var path=Route.RETURN_INK if paper else Color("d6dbe3")
 			c.draw_rect(Hut.PORCH,yard)
 			c.draw_rect(Hut.PORCH,ink,false,.18)
 			c.draw_line(HUT_TURN+Vector2(3.4,0),HUT_DOOR,road,1.8)
@@ -104,11 +106,12 @@ static func draw(c,where:Vector2,paper:bool,level:=1,returning:=false):
 	c.draw_rect(Rect2(-97.52,-227.15,3.04,14.3),ink,false,.24)
 	c.draw_rect(Rect2(-180.22,-209,4.44,2),ink,false,.15)
 	c.draw_rect(Rect2(-172,-208,3.2,2),ink,false,.15)
+	if absf(where.x-YARD.NORTH.x)<65.:YARD.draw(c,paper,ink,yard,rust,road)
 	c.draw_rect(PLANT.BOUNDS.grow(-.39),yard)
 	for i in 3:c.draw_circle(Vector2(-104.56+i*3.56,-198.7),1.22,ink)
 	c.draw_rect(Rect2(PLANT_GATE-Vector2(.86,.34),Vector2(1.72,.9)),road)
 	c.draw_rect(Rect2(PLANT_FIRE-Vector2(.66,.46),Vector2(1.32,.92)),ink)
-	c.draw_dashed_line(Vector2(PLANT_GATE.x,-216.),PLANT_GATE,Route.RETURN_INK if paper else Color("a7eed0"),.27,.68)
+	c.draw_dashed_line(Vector2(PLANT_GATE.x,-216.),PLANT_GATE,Route.RETURN_INK if paper else Color("d6dbe3"),.27,.68)
 	c.draw_circle(STACK,2.1,ink)
 	c.draw_circle(STACK,1.8,rust)
 	c.draw_circle(STACK,1.,yard)
@@ -154,7 +157,7 @@ static func _stair_plan(c,down:bool,paper:bool):
 	var mid=box.get_center()
 	var dir=Vector2.DOWN if down else Vector2.UP
 	var tint=Route.RETURN_INK if paper else Color("18232d")
-	var line=Color("fbefcc") if paper else Color("91f4ce")
+	var line=Color("fbefcc") if paper else Color("f3f2f0")
 	c.draw_rect(box,tint)
 	for i in range(1,10):
 		var p=box.position+Vector2(0,.5*i)

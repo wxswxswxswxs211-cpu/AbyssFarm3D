@@ -5,6 +5,8 @@ extends RefCounted
 const AXIS=6.5
 const BEND=-219.85
 const WIDTH=3.59
+const Field=preload("res://field_surfaces.gd")
+var field=Field.new()
 var ground:ShaderMaterial
 var trail=preload("res://snow_trail.gd").new()
 var pavement:ShaderMaterial
@@ -41,7 +43,9 @@ static func drift(p:Vector3)->float:
 		edge=absf(p.z-BEND)-WIDTH
 		along=p.x
 		amount=smoothstep(-160.,-150.,along)*(1.-smoothstep(-14.,-3.,along))
-		if p.z>BEND:amount*=smoothstep(11.,17.,absf(along+96.))
+		if p.z>BEND:
+			amount*=smoothstep(11.,17.,absf(along+96.))
+			amount*=smoothstep(1.8,4.6,absf(along-preload("res://service_plan.gd").NORTH.x))
 	elif along<-14.:
 		amount=smoothstep(-214.,-205.,along)*(1.-smoothstep(-28.,-16.,along))
 		if p.x>AXIS:
@@ -106,10 +110,20 @@ static func _tufts(z):
 	for i in 10:
 		var dir=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
 		var p=dir*rng.randf_range(.025,.17)
-		var blade=dir.cross(Vector3.UP)*rng.randf_range(.009,.026)
-		stems.add_vertex(p+blade)
-		stems.add_vertex(p-blade)
-		stems.add_vertex(p*1.63+Vector3.UP*rng.randf_range(.083,.247))
+		var blade=dir.cross(Vector3.UP)*rng.randf_range(.0038,.0083)
+		# Cool bases, a narrow folded knee and a dry lip at the tip.
+		# A single indexed mesh and batch, no noisy transparent cards.
+		var h=rng.randf_range(.083,.247)
+		var knee=p*1.16+Vector3.UP*h*.63
+		var rim=blade*.61+Vector3.UP*blade.length()*.23
+		var tip=p*1.95+Vector3.UP*h+blade*sin(float(i)*3.57)
+		var points=[p+blade,p-blade,knee-rim,knee+rim,tip]
+		var stain=Color("bcc5be") if i%4 else Color("b0b3af")
+		var colours=[Color("717973"),Color("697470"),stain,Color("eaf0e4"),Color("fff3cd")]
+		for index in [0,1,2,0,2,3,3,2,4]:
+			stems.set_color(colours[index])
+			stems.add_vertex(points[index])
+	stems.index()
 	stems.generate_normals()
 	var batch=MultiMesh.new()
 	batch.transform_format=MultiMesh.TRANSFORM_3D
@@ -130,10 +144,15 @@ static func _tufts(z):
 	batch.instance_count=poses.size()
 	for i in poses.size():batch.set_instance_transform(i,poses[i])
 	var field=MultiMeshInstance3D.new()
+	field.name="GravelTufts"
 	field.multimesh=batch
 	field.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat=StandardMaterial3D.new()
 	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo=true
+	mat.vertex_color_is_srgb=true
+	mat.roughness=.937
+	mat.metallic_specular=.17
 	field.material_override=mat
 	z.add_child(field)
 	return field
@@ -143,31 +162,27 @@ static func _material(file):
 	# where no editor import cache is available.
 	var m=ShaderMaterial.new()
 	m.shader=Shader.new()
-	m.shader.code=FileAccess.get_file_as_string("res://"+file+".gdshader")
+	m.shader.code=Field.source(file,FileAccess.get_file_as_string("res://"+file+".gdshader"))
 	return m
 
 func setup(g):
 	var z=g.zone
-	var snow=z.soil.material_override.albedo_texture
-	ground=_material("season_earth")
+	ground=field.bind(z.materials,_material("season_earth"),"season_earth")
 	trail.setup(ground)
-	ground.set_shader_parameter("grain",snow)
 	z.soil.position=Vector3.ZERO
 	z.soil.mesh=_land()
 	z.soil.material_override=ground
 	z.soil.custom_aabb=AABB(Vector3(-306.,-.03,-353.),Vector3(440.,.41,652.))
 	z.soil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	verge=_tufts(z)
-	pavement=_material("season_asphalt")
-	pavement.set_shader_parameter("grain",snow)
-	rain_marks=_material("season_ripple")
-	rain_marks.set_shader_parameter("grain",snow)
+	pavement=field.bind(z.materials,_material("season_asphalt"),"season_asphalt")
+	rain_marks=field.bind(z.materials,_material("season_ripple"),"season_ripple")
 	rain_marks.render_priority=1
 	for key in ["roofs","bounds"]:
 		rain_marks.set_shader_parameter(key,g.kit.rain.mesh.material.get_shader_parameter(key))
-	meadow.setup(g,_material("season_meadow"))
+	z.woods.setup(z.materials)
+	meadow.setup(g)
 	var leaves=_material("season_leaves")
-	var overrides={}
 	for mesh in z.weather_meshes:
 		var kind=z.weather_meshes[mesh]
 		for i in mesh.get_surface_count():
@@ -176,48 +191,25 @@ func setup(g):
 			if kind=="road":
 				pavement.set_shader_parameter("tar",mat.albedo_texture)
 				mesh.surface_set_material(i,pavement)
-			elif not "bark" in mat.resource_name.to_lower():
+			elif "bark" in mat.resource_name.to_lower():
+				mesh.surface_set_material(i,z.woods.paints.furrow)
+			else:
 				mesh.surface_set_material(i,_leaf(leaves,mat,kind))
-	# Imported billboard overrides bypass the GLB surfaces. These occur
-	# in both individual props and instanced forest stands.
 	for n in z.find_children("*","GeometryInstance3D",true,false):
 		var mat=n.material_override
-		if not mat is StandardMaterial3D:continue
-		var mesh=null
-		if n is MeshInstance3D:mesh=n.mesh
-		elif n is MultiMeshInstance3D and n.multimesh:mesh=n.multimesh.mesh
-		if z.weather_meshes.has(mesh) and mat.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
-			if not overrides.has(mat):overrides[mat]=_leaf(leaves,mat,z.weather_meshes[mesh])
-			n.material_override=overrides[mat]
-		elif mat.has_meta("snow_cap"):
-			caps.append(n)
+		if mat is StandardMaterial3D and mat.has_meta("snow_cap"):caps.append(n)
 	tick(g)
 
 func _leaf(base,original,kind):
 	var mat=base.duplicate()
-	var canopy=original.albedo_texture
-	var bare=canopy
-	if kind in ["tree04_winter","tree03","bush01_winter","bush02","bush03_winter"]:
-		var tree=kind.begins_with("tree")
-		canopy=_texture("tree03_fall" if tree else "bush2_fall")
-		bare=_texture("tree04_winter" if tree else "bush1_winter")
-	mat.set_shader_parameter("summer_tex",canopy)
-	mat.set_shader_parameter("bare_tex",bare)
-	mat.set_shader_parameter("pine",kind=="pine_tree_snow")
-	mat.set_shader_parameter("has_bare",canopy!=bare)
+	mat.resource_name="park/"+kind
+	mat.set_shader_parameter("summer_tex",original.albedo_texture)
 	foliage.append(mat)
 	return mat
 
-var textures={}
-func _texture(id):
-	if not textures.has(id):
-		var img=Image.load_from_file(ProjectSettings.globalize_path("res://art/"+id+".png"))
-		img.generate_mipmaps()
-		textures[id]=ImageTexture.create_from_image(img)
-	return textures[id]
-
 func tick(g):
 	var s=g.zone.shift
+	g.zone.woods.weather(s)
 	var depth=snappedf(clampf(s.snow_depth,0.,.36),.002)
 	var ice=snappedf(s.ice,.01)
 	var wet=snappedf(s.wetness,.01)

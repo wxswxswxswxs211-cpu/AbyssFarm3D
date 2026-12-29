@@ -101,7 +101,15 @@ func projectiles():
 	var n=g.guns.ammo[0].rounds
 	g.guns.fire()
 	for i in 9:g.guns.flight(DT)
-	t.check(z.hp==0 and g.guns.ammo[0].rounds==n-1 and g.guns.live.is_empty() and not e.fx.drops.is_empty(),"live M4 head hit with blood and round consumption")
+	t.check(z.hp==0 and g.guns.ammo[0].rounds==n-1 and not e.fx.drops.is_empty(),"live M4 head hit with blood and round consumption")
+	# A rifle can now leave a victim. Any surviving shot must exclude that
+	# same actor and expire before the next exercise.
+	var queue=g.guns.live
+	t.check(queue.is_empty() or (queue.size()==1 and queue[0].seen.has(z.get_instance_id()) and queue[0].bodies==0 and queue[0].damage<39),"rifle exit has reduced energy and remembers its target")
+	for frame in 95:
+		if not queue:break
+		g.guns.flight(DT)
+	t.check(queue.is_empty(),"no projectile crosses the next exercise")
 	for i in 80:e.tick(DT)
 	t.check(z.phase==1. and e.completed,"death settles before a retry")
 	e.drill(0)

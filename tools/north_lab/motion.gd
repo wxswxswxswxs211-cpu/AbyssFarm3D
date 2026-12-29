@@ -1,11 +1,38 @@
 extends RefCounted
 var g
+const Tools=preload("res://hand_tools.gd")
+var reverse_cut=false
+var cut_window=.0
+func sword():
+	return Tools.model(g,g.active)==Tools.Sword.MODEL
+
+func blade():
+	return Tools.model(g,g.active) in Tools.BLADES
+func club():
+	return Tools.model(g,g.active) in Tools.CLUBS
+func short_grip():
+	return not g.active or blade()
+func melee_reach(animals=false):
+	if g.guns.mode=="bash":return g.guns.bash.reach
+	var key=Tools.model(g,g.active)
+	if key in Tools.TOOLS:return Tools.TOOLS[key][3]
+	if g.active.begins_with("spear") or g.active.begins_with("pole"):return 2.25 if animals else 2.13
+	if fire_axe() or g.active=="hatchet":return 1.59 if animals else 1.61
+	return 1.43 if animals else 1.26
+func melee_damage():
+	if g.guns.mode=="bash":return g.guns.bash.damage
+	var key=Tools.model(g,g.active)
+	if key in Tools.TOOLS:return Tools.TOOLS[key][4]
+	if fire_axe() or g.active=="hatchet":return 61
+	if g.active.begins_with("spear"):return 40
+	return 34 if blade() else 24 if g.active else 17
 var stance=0
 var guarding=false
 var axe_guard=0.
 var knife_guard=0.
 var holding=""
 var hold=0.
+const HOLD_TIME=.52
 var exhausted=false
 const ENDURANCE=24.
 const WALK_SPEED=1.45
@@ -29,8 +56,19 @@ var restored_legacy_stoves=false
 func setup(game):
 	g=game
 	defaults=JSON.parse_string(JSON.stringify({"kit":g.kit.data(),"life":g.life.data(),"items":g.slots}))
+func fire_axe():
+	return g.active in ["axe","axe_fire"]
 func long_item():
-	return g.active=="axe" or g.active.begins_with("pole") or g.active.begins_with("spear")
+	return fire_axe() or club() or g.active.begins_with("pole") or g.active.begins_with("spear")
+func can_drink():
+	return (g.cooler.ready(g.active) or (g.active in g.WATER and g.loads.get(g.active,false))) and g.owns(g.active)
+func consumable():
+	return can_drink() or edible() or g.supplies.hand(g)
+func use_label():
+	if g.active in g.supplies.stock or g.active in g.supplies.raw:return g.supplies.command(g,g.active)
+	if g.active in g.WATER and not g.loads[g.active]:return "取河水"
+	if can_drink():return "饮用"+g.WORLD[g.active][0] if g.active in g.cooler.CANS else "饮水"
+	return "开罐" if g.active.begins_with("can") and not g.opened[g.active] else "食用"
 func edible():
 	return g.active in g.wild.ages or g.active.begins_with("can") or g.active.begins_with("supper")
 # Query the full volume above the feet, including the diagonal corners that
@@ -53,7 +91,7 @@ func can_rise(h):
 	return g.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
 
 func posture(value,force=false):
-	if not force and g.jumped:return
+	if not force and (g.jumped or g.guns.mode=="bash"):return
 	var next=0 if stance==value and not force else value
 	var h=maxf(.58,[1.795,1.32,.612][next]*g.identity.factor())
 	var cs=g.pawn.get_child(0)
@@ -66,18 +104,19 @@ func posture(value,force=false):
 	g.portrait=false
 	clear()
 func clear():
+	cut_window=.0;reverse_cut=false
 	holding="";hold=0.;guarding=false;axe_guard=0.;knife_guard=0.;g.focus=false
 func guard_tick(dt):
 	var target=1. if guarding else 0.
-	axe_guard=move_toward(axe_guard,target,dt*6.6) if g.active=="axe" and not g.lock else 0.
-	knife_guard=move_toward(knife_guard,target,dt*7.6) if g.active in ["","knife"] and not g.lock else 0.
+	axe_guard=move_toward(axe_guard,target,dt*6.6) if (fire_axe() or club()) and not g.lock else 0.
+	knife_guard=move_toward(knife_guard,target,dt*7.6) if short_grip() and not g.lock else 0.
 func body_clip(action):
 	# Keep the attack clock, but leave the pelvis and legs on the low clip.
-	if stance and (action in ["punch","swing"] or (action=="present" and g.active=="knife")):
+	if stance and (action in ["punch","swing"] or (action=="present" and blade())):
 		return "stride/prone" if stance==2 else "stride/low"
 	return action
 func weapon_view():
-	if g.active not in ["","knife"] or g.lock not in ["","punch","present"] or g.held:return
+	if not short_grip() or g.lock not in ["","punch","present"] or g.held:return
 	var arms=g.hand_view.get_child(0)
 	# The ready, guard and strike poses share a single camera-space origin.
 	arms.position=Vector3(0.,-1.566,-.281)
@@ -96,18 +135,25 @@ func click(left,down):
 		else:guarding=false;g.focus=false
 		return
 	if g.lock!="" or atlas or g.frozen or g.inspection:return
-	var melee=g.active in ["","knife"] or long_item()
+	if left and g.pocket.toggle(g):return
+	var melee=short_grip() or long_item()
 	if not left:
 		guarding=melee;g.focus=not melee or g.active==""
-	elif edible():
+	elif consumable():
 		holding=g.active;hold=0.
 	elif melee and not guarding:
+		if sword():
+			reverse_cut=not reverse_cut if cut_window>.0 else false
+			cut_window=.963
+		else:cut_window=.0
 		struck=false;g.sequence("swing" if long_item() else "punch")
 func advance(dt):
+	cut_window=maxf(.0,cut_window-dt) if sword() else .0
 	if holding:
-		if holding!=g.active or g.lock!="":holding="";hold=0.;return
+		if holding!=g.active or g.lock!="" or not g.owns(holding) or not consumable() or g.motor.seat>=0:
+			holding="";hold=0.;return
 		hold+=dt
-		if hold>=.52:
+		if hold>=HOLD_TIME:
 			var id=holding
 			holding="";hold=0.
 			g.use(id)
@@ -124,8 +170,8 @@ func pace(moving,sprint,dt,walking=false):
 	if g.energy<.001:exhausted=true
 	if g.energy>=19.:exhausted=false
 	slow=walking
-	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted and not g.guns.ads
-	var base_speed=0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding else WALK_SPEED if walking else SPRINT_SPEED if g.run else JOG_SPEED
+	g.run=g.lock=="" and moving and sprint and not walking and stance==0 and not guarding and not exhausted and not g.guns.ads and g.guns.mode!="bash"
+	var base_speed=0. if g.lock else .66 if stance==2 else 1.2 if stance==1 or guarding or g.guns.mode=="bash" else WALK_SPEED if walking else SPRINT_SPEED if g.run else JOG_SPEED
 	return g.burden.pace(g,walking,dt,base_speed)
 func _path_blocked(start:Vector3,finish:Vector3):
 	var pose=g.pawn.global_transform
@@ -198,7 +244,8 @@ func timed():
 func load_state(d):
 	restored_legacy_stoves=false
 	if d.version==3:
-		for id in g.kit.storage:d.items[id]=defaults.items[id]
+		for id in g.kit.storage:
+			if id in defaults.items:d.items[id]=defaults.items[id]
 		var held=d.items.find_key("grip")
 		d.active="" if held==null else held
 		if held!=null:
@@ -210,7 +257,7 @@ func load_state(d):
 		d.clothes=defaults.kit.duplicate(true);d.scene=defaults.life.duplicate(true);d.stance=0
 	if not d.has_all(["clothes","scene","stance","active"]) or not (d.stance==0 or d.stance==1 or d.stance==2):return false
 	if not d.clothes is Dictionary or not d.scene is Dictionary or not d.clothes.has_all(defaults.kit.keys()) or not d.scene.has_all(defaults.life.keys()):return false
-	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(g.kit.wet.keys()) or not d.clothes.soles.has_all(g.kit.soles.keys()):return false
+	if not d.clothes.wet is Dictionary or not d.clothes.soles is Dictionary or not d.clothes.wet.has_all(defaults.kit.wet.keys()) or not d.clothes.soles.has_all(defaults.kit.soles.keys()):return false
 	if not g.kit.valid_condition(d.clothes):return false
 	if defaults.life.fires.size()>=11:
 		if not d.scene.fires is Array or not d.scene.timers is Array or not d.get("wild") is Dictionary or not d.wild.get("timers") is Array:return false
@@ -228,7 +275,8 @@ func load_state(d):
 	if count>=11:
 		if not preload("res://housing_goods.gd").adapt_hut(d):return false
 	elif saved_count!=count:return false
-	if not d.items.has_all(g.WORLD.keys()):return false
+	var patterns=g.encounter.remains.wardrobe.catalog
+	if not d.items.has_all(defaults.items.keys()):return false
 	if d.scene.has("warmth"):
 		if not d.scene.warmth is Array or d.scene.warmth.size()!=saved_count:return false
 		for value in d.scene.warmth:
@@ -238,25 +286,32 @@ func load_state(d):
 	var canonical_fires=g.life.normalize_stoves(d.scene.fires,saved_count)
 	if canonical_fires==null:return false
 	for id in d.scene.drops:
-		if id not in g.kit.storage or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false
+		if (id not in g.kit.storage and id not in patterns) or not d.scene.drops[id] is Array or d.scene.drops[id].size()!=3:return false
 		for n in d.scene.drops[id]:
 			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n) or absf(n)>10000.:return false
 	var taken=[]
 	for id in d.items:
 		var at=d.items[id]
-		if not id in g.WORLD or not at is String:return false
+		if (not id in g.WORLD and not id in patterns) or not at is String:return false
 		if at in ["used","world"]:continue
+		if at=="cargo" and id==g.region.port.MAP.DISPATCH and d.get("port",{}).get("dispatch")=="cargo" and d.has("motor"):continue
+		if at=="rack" and id in g.region.stations.litres and d.get("motor",{}).get("rack")==id:continue
 		if at in taken:return false
 		taken.append(at)
+		if g.motor.storage.is_bin(at):
+			if d.get("motor",{}).get("storage",{}).get(at)!=id:return false
+			continue
 		if at in g.kit.WORN:
-			if not g.kit.allowed(id,at):return false
+			if id in patterns:
+				if at!=patterns[id].slot:return false
+			elif not g.kit.allowed(id,at):return false
 		else:
 			if not at.begins_with("p") or not at.substr(1).is_valid_int():return false
 			var n=int(at.substr(1))
 			if n<0 or n>41 or g.kit.GROUPS[mini(n/12,2)] not in d.items.values():return false
 	for id in d.quick+[d.active]:
 		if not id is String:return false
-		if id!="" and d.items.get(id,"used") in ["used","world"]:return false
+		if id!="" and (d.items.get(id,"used") in ["used","world","rack","cargo"] or g.motor.storage.is_bin(d.items.get(id))):return false
 	restored_legacy_stoves=not d.scene.fires.is_empty() and d.scene.fires[0].size()==3
 	for i in range(saved_count,count):
 		canonical_fires.append([0.,false,false,false])

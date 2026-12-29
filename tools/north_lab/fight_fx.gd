@@ -34,7 +34,7 @@ func setup(g):
 	for side in 2:
 		var flash=TextureRect.new()
 		flash.texture=texture
-		flash.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+		flash.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 		flash.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		flash.flip_h=side==1
 		flash.expand_mode=TextureRect.EXPAND_IGNORE_SIZE

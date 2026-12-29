@@ -20,7 +20,7 @@ static func shell(line,frame):
 		z.box(p,Vector3(w,6.86,.26),"9b604c","brick",true)
 		line.piece(Vector3(p.x,.46,-206.025),Vector3(w,.96,.082),frame)
 	z.box(GATE+Vector3(0.,4.66,.13),Vector3(1.72,4.4,.26),"965844","brick",true)
-	z.box(Vector3(-96,6.62,-201),Vector3(22,.22,10),"423d38","steel",true)
+	z.box(Vector3(-96,6.62,-201),Vector3(22,.22,10),"423d38","roof",true)
 	z.box(Vector3(-96,-.048,-201),Vector3(21.65,.104,9.76),"6d6b60","concrete",true)
 	for x in [-.89,.89]:
 		line.piece(GATE+Vector3(x,1.28,.03),Vector3(.105,2.6,.56),green)

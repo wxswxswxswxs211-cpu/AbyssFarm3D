@@ -49,7 +49,7 @@ static func build(line):
 				line.piece(Vector3(-6.5+dir*(.125+.25*i),3.173+h*.5,end),Vector3(.255,h,.196),wall)
 			line.rod(Vector3(-6.5,3.966,end),Vector3(-6.5+dir*3.62,3.17,end),.147,tin)
 		var roof=Vector3(-6.5+dir*1.925,3.65,111.5)
-		var r=z.box(roof,Vector3(4.02,.157,6.04),"4c4a43","steel")
+		var r=z.box(roof,Vector3(4.02,.157,6.04),"4c4a43","roof")
 		r.rotation.z=-dir*.227
 		z.collide(r,Vector3.ZERO,r.mesh.size).set_meta("surface","metal")
 		z.box(roof+Vector3.UP*.116,Vector3(4.044,.11,6.065),"d0d4ca","snow").rotation.z=r.rotation.z

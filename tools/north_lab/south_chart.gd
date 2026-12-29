@@ -13,7 +13,7 @@ const END=Vector2(6.5,168.15)
 const TURN=Vector2(6.5,149.5)
 const WEST_S=Vector2(-21,149.5)
 const WEST_N=Vector2(-21,12.15)
-const RETURN_INK=Color("1c5949")
+const RETURN_INK=Color("3b424b")
 const TRACKS=[175.8,184.2]
 const WAGONS=[[-13.8,0],[-27.45,0],[29.,0],[13.5,1],[27.15,1]]
 
@@ -64,7 +64,7 @@ static func south(c:Control,freight:Array,paper:bool):
 	# trail distinguishable from the highway even in the rotating night HUD.
 	var loop=PackedVector2Array([TURN,WEST_S,WEST_N,Vector2(0,START.y)])
 	var outline=Color("faf0ce") if paper else Color("132326")
-	var trail=RETURN_INK if paper else Color("a7eed0")
+	var trail=RETURN_INK if paper else Color("d6dbe3")
 	c.draw_polyline(loop,outline,1.48)
 	c.draw_polyline(loop,trail,.88)
 	for j in range(1,loop.size()):

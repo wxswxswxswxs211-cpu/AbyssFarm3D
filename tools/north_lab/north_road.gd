@@ -13,22 +13,6 @@ var z
 var rng
 var trees={}
 
-static func perimeter(zone):
-	# Join the three rectangles only at their outer edges. The old north
-	# boundary used to cut across the footpath just past the shop fence.
-	var a=preload("res://south_chart.gd").BOUNDS
-	var b=GRID.NORTH
-	var c=GRID.WEST
-	var ring=[a.position,Vector2(b.position.x,a.position.y),
-		Vector2(b.position.x,c.end.y),Vector2(c.position.x,c.end.y),
-		c.position,Vector2(b.end.x,b.position.y),Vector2(b.end.x,a.position.y),
-		Vector2(a.end.x,a.position.y),a.end,Vector2(a.position.x,a.end.y),a.position]
-	for i in range(1,ring.size()):
-		var middle=(ring[i-1]+ring[i])*.5
-		var span=(ring[i-1]-ring[i]).abs()
-		var body=zone.collide(zone,Vector3(middle.x,2,middle.y),Vector3(span.x+1.,6,span.y+1.))
-		body.set_meta("surface","boundary")
-
 static func build(zone):
 	var road=new()
 	road.line=SOUTH.tools(zone,148013)
@@ -45,6 +29,7 @@ static func build(zone):
 	road.estate()
 	road.line.finish()
 	road.thicket()
+	preload("res://service_yard.gd").build(road.line)
 	FLAT.build(road.line)
 	preload("res://road_hut.gd").build(road.line)
 
@@ -139,14 +124,9 @@ func roadside():
 			if i in [2,4,7]:continue
 			var lamp=p+Vector3.UP*5.78-side*2.14
 			line.rod(p+Vector3.UP*4.98,lamp,.087,line.iron)
-			line.piece(lamp,Vector3(.96,.142,.36),line.dark,PI*.5 if west else 0.)
-			line.piece(lamp-Vector3.UP*.084,Vector3(.84,.046,.283),z.glass,PI*.5 if west else 0.)
-			var glow=z.light(lamp-Vector3.UP*.325,0.,10.4,"ffb374")
-			glow.distance_fade_enabled=true
-			glow.distance_fade_begin=62.
-			glow.distance_fade_length=14.
+			var glow=z.lanterns.mount(z,lamp,PI*.5 if west else PI,.96,"ffc58c",4.4,11.84)
 			z.streetlights.append(glow)
-	for v in [[-1.,-53.,1.19],[12.9,-106.7,1.42],[-53.,-226.3,.19],[-138.,-213.5,-.08],[-164.,-226.4,-.31],[-188.,-220.89,.24]]:
+	for v in [[-1.,-53.,1.19],[12.9,-106.7,1.42],[-53.,-226.3,.19],[-138.,-214.94,-.08],[-164.,-226.4,-.31],[-188.,-220.89,.24]]:
 		z.put("car",v[0],v[1],1.405,.025,v[2],true)
 	z.put("Bags_1",-187.,-223.84,.63,.035,.17)
 	z.put("TrashCan",-187.6,-224.34,1.051,.027,1.17,true)
@@ -280,7 +260,7 @@ func estate():
 			line.piece(p1,Vector3(1.632,2.44,.151),green if i%3 else red)
 			line.piece(p1-Vector3(s*.681,0,.121),Vector3(.144,.064,.081),line.dark)
 		line.lettering(str(i+31),Vector3(x,2.674,-199.706),.253,"e0d4b9")
-	# Distant blocks are scenery beyond the perimeter, with no map icons.
+	# The back row is now reachable. Give each shell a matching footprint.
 	for id in ["Building_1","Building_5","Building_11"]:
 		var poses=[]
 		var k=int(id.trim_prefix("Building_"))
@@ -289,10 +269,20 @@ func estate():
 			var h=rng.randf_range(12.4,17.9)
 			poses.append(Transform3D(Basis(Vector3.UP,0. if k==1 else PI*.5).scaled(Vector3.ONE*h),Vector3(x,-.083,-265.-4.*(i%2))))
 		line.scatter(id,poses,1.)
+		var core=z.make_asset(id)
+		var size=z.bounds(core).size
+		core.free()
+		for pose in poses:
+			var scale_=pose.basis.x.length()/size.y
+			var block=z.collide(z,pose.origin+Vector3.UP*size.y*scale_*.5,size*scale_)
+			block.rotation.y=.0 if k==1 else PI*.5
+			block.set_meta("surface","stone")
 
 func plant(id,x,depth,h,trunk):
 	# Preserve the seeded stands outside the clearing, including collision.
 	var azimuth=rng.randf_range(0.,TAU)
+	if preload("res://service_plan.gd").cleared(x,depth):return
+	if preload("res://coast_plan.gd").road_gap(x,depth)<7.:return
 	if x>10. and x<25.5 and depth> -182.5 and depth< -169. or absf(x-12.3)<2. and absf(depth+164.)<2.:return
 	if not trees.has(id):trees[id]=[]
 	trees[id].append(Transform3D(Basis(Vector3.UP,azimuth).scaled(Vector3.ONE*h),Vector3(x,-.055,depth)))
@@ -329,6 +319,6 @@ func thicket():
 		plant("pine_tree_snow" if i%4 else "tree12",16.+i%4*4.46,TURN+rng.randf_range(-32.,24.),rng.randf_range(6.,14.),true)
 	for i in 44:
 		plant("tree04_winter" if i%2==0 else "pine_tree_snow",-199.-rng.randf_range(0.,17.),-250.+i*1.41,rng.randf_range(6.,13.),true)
-	for point in [Vector2(-166.,-225.),Vector2(-191.,-213.),Vector2(-163.,-204.),Vector2(-184.,-204.),Vector2(-162.,-235.)]:
+	for point in [Vector2(-166.,-225.),Vector2(-191.,-213.),Vector2(-162.,-200.7),Vector2(-184.,-204.),Vector2(-162.,-235.)]:
 		plant("tree12",point.x,point.y,rng.randf_range(8.5,12.4),true)
 	for id in trees:line.scatter(id,trees[id],1.)

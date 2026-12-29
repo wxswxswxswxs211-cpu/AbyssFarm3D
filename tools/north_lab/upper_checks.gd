@@ -13,8 +13,95 @@ func run(suite):
 	t.press_key(KEY_F5)
 	var before=JSON.parse_string(FileAccess.get_file_as_string(g.path_save()))
 	var old=before.duplicate(true)
+	# This historical fixture predates lootable clothes and their stock rows.
+	old.erase("pockets")
+	if old.has("infected"):old.infected.erase("fallen")
+	for id in g.encounter.remains.reserved:
+		old.items.erase(id);old.opened.erase(id)
+		old.scene.drops.erase(id);old.clothes.wet.erase(id)
+	# P3K predates the service yard. Its inventory predates these seven IDs.
+	old.erase("market")
+	for id in g.region.port.market.goods:
+		old.items.erase(id);old.scene.drops.erase(id)
+		old.opened.erase(id);old.loads.erase(id)
+	old.erase("forecourts")
+	for id in g.region.stations.store.stock:
+		old.items.erase(id);old.scene.drops.erase(id)
+		old.opened.erase(id);old.loads.erase(id)
+	old.erase("service")
+	old.erase("fuel")
+	old.erase("motor")
+	old.erase("cedar")
+	old.erase("home06")
+	old.erase("dock")
+	old.erase("arcade")
+	for id in g.region.port.arcade.goods:
+		old.items.erase(id);old.scene.drops.erase(id)
+		old.clothes.wet.erase(id);old.clothes.soles.erase(id)
+	old.erase("freight");old.opened.erase("can_freight")
+	for id in g.region.port.freight.STOCK:old.items.erase(id)
+	old.erase("quay");old.loads.erase("pet_quay")
+	for id in g.region.port.QUAY.Shop.STOCK:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.opened.erase("can_dock");old.loads.erase("pet_dock")
+	for id in g.region.port.dock.STOCK:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.opened.erase("can_cedar");old.loads.erase("pet_cedar")
+	for id in g.region.cedar.home.STOCK:
+		old.items.erase(id);old.scene.drops.erase(id)
+		old.clothes.wet.erase(id);old.clothes.soles.erase(id)
+	for id in g.region.cedar.STOCK:
+		old.items.erase(id);old.scene.drops.erase(id)
+	for id in g.motor.IDS:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.erase("port");old.opened.erase("can_res");old.opened.erase("can_port");old.loads.erase("pet_port")
+	for id in g.region.port.goods:
+		old.items.erase(id);old.scene.drops.erase(id)
+	for id in g.region.stations.litres:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.opened.erase("can_service")
+	for id in g.street.MAINTENANCE.STOCK:
+		old.items.erase(id);old.scene.drops.erase(id)
+	t.check(old.items.size()==before.items.size()-g.encounter.remains.reserved.size()-7-g.region.port.market.goods.size()-g.region.stations.store.stock.size()-g.region.stations.litres.size()-g.region.port.goods.size()-g.motor.IDS.size()-g.region.cedar.STOCK.size()-g.region.cedar.home.STOCK.size()-g.region.port.dock.STOCK.size()-g.region.port.QUAY.Shop.STOCK.size()-g.region.port.freight.STOCK.size()-g.region.port.arcade.goods.size(),"remove pockets, service, vehicle, cedar, dock, freight, arcade and workshop stock before reconstructing P3K")
+	# No herd ledgers or extra meat slots existed in the ten-stove build.
+	old.erase("herds")
+	for n in range(6,preload("res://herd_range.gd").CUTS):
+		old.items.erase("meat"+str(n));old.scene.drops.erase("meat"+str(n))
 	# Strip exactly the P3O additions before reconstructing P3K below.
 	# A partially stripped modern save must still be refused.
+	for id in g.motor.garage.places:
+		old.items.erase(id);old.scene.drops.erase(id)
+	# This synthetic P3K save must predate the kitchen counters too.
+	old.erase("wayside")
+	for batch in preload("res://wayside.gd").POSTS:
+		for id in batch:
+			old.items.erase(id);old.scene.drops.erase(id);old.opened.erase(id);old.loads.erase(id)
+			old.wild.ages.erase(id);old.wild.clocks.erase(id)
+	old.erase("pantry")
+	for id in preload("res://kitchen_stock.gd").POINTS:
+		old.items.erase(id);old.scene.drops.erase(id);old.opened.erase(id)
+	# A genuine ten-stove save predates the 27 instrument/aid items.
+	# Do not loosen the 126-item discriminator in the production loader.
+	old.erase("guard")
+	for id in g.outfitter.stock:
+		old.items.erase(id);old.scene.drops.erase(id);old.clothes.wet.erase(id)
+	old.erase("polar")
+	for id in g.supplies.stock:
+		old.items.erase(id);old.scene.drops.erase(id);old.loads.erase(id)
+	old.erase("cooler")
+	for id in g.cooler.GLASS.keys()+g.cooler.CANS.keys():
+		old.items.erase(id);old.scene.drops.erase(id);old.loads.erase(id)
+	# This fixture predates both the precision mounts and the field armories.
+	for id in g.guns.rack.spots:
+		old.items.erase(id);old.scene.drops.erase(id)
+	if old.guns.size()>2:old.guns[2].erase("rack")
+	old.erase("fireline")
+	if old.guns.size()>2:old.guns[2].erase("precision")
+	for id in g.guns.Line.LENGTH:
+		old.items.erase(id);old.scene.drops.erase(id)
+	old.erase("quiet")
+	for id in g.guns.quiet.PARTS:
+		old.items.erase(id);old.scene.drops.erase(id)
 	old.erase("stockroom")
 	t.check(not g.street.valid(old.duplicate(true)),"modern boiler stock without timers is corrupt")
 	old.street.erase("boiler")
@@ -45,6 +132,7 @@ func run(suite):
 	t.check(stocked and bytes==FileAccess.get_file_as_bytes(g.path_save()),"P3K migration places all four hut supplies without rewriting the original")
 	var early=old.duplicate(true)
 	early.items.erase("winter_pants")
+	t.check(early.items.size()==126,"historical P3K item count before migration")
 	t.check(not g.street.valid(early.duplicate(true)),"one missing trouser ID is not a historical build")
 	early.scene.drops.erase("winter_pants");early.clothes.wet.erase("winter_pants")
 	t.check(g.street.valid(early) and g.play.load_state(early) and early.items.winter_pants=="world" and early.clothes.wet.winter_pants==0.,"early P3K build without thermal trousers")

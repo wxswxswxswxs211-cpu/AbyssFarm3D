@@ -38,8 +38,8 @@ func controls():
 	t.check(feed.post.lever.rotation.x>.94,"lever settles in powered position")
 	t.check(feed.powered and feed.strength>.98 and feed.lens.emission_energy_multiplier>1. and feed.lights.all(func(l):return l.light_energy>0.),"complete circuit at night")
 	g.timeline(.74)
-	g.ui.radar.refresh()
-	t.check(g.ui.radar.powered and "拉闸" in g.action_hint("feeder"),"radar and hint update even while stationary")
+	g.ui.atlas.queue_redraw()
+	t.check(g.ui.atlas.game.zone.beacons.powered and "拉闸" in g.action_hint("feeder") and not g.ui.atlas.visible,"paper data and hint update while stationary")
 	t.press_key(KEY_F5)
 	g.first=true;aim(BOX.HANDLE)
 	t.press_key(KEY_F);g.timeline(.93)
@@ -111,13 +111,15 @@ func ambush():
 	t.check(z!=null and z.state=="idle" and z.memory==0.,"quiet approach under fog does not alert worker")
 	feed.set_power(false,s)
 	aim(BOX.HANDLE)
+	var signals=e.noise.count
 	t.press_key(KEY_F);g.timeline(.14);g.cancel()
-	t.check(not feed.powered and z.memory==0.,"no switch heard when reach interrupted before contact")
+	t.check(e.noise.count==signals and not feed.powered and z.memory==0.,"no switch heard when reach interrupted before contact")
 	t.press_key(KEY_F);g.timeline(.11)
 	e.hurt(z.position,1,0.,"测试");g.timeline(.6)
 	t.check(not g.lock and not feed.powered and z.memory==0.,"damage before contact cancels the switch without attracting worker")
 	t.press_key(KEY_F);g.timeline(.28);g.cancel()
 	t.check(feed.powered and z.memory>0. and z.state=="chase" and not z.tracking,"one contact event persists even when interrupted afterwards")
+	t.check(e.noise.latest=="breaker" and e.noise.count==signals+1 and e.noise.centre==BOX.HANDLE,"one physical switch event at handle after contact")
 	var point=z.last_seen
 	var hp=g.hp
 	for i in 600:

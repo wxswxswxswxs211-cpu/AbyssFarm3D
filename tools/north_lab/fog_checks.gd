@@ -3,6 +3,12 @@ extends RefCounted
 const ROAD=Vector3(-181.5,.004,-219.85)
 const DT=1./60.
 
+# Deliver the same event as a real contact. The fog fixture runs without
+# the locomotion player and holds the dry road constant across postures.
+func contact(g,beat):
+	g.gait.last_beat=beat
+	g.zone.steps.contact("Concrete",g.play.clip(true),beat,g.burden.factor,0.)
+
 func run(t):
 	var g=t.g
 	var e=g.encounter
@@ -29,13 +35,13 @@ func run(t):
 	g.run=true
 	e.tick(DT)
 	t.check(z.memory==0.,"a sprint key without a footfall makes no noise")
-	g.gait.last_beat=0
+	contact(g,0)
 	e.tick(DT)
 	t.check(z.state=="chase" and not z.tracking and z.last_seen==origin,"running contact draws a search beyond fog sight")
 	g.pawn.position.x-=.4
 	e.tick(DT)
 	t.check(z.last_seen==origin,"no between-step tracking in fog")
-	g.gait.last_beat=1
+	contact(g,1)
 	e.tick(DT)
 	t.check(z.last_seen==g.pawn.position and not z.tracking,"the next audible footfall retargets the search")
 	g.run=false;g.gait.last_beat=-1
@@ -59,33 +65,33 @@ func run(t):
 	t.check(not z.tracking and z.last_seen==origin and z.memory>0.,"descending fog breaks pursuit without erasing its destination")
 	g.pawn.position=origin
 	z.enter("idle");z.position=origin+Vector3.RIGHT*10.
-	g.run=true;g.gait.last_beat=0
+	g.run=true;contact(g,0)
 	e.listen_for_steps()
 	t.check(z.memory==0.,"a light sprint is inaudible at ten metres")
-	g.burden.factor=1.;g.gait.last_beat=1
+	g.burden.factor=1.;contact(g,1)
 	e.listen_for_steps()
 	t.check(z.memory>0. and z.last_seen==origin,"a heavy sprint carries ten metres")
 	z.enter("idle");z.position=origin+Vector3.RIGHT*4.
-	g.run=false;g.play.slow=true;g.gait.last_beat=0
+	g.run=false;g.play.slow=true;contact(g,0)
 	e.listen_for_steps()
 	t.check(z.memory==0.,"loaded slow walk stays quiet four metres away")
-	g.play.slow=false;g.gait.last_beat=1
+	g.play.slow=false;contact(g,1)
 	e.listen_for_steps()
 	t.check(z.memory>0.,"a normal jog at that distance is audible")
 	z.enter("idle");z.position=origin+Vector3.RIGHT*2.5
 	for stance in [1,2]:
-		g.play.posture(stance,true);g.gait.last_beat=stance-1
+		g.play.posture(stance,true);contact(g,stance-1)
 		e.listen_for_steps()
 		t.check(z.memory==0.,"loaded low stance slips past at 2.5 m, stance "+str(stance))
 	g.play.posture(0,true)
 	var wall=g.zone.collide(g.zone,origin+Vector3(1.,1.,0.),Vector3(.16,2.,3.))
 	await t.wait_frames(2)
 	z.position=origin+Vector3.RIGHT*6.
-	g.run=true;g.gait.last_beat=0
+	g.run=true;contact(g,0)
 	e.tick(DT)
 	t.check(not z.tracking and z.memory==0.,"wall muffles a heavy sprint six metres away")
 	z.position=origin+Vector3.RIGHT*3.
-	g.gait.last_beat=1
+	contact(g,1)
 	e.tick(DT)
 	g.pawn.position.z+=.5
 	e.tick(DT)

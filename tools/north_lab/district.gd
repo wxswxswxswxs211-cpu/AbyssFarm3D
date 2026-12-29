@@ -1,20 +1,27 @@
 extends Node3D
 # North Shore / building 12. Runtime GLB loading avoids modifying the parent project's import cache.
 var cache={}
+var parked_cars
 var surfaces={}
 var soil:MeshInstance3D
 var weather_meshes={}
+var woods=preload("res://grove_forms.gd").new()
 var hinge:StaticBody3D
 var loft=preload("res://watch_floor.gd").new()
 var night=false
+var natural_horizon=Color.WHITE
 var shift=preload("res://shift.gd").new()
+var windows=preload("res://shore_windows.gd").new()
 var clouds:ShaderMaterial
+var reflected:ShaderMaterial
 var glass:StandardMaterial3D
 var porch:OmniLight3D
 var sun:DirectionalLight3D
 var env:Environment
 var lamps=[]
 var streetlights=[]
+var lanterns=preload("res://road_lantern.gd").new()
+var curbs=[]
 var beacons=preload("res://north_beacons.gd").new()
 var door_goal=false
 var angle=0.0
@@ -22,10 +29,12 @@ var audio={}
 var sets={}
 var wind:AudioStreamPlayer
 var score:AudioStreamPlayer
-var foot:AudioStreamPlayer
-var last_step=-1
+var steps=preload("res://footfalls.gd").new()
 var glow:OmniLight3D
 var post:MeshInstance3D
+const DayArc=preload("res://day_arc.gd")
+var openness=0.
+var bank_from=Vector2.INF
 var animals=[]
 var cabinet:Node3D
 var cabinet_open=false
@@ -35,6 +44,8 @@ var water:MeshInstance3D
 var pumps=[]
 var fill_spot:Vector3
 var dog:Node3D
+var shepherd=preload("res://yard_dog.gd").new()
+var bird_book=preload("res://brushlife.gd").new()
 var crow:Node3D
 var critter:Node3D
 var time=0.
@@ -48,6 +59,8 @@ const UP=Vector3.UP
 const PI2=PI/2
 const FRONT=Vector3(2.045,1.1,4)
 func make_asset(id:String)->Node3D:
+	if id=="Animal_Crow":return bird_book.corvid()
+	if woods.MODELS.has(id):return woods.model(materials,id)
 	if not cache.has(id):
 		var doc=GLTFDocument.new()
 		var st=GLTFState.new()
@@ -55,27 +68,27 @@ func make_asset(id:String)->Node3D:
 		var err=doc.append_from_file("res://art/"+id+".glb",st)
 		if err:push_error(id);return Node3D.new()
 		var n=doc.generate_scene(st)
+		var scans={}
+		if id=="Animal_Dog":shepherd.dress(n,false)
+		var fitted={}
 		for m in n.find_children("*","MeshInstance3D",true,false):
 			# Remember shared GLB surfaces before the roads and trees are
 			# instanced into forest batches. Individual nodes may be freed.
-			if id=="road" or id.begins_with("tree") or id.begins_with("bush") or id=="pine_tree_snow":
+			if id=="Animal_Dog" and shepherd.dog_mesh.has(false):continue
+			if id=="road" or id.begins_with("tree"):
 				weather_meshes[m.mesh]=id
-			var external={"bush01_winter":"bush1_winter","bush03_winter":"bush3_winter","bush02":"bush2_fall","tree03":"tree03_fall","tree04_winter":"tree04_winter"}
-			if external.has(id):
-				var leaf=StandardMaterial3D.new()
-				leaf.albedo_color=Color("c1bcb1" if id.ends_with("_winter") else "998675")
-				var im=Image.load_from_file(ProjectSettings.globalize_path("res://art/"+external[id]+".png"))
-				im.generate_mipmaps()
-				leaf.albedo_texture=ImageTexture.create_from_image(im)
-				leaf.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-				leaf.cull_mode=BaseMaterial3D.CULL_DISABLED
-				leaf.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				leaf.alpha_scissor_threshold=.41
-				m.material_override=leaf if id.begins_with("bush") or "top" in m.mesh.resource_name.to_lower() or "top" in m.name.to_lower() else surf("7a5a42","wood")
+			if id=="rock":
+				woods.setup(materials)
+				m.material_override=woods.paints.gneiss
 			for j in m.mesh.get_surface_count():
 				var mat=m.mesh.surface_get_material(j)
 				if mat is BaseMaterial3D:
-					mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+					# Shared GLB resources may turn up on dozens of separate
+					# meshes. Do not reset a fitted instance to primer.
+					if fitted.has(mat):
+						if fitted[mat]!=mat:m.mesh.surface_set_material(j,fitted[mat])
+						continue
+					mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					mat.roughness=0.94
 					mat.metallic=0.
 					mat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -83,12 +96,26 @@ func make_asset(id:String)->Node3D:
 						mat.albedo_color*=Color("9a7052")
 					if id in ["tree12","tree5"]:
 						mat.albedo_color*=Color("afa99e")
+					if id=="quay_renault" and "RegularWhite" in mat.resource_name:
+						# Arch cutouts are encoded in the atlas. Import them before
+						# caching so distant models and hinged panels agree.
+						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+						mat.alpha_scissor_threshold=.5
 					if id=="home" and mat.resource_name.begins_with("lowHouse01"):
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=.45
-					if id.begins_with("tree") or id=="pine_tree_snow" or mat.transparency!=0:
+					if id.begins_with("tree") or (mat.transparency!=0 and id!="quay_renault"):
 						mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 						mat.alpha_scissor_threshold=0.42
+					# One mip chain per embedded atlas, even when six surfaces
+					# use the same face atlas or all doors share one trim sheet.
+					fitted[mat]=materials.imported(id,mat,scans)
+					if fitted[mat]!=mat:m.mesh.surface_set_material(j,fitted[mat])
+		if id=="port_urban":
+			# Keep the kit untouched on disk. One set of eight profiled
+			# meshes also serves Cedar, the shipyard and the western city.
+			for piece in n.find_children("*","MeshInstance3D",true,false):
+				piece.mesh=preload("res://residential_sash.gd").new().fit(piece.mesh)
 		if id=="ref_m4":
 			# The imported Mag1_j track uses the same unbaked units as the
 			# mesh. Correct offsets about its rest position, not the root.
@@ -131,6 +158,12 @@ func bounds(n:Node3D)->AABB:
 			x=t.transform*x
 			t=t.get_parent()
 		var v=x*m.get_aabb()
+		if m.has_meta(&"bounds_vertices"):
+			# Turning a diagonal cable's axis-aligned box creates fictitious
+			# corners outside its pegs. Transform the actual cable instead.
+			var points=m.get_meta(&"bounds_vertices")
+			v=AABB(x*points[0],Vector3.ZERO)
+			for p in points:v=v.expand(x*p)
 		result=v if first else result.merge(v)
 		first=false
 	return result
@@ -138,21 +171,33 @@ func fit(id:String,parent:Node3D,p:Vector3,height:float,heading:=0.0,solid:=fals
 	var holder=Node3D.new()
 	holder.name="prop_"+id
 	holder.set_meta("street_asset",id)
+	if id in ["GarbageBag","TrashCan","metaltrashcan_beaten_filled"]:
+		holder.set_meta("bin_height",height)
+		holder.add_to_group("bin_litter")
 	parent.add_child(holder)
 	holder.position=p
 	holder.rotation.y=heading
 	var core=make_asset(id)
 	holder.add_child(core)
+	if id=="Animal_Dog" and parent!=self:shepherd.dress(core,true)
 	var b=bounds(holder)
-	core.position-=Vector3(b.get_center().x,b.position.y,b.get_center().z)
+	if id=="Animal_Crow":b=AABB(Vector3(-.12,.0,-.352),Vector3(.24,.361,.704))
+	if woods.MODELS.has(id):core.position.y=-b.position.y
+	else:core.position-=Vector3(b.get_center().x,b.position.y,b.get_center().z)
 	var fac=height/b.size.y
 	core.scale*=fac
 	core.position*=fac
 	if solid:
+		for vis in holder.find_children("*","MeshInstance3D",true,false):
+			if vis.skin==null:vis.layers|=preload("res://impacts.gd").SURFACE_LAYER
 		var body=collide(holder,UP*height*.5,b.size*fac)
 		body.set_meta("surface","wood" if id in ["book_case","Box_wood"] else "metal")
 		body.set_meta("impact_depth",.56 if id=="car" else .208)
 		body.set_meta("impact_offset",-.215 if id=="car" else -.052)
+		if parked_cars and id in parked_cars.CARS:parked_cars.register_car(self,holder,id,height,body)
+	elif id in ["mug","circular_desklamp","computer_keyboard","computer_monitor","crt","desk_phone","paper_stack","books","radio","clock","microwave","desk_lamp","kettle"]:
+		holder.set_meta("dressing_box",AABB(-.5*Vector3(b.size.x,0.,b.size.z)*fac,b.size*fac))
+		holder.add_to_group("small_dressing")
 	return holder
 func put(id:String,x:float,z:float,h:float,y:=0.0,heading:=0.0,solid:=false)->Node3D:
 	return fit(id,self,Vector3(x,y,z),h,heading,solid)
@@ -166,33 +211,44 @@ func collide(parent:Node3D,p:Vector3,sz:Vector3)->StaticBody3D:
 	c.shape=b
 	ob.add_child(c)
 	return ob
+# Shared physical sheets are authored in verify_weave. Colour variants
+# share all image data, and each snow cap still has its own visibility.
+var materials=preload("res://shore_materials.gd").new()
+var finish_maps={}
+func coating(col:String,kind:="enamel")->StandardMaterial3D:
+	var key="coat/"+kind+"/"+col
+	if surfaces.has(key):return surfaces[key]
+	var s=StandardMaterial3D.new()
+	s.resource_name=key
+	s.albedo_color=Color(col)
+	materials.apply(s,kind)
+	finish_maps[kind]=s.albedo_texture
+	surfaces[key]=s
+	return s
+
 func surf(col:String,tile:="",lit:=false)->StandardMaterial3D:
 	var key=col+tile+str(lit)
 	if surfaces.has(key):return surfaces[key]
 	var s=StandardMaterial3D.new()
+	s.resource_name="map/"+tile+"/"+col
 	if tile=="snow" and col not in ["aca89b","756f66"]:s.set_meta("snow_cap",true)
 	s.albedo_color=Color(col)
-	s.roughness=.96
-	if tile!="":
-		var im=Image.load_from_file(ProjectSettings.globalize_path("res://art/"+tile+".png"))
-		im.generate_mipmaps()
-		s.albedo_texture=ImageTexture.create_from_image(im)
-		s.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		s.uv1_triplanar=true
-		s.uv1_world_triplanar=true
-		s.uv1_scale=Vector3.ONE*(.32 if tile=="snow" else .73)
+	s.roughness=.86
+	if tile!="":materials.apply(s,tile)
 	if lit:
 		s.emission_enabled=true
 		s.emission=Color(col)
 		s.emission_energy_multiplier=2.5
 	surfaces[key]=s
 	return s
+
 func box(p:Vector3,sz:Vector3,col:String,tile:="",solid:=false,parent:Node3D=self,lit:=false)->MeshInstance3D:
 	var m=MeshInstance3D.new()
 	var b=BoxMesh.new()
 	b.size=sz
 	m.mesh=b
 	m.material_override=surf(col,tile,lit)
+	if solid or parent is StaticBody3D:m.layers|=preload("res://impacts.gd").SURFACE_LAYER
 	parent.add_child(m)
 	m.position=p
 	if solid:collide(parent,p,sz).set_meta("surface","metal" if tile=="steel" else "wood" if tile=="wood" else "stone")
@@ -202,13 +258,11 @@ func beam(p:Vector3,q:Vector3,r:float,col:String):
 	m.look_at(q,UP if abs((p-q).normalized().dot(UP))<.99 else Vector3.RIGHT)
 func plaque(s:String,p:Vector3,size:float,col:="e6e2c9"):
 	var lab=Label3D.new()
-	lab.font=preload("res://pixel.gd").face()
-	lab.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	lab.text=s;lab.font_size=24;lab.outline_size=0;lab.pixel_size=size/24
+	preload("res://pixel.gd").sign(lab,s,size)
 	lab.modulate=Color(col)
-	lab.shaded=true;lab.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 	add_child(lab)
 	lab.position=p
+
 func light(p:Vector3,power:float,r:float,c:String,shadow:=false)->OmniLight3D:
 	var l=OmniLight3D.new()
 	add_child(l);l.position=p;l.light_color=Color(c);l.light_energy=power;l.omni_range=r;l.shadow_enabled=shadow
@@ -222,33 +276,30 @@ func paint_sky():
 	var cover=shift.overcast
 	var fog=shift.fog
 	var light_dir=shift.sun_dir
-	var twilight=4.*d*(1.-d)*(1.-smoothstep(.5,1.,cover))*(1.-fog)
+	var colour_window=1.-smoothstep(.021,.266 if light_dir.y>=0. else .163,absf(light_dir.y))
+	var twilight=colour_window*(1.-smoothstep(.48,1.,cover))*(1.-fog)
 	night=d<.5
 	# The moon takes over from the sun as the latter crosses the horizon.
 	# Fade the shadow before the change of direction.
 	sun.basis=Basis.looking_at(light_dir if light_dir.y<0. else -light_dir,Vector3.UP)
-	sun.light_energy=lerpf(.095,.415,d)*(1.-.81*cover)*(1.-.84*fog)*smoothstep(0.,.105,absf(light_dir.y))
-	sun.light_color=Color("87a3c0").lerp(Color("ffe9ca"),d).lerp(Color("ff9856"),twilight)
-	var day_color=Color("c9c8bb") if shift.season==1 else Color("b0bcc0")
-	env.ambient_light_color=Color("758a9b").lerp(day_color,d).lerp(Color("db9c83"),twilight*.48)
-	env.ambient_light_energy=lerpf(.134,.349,d)*(1.-.23*cover)*(1.-.58*shift.interior)
-	var horizon=Color("3a4957").lerp(Color("c7c5bb"),d).lerp(Color("fa9362"),twilight*.82).darkened(cover*.2)
-	env.fog_light_color=horizon
-	env.fog_light_energy=lerpf(.36,.77,d)
-	env.fog_depth_begin=lerpf(7.5,1.4,fog)
-	env.fog_depth_end=lerpf(lerpf(76.,110.,d)-cover*32.,18.,fog)
-	env.fog_depth_curve=lerpf(1.18,.76,fog)
-	env.fog_sky_affect=fog*.74
-	var day_sky=Color("597b92") if shift.season==1 else Color("6f7d88")
-	clouds.set_shader_parameter("horizon",horizon)
-	clouds.set_shader_parameter("ceiling",Color("101924").lerp(day_sky,d).lerp(Color("674766"),twilight*.54).darkened(.31*cover))
-	clouds.set_shader_parameter("solar",light_dir)
-	clouds.set_shader_parameter("daylight",d)
-	clouds.set_shader_parameter("twilight",twilight)
-	clouds.set_shader_parameter("cover",cover)
-	clouds.set_shader_parameter("drift",(shift.day*shift.DAY+shift.minute)*.007)
-	clouds.set_shader_parameter("mist",fog)
+	var horizon=DayArc.colour(self,twilight)
+	natural_horizon=horizon
+	windows.update(shift,horizon)
+	var day_sky=Color(["597895","3d668b","567794","637e93"][shift.season])
+	var ceiling=Color("0e1926").lerp(day_sky,d).lerp(Color("584d74"),twilight*.484).darkened(.241*cover)
+	var phase=(shift.day*shift.DAY+shift.minute)/(shift.DAY*shift.YEAR)
+	for material in [clouds,reflected]:
+		if not material:continue
+		material.set_shader_parameter("horizon",horizon)
+		material.set_shader_parameter("ceiling",ceiling)
+		material.set_shader_parameter("solar",light_dir)
+		material.set_shader_parameter("daylight",d)
+		material.set_shader_parameter("twilight",twilight)
+		material.set_shader_parameter("cover",cover)
+		material.set_shader_parameter("drift",phase)
+		material.set_shader_parameter("mist",fog)
 	var power=1.-smoothstep(.16,.81,d)
+	lanterns.paint(power)
 	for l in streetlights:l.light_energy=4.4*power
 	beacons.paint(shift)
 	if glass:glass.emission_energy_multiplier=.015+power*2.45
@@ -259,28 +310,45 @@ func street():
 	env.sky=Sky.new()
 	clouds=ShaderMaterial.new()
 	clouds.shader=Shader.new()
-	clouds.shader.code=FileAccess.get_file_as_string("res://overcast.gdshader")
+	clouds.shader.code=preload("res://field_surfaces.gd").sky_pass(FileAccess.get_file_as_string("res://overcast.gdshader"))
+	clouds.set_shader_parameter("cloudbank",materials.image("cloudbank"))
 	env.sky.sky_material=clouds
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	env.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
+	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+	env.sky.radiance_size=Sky.RADIANCE_SIZE_128
+	env.sky.process_mode=Sky.PROCESS_MODE_INCREMENTAL
 	env.fog_enabled=true
+	env.fog_sun_scatter=.091
 	env.fog_mode=Environment.FOG_MODE_DEPTH
 	env.fog_sky_affect=0.
 	env.fog_depth_begin=7.5
-	env.fog_depth_curve=1.18
+	env.fog_depth_curve=1.26
 	env.fog_density=.98
-	env.tonemap_exposure=.94
-	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	env.tonemap_agx_white=12.6
+	env.tonemap_mode=Environment.TONE_MAPPER_AGX
 	env.ssao_enabled=true
-	env.ssao_radius=.85
-	env.ssao_intensity=1.48
+	env.ssao_radius=.63
+	env.ssao_intensity=2.03
+	env.ssao_power=1.47
+	env.ssao_light_affect=.32
+	env.ssao_detail=.83
+	env.ssao_sharpness=.881
 	var world=WorldEnvironment.new()
 	world.environment=env
 	add_child(world)
 	sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-36,-28,0)
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=54
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_split_1=.048
+	sun.directional_shadow_split_2=.16
+	sun.directional_shadow_split_3=.395
+	sun.directional_shadow_blend_splits=true
+	sun.directional_shadow_max_distance=139.
+	sun.directional_shadow_fade_start=.82
+	sun.shadow_normal_bias=.584
+	sun.shadow_bias=.043
+	sun.shadow_blur=1.276
 	add_child(sun)
 	# One floor across the two branches. No coplanar overlap at the old edge.
 	soil=box(Vector3(-86,-.12,-27),Vector3(440,.2,652),"d0d4cc","snow")
@@ -288,7 +356,6 @@ func street():
 	ground.set_meta("surface","earth")
 	ground.set_meta("impact_depth",.214)
 	ground.set_meta("impact_offset",.052)
-	preload("res://north_road.gd").perimeter(self)
 	var rng=RandomNumberGenerator.new();rng.seed=771
 	preload("res://skyline.gd").build(self)
 	for i in 137:
@@ -300,6 +367,7 @@ func street():
 		var h=rng.randf_range(6,13)
 		var spin=rng.randf_range(-PI,PI)
 		if z<-10. and absf(x-6.5)<8.:continue
+		if preload("res://coast_plan.gd").road_gap(x,z)<7.:continue
 		put("tree5" if i%2 else "tree12",x,z,h,-.12,spin)
 	for i in range(-8,9):
 		var rd=make_asset("road")
@@ -307,14 +375,21 @@ func street():
 		rd.rotation.y=PI2;rd.scale=Vector3(1.54,.61,1.236);rd.position=Vector3(i*4.89,.001,12.15)
 		for side in [1,-1]:
 			if i==1:continue
-			box(Vector3(i*4.89,.036,12.15+side*3.65),Vector3(4.88,.129,.19),"8a887e","concrete")
+			var curb=box(Vector3(i*4.89,.036,12.15+side*3.65),Vector3(4.88,.129,.19),"8a887e","concrete")
+			curbs.append(curb.transform*curb.get_aabb())
+			var edge=collide(self,curb.position,curb.mesh.size)
+			# Low steps support small objects, but never block feet or wheels.
+			edge.collision_layer=preload("res://surface_space.gd").LEDGE
+			edge.collision_mask=0
+			edge.set_meta("surface","stone")
 		if i%3==0:
 			var x=4.89*i
 			box(Vector3(x,2.74,7.68),Vector3(.14,5.48,.16),"574e48","steel",true)
 			beam(Vector3(x,5.34,7.69),Vector3(x,5.9,9.33),.096,"56473c")
-			box(Vector3(x,5.85,9.43),Vector3(.41,.13,.91),"4d4541","steel")
-			glass=box(Vector3(x,5.767,9.43),Vector3(.319,.04,.778),"ffd694","",false,self,true).material_override
-			streetlights.append(light(Vector3(x,5.53,9.44),2.,10.,"ffbb7a",absf(x)<.5))
+			glass=surf("ffd694","",true)
+			var pool=lanterns.mount(self,Vector3(x,5.85,9.43),-PI*.5,.945,"ffcc95",4.4,11.23)
+			pool.shadow_enabled=absf(x)<.5
+			streetlights.append(pool)
 			for j in range(10):
 				var p=Vector3(x+j*1.467,5.38-.65*sin(j*.1*PI),7.68)
 				beam(p,Vector3(p.x+1.467,5.38-.65*sin((j+1)*.1*PI),7.68),.026,"272727")
@@ -370,6 +445,31 @@ func street():
 	preload("res://south_line.gd").build(self)
 	preload("res://north_road.gd").build(self)
 	daylight(false)
+func lining(p,sz):
+	# Recessed lower window reveals. Only the visible lining is segmented.
+	var side=is_equal_approx(p.x,-3.933)
+	var front=is_equal_approx(p.x,-1.31)
+	var start=p.z-sz.z*.5 if side else p.x-sz.x*.5
+	var end=p.z+sz.z*.5 if side else p.x+sz.x*.5
+	var cuts=[start,end]
+	if side:cuts=[start,-3.012,-1.001,1.,3.012,end]
+	elif front:cuts=[start,-3.483,-1.887,end]
+	for i in cuts.size()-1:
+		var lo=cuts[i]
+		var hi=cuts[i+1]
+		var mid=(lo+hi)*.5
+		var spans=[[.0,1.021],[2.127,2.58]] if i%2 else [[.0,1.311],[1.311,2.58]]
+		for j in 2:
+			var h=(spans[j][0]+spans[j][1])*.5
+			var dy=spans[j][1]-spans[j][0]
+			var at=Vector3(p.x,h,mid) if side else Vector3(mid,h,p.z)
+			var size=Vector3(sz.x,dy,hi-lo) if side else Vector3(hi-lo,dy,sz.z)
+			box(at,size,"638277" if j==0 else "c6beaa","oil" if j==0 else "plaster")
+		if i%2==0:
+			var at=Vector3(p.x,1.31,mid) if side else Vector3(mid,1.31,p.z)
+			var size=Vector3(sz.x+.017,.069,hi-lo) if side else Vector3(hi-lo,.069,sz.z+.017)
+			box(at,size,"443d32","wood")
+
 func shop():
 	var home=make_asset("home")
 	add_child(home)
@@ -379,9 +479,8 @@ func shop():
 		var p=Vector3(par[0],1.29,par[1]);var sz=Vector3(par[2],2.58,par[3])
 		var wall=collide(self,p,sz)
 		wall.set_meta("impact_depth",.23);wall.set_meta("impact_offset",.079)
-		for j in 2:box(Vector3(p.x,.65+j*1.31,p.z),Vector3(sz.x,1.305,sz.z),"738576" if j==0 else "c1baa8","plaster")
-		box(Vector3(p.x,1.31,p.z),Vector3(sz.x+.017,.069,sz.z+.017),"413d31","wood")
-	box(Vector3(0,-.021,0),Vector3(8.13,.05,7.99),"87806d","tile")
+		lining(p,sz)
+	box(Vector3(0,-.021,0),Vector3(8.13,.05,7.99),"8b806c","slip")
 	box(Vector3(0,2.537,0),Vector3(8.12,.086,7.995),"a39983","plaster",true)
 	for x in [1.334,2.76]:
 		box(Vector3(x,1.14,3.998),Vector3(.079,2.34,.319),"52443a","steel")
@@ -392,7 +491,7 @@ func shop():
 	var cs=CollisionShape3D.new()
 	cs.shape=BoxShape3D.new();cs.shape.size=Vector3(1.37,2.25,.096);hinge.add_child(cs);cs.position=Vector3(.685,1.13,0)
 	for s in [-1,1]:
-		box(Vector3(1.208,.946,s*.076),Vector3(.17,.041,.077),"aa9662","steel",false,hinge)
+		box(Vector3(1.208,.946,s*.076),Vector3(.17,.041,.077),"aa9662","zinc",false,hinge)
 	box(Vector3(2,2.857,4.145),Vector3(4.04,.706,.131),"55392c","steel")
 	plaque("П Р О Д У К Т Ы",Vector3(2,2.874,4.221),.414)
 	box(Vector3(3.61,1.715,4.059),Vector3(.57,.4,.092),"173849","steel")
@@ -402,9 +501,7 @@ func shop():
 	box(Vector3(2,2.345,4.288),Vector3(.493,.116,.196),"ffcb83","",false,self,true)
 	porch=light(Vector3(2.02,2.19,4.58),.93,3.62,"ffc283",true)
 	put("Conditioner",-2.91,4.22,.55,2.48)
-	for x in [-2.65,-1.29]:
-		var p=Vector3(x,.01,-3.22)
-		put("fridge2" if x==-2.65 else "book_case",x,-2.91 if x==-2.65 else -3.53,1.75,0.,0.,true)
+	put("book_case",-1.29,-3.53,1.75,0.,0.,true)
 	put("file_cabinet_large_open",2.113,-3.382,.873,0.,0.,true)
 	put("crt",2.08,-3.28,.526,.887,0.)
 	put("couch_green",-3.04,.58,.896,0.,PI2,true)
@@ -434,6 +531,7 @@ func shop():
 		light(Vector3(x,2.246,0),1.42 if x>0 else .91,5.28,"ffe5bf" if x>0 else "d1d8d7",true)
 	light(Vector3(-.55,1.26,-1.389),.87,1.95,"ffb16f")
 	loft.build(self,home)
+	windows.shop_light(self)
 func slide(dt:float,player:Vector3):
 	var next=move_toward(angle,1.69 if door_goal else 0.,dt*2.92)
 	if angle==next:return true
@@ -460,18 +558,26 @@ func gust(dt:float,level:float,cover:float):
 	wind.volume_db=lerpf(-65.,level,fade)
 
 func ambience():
-	for id in ["score","wind"]:
-		var f=AudioStreamWAV.load_from_file("res://art/"+id+".wav")
-		if not f:continue
-		f.loop_mode=AudioStreamWAV.LOOP_FORWARD;f.loop_end=int(f.get_length()*f.mix_rate)
-		var src=AudioStreamPlayer.new()
-		src.stream=f;src.volume_db=-22. if id=="score" else -16.
-		add_child(src)
-		if id=="score":src.play()
-		if id=="score":score=src
-		else:wind=src
-	foot=AudioStreamPlayer.new()
-	add_child(foot)
+	var music=preload("res://north_score.gd").playlist()
+	if music:
+		score=AudioStreamPlayer.new()
+		score.bus=preload("res://north_options.gd").AUDIO.music
+		score.volume_db=-22.
+		score.stream=music
+		add_child(score)
+		score.play()
+	var air=AudioStreamWAV.load_from_file("res://art/wind.wav")
+	if air:
+		air.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		air.loop_end=int(air.get_length()*air.mix_rate)
+		wind=AudioStreamPlayer.new()
+		wind.bus=preload("res://north_options.gd").AUDIO.air
+		wind.volume_db=-16.
+		wind.stream=air
+		add_child(wind)
+	step_sounds()
+
+func step_sounds():
 	for ground in ["Concrete","Wood","Dirt","Grass","Gravel","Stone","Metal","Stairs"]:
 		sets[ground]=[]
 		for name in DirAccess.get_files_at("res://art"):
@@ -479,18 +585,17 @@ func ambience():
 			var sample=AudioStreamOggVorbis.load_from_file("res://art/"+name)
 			if sample:
 				audio[name]=sample;sets[ground].append(sample)
-func step(ground:String,running:bool):
-	if not foot or sets.get(ground,[]).is_empty():return
-	var n=sets[ground].size()
-	last_step=(last_step+randi_range(1,maxi(1,n-1)))%n
-	foot.stream=sets[ground][last_step]
-	foot.volume_db=-7 if running else -12;foot.pitch_scale=randf_range(.92,1.057);foot.play()
+	steps.setup(self,sets)
 
-func stop_sounds():
-	for source in [wind,score,foot]:
-		if source:
-			source.stop()
-			source.stream=null
+func stop_sounds(within:Node=null):
+	# A queued 3D play can still enter the mixer after the last physics
+	# step. Release the source AND its stream while the nodes are live.
+	var branch=within if within else self
+	for kind in ["AudioStreamPlayer","AudioStreamPlayer3D"]:
+		for voice in branch.find_children("*",kind,true,false):
+			voice.stop()
+			voice.stream=null
+
 func _exit_tree():
 	stop_sounds()
 
@@ -542,7 +647,8 @@ func act(ap,clip):
 	for a in ap.get_animation_list():
 		if a.to_lower().ends_with(clip.to_lower()):
 			if ap.assigned_animation!=a:
-				ap.get_animation(a).loop_mode=Animation.LOOP_LINEAR;ap.play(a,.19)
+				if clip not in ["Takeoff","Land"]:ap.get_animation(a).loop_mode=Animation.LOOP_LINEAR
+				ap.play(a,.078 if clip in ["Land","Takeoff"] else .19)
 			return
 func life(dt,player):
 	time+=dt
@@ -553,9 +659,10 @@ func life(dt,player):
 		flight+=dt
 		var t=clampf(flight/7.7,0.,1.)
 		var a=t*TAU
-		act(animals[1],"Takeoff" if flight<.39 else "Glide" if t>.34 and t<.76 else "Fly")
+		act(animals[1],"Takeoff" if flight<.445 else "Land" if flight>=7.22 else "Glide" if t>.34 and t<.76 else "Fly")
 		crow.position=Vector3(3.978+3.4*sin(a),.03+4.63*sin(t*PI),6.32+3.91*(1.-cos(a)))
-		crow.rotation=Vector3(.31*cos(t*PI),atan2(-3.4*cos(a),-3.91*sin(a)),.22*sin(t*PI))
+		var aloft=smoothstep(.0,.39,minf(flight,7.7-flight))
+		crow.rotation=Vector3(.31*cos(t*PI)*aloft,lerp_angle(-.64,atan2(-3.4*cos(a),-3.91*sin(a)),aloft),.22*sin(t*PI))
 		if t>=1.:
 			flight=-4.;crow.rotation=Vector3(0,-.64,0);act(animals[1],"Peck")
 	if player.distance_to(dog.position)<9.:
@@ -563,15 +670,6 @@ func life(dt,player):
 		dog.rotation.y=lerp_angle(dog.rotation.y,atan2(dog.position.x-player.x,dog.position.z-player.z),minf(1.,dt*3))
 	else:act(animals[0],"Idle")
 func camera_filter(camera):
-	var shader=Shader.new()
-	shader.code=FileAccess.get_file_as_string("res://art/camera.txt")
-	# One bilinear sample at the centre of each 2x2 block retains thin wires.
-	shader.code=shader.code.replace("repeat_disable, filter_nearest","repeat_disable, filter_linear")
-	shader.code=shader.code.replace("depth_draw_never;","depth_draw_never, fog_disabled;")
-	shader.code=shader.code.replace("ALBEDO = final_color;","vec2 off=SCREEN_UV-vec2(0.5); ALBEDO=mix(vec3(dot(final_color,vec3(.299,.587,.114))),final_color,.73)*vec3(.974,.993,.986)*(1.-.62*dot(off,off));")
-	var mat=ShaderMaterial.new();mat.shader=shader
-	var options={"enable_fog":false,"enable_noise":false,"color_levels":62,"enable_dithering":false,"dither_strength":0.}
-	for key in options:mat.set_shader_parameter(key,options[key])
-	post=MeshInstance3D.new();post.mesh=QuadMesh.new();post.mesh.size=Vector2(2,2)
-	post.material_override=mat;post.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	post.extra_cull_margin=100.;camera.add_child(post);post.position.z=-1.
+	post=preload("res://north_light.gd").fit(camera)
+	post.material_override.set_shader_parameter("vapour",clouds.get_shader_parameter("cloudbank"))
+	paint_sky()

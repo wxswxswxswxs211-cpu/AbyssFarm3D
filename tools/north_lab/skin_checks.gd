@@ -19,7 +19,7 @@ static func run(t):
 	var body=g.skin
 	var id=who.style.id
 	var label=who.display_name(id)
-	var ui=g.creator
+	var ui=g.studio()
 	t.check(who.NAMES.size()==2 and who.LIMITS.id==1 and body.visible,"only two survivor bases "+label)
 	t.check(body.mesh.surface_get_array_len(surface(body,"Shirt"))>574,"shirt gained front topology "+label)
 	for part in ["Face","Jacket","Shorts","Shin","Forearm","Gloves","Shoes"]:
@@ -38,7 +38,7 @@ static func run(t):
 		ui.refresh_person()
 		var display=ui.display.get_node(g.actor.get_path_to(g.skin))
 		var channel=display.find_blend_shape_by_name("Chest")
-		t.check(is_equal_approx(display.get_blend_shape_value(channel),-.37 if k==0 else 1.) and display.mesh==g.skin.mesh and ui.camera.size==lens and ui.camera.position==face,"chest does not reframe portrait "+label+str(k))
+		t.check(display.get_blend_shape_value(channel)==0. and ui.draft.chest==2 and display.mesh==g.skin.mesh and ui.camera.size==lens and ui.camera.position==face,"fixed chest does not reframe portrait "+label+str(k))
 	for k in [155,195]:
 		ui.draft.merge({"height":k,"weight":4 if k==195 else 0,"tattoo":5,"skin":4,"outfit":3},true)
 		ui.refresh_person()
@@ -50,7 +50,7 @@ static func run(t):
 		var delta=sk.get_bone_global_pose(head).origin.y-sk.get_bone_global_rest(head).origin.y
 		var foot=sk.find_bone("foot_r")
 		var planted=sk.get_bone_global_pose(foot).origin.y-sk.get_bone_global_rest(foot).origin.y
-		t.check(ui.display.scale.is_equal_approx(Vector3.ONE) and absf(delta-(k-179)*.01)<.002 and absf(planted)<.002 and modifier.centimetres==k,"joint offsets keep feet grounded at "+str(k)+" "+label)
+		t.check(ui.display.scale.is_equal_approx(Vector3.ONE) and absf(delta)<.002 and absf(planted)<.002 and ui.draft.height==179 and ui.draft.weight==2,"neutral rig with old height "+str(k)+" "+label)
 		sk.reset_bone_poses()
 		var forearm=g.skin.get_active_material(surface(g.skin,"Forearm"))
 		var shirt=g.skin.get_active_material(surface(g.skin,"Shirt"))
@@ -82,5 +82,5 @@ static func legacy(t):
 	var valid=true
 	for step in 80:
 		var d=who.roll()
-		if d.id not in [0,1] or who.normalized(d)!=d:valid=false
+		if d.id not in [0,1] or who.normalized(d)!=d or d.height!=179 or d.weight!=2 or d.chest!=2:valid=false
 	t.check(valid,"respawn only creates valid new bodies")

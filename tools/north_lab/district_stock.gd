@@ -15,6 +15,8 @@ const POINTS={
 	"buck12":[6,-.32],"slug12":[0,-.36],"bird12":[3,.36],
 	"buck12_far":[8,-.31],"bird12_far":[4,.36]
 }
+const House=preload("res://household.gd")
+var extension=[]
 var nodes={}
 var delay={}
 
@@ -30,6 +32,7 @@ func setup(g):
 		var ref=g.WORLD[row[1]]
 		g.kit.add(row[0],ref[0],ref[1],ref[3],"world",row[2])
 		nodes[row[0]]=row[2]
+	House.setup(self,g)
 
 func register(g,id,at):
 	var key=id.get_slice("_",0)
@@ -77,7 +80,8 @@ func adapt(d):
 			var p=nodes[id]
 			drops[id]=[p.x,p.y,p.z]
 		return true
-	if not d.stockroom is Dictionary or d.stockroom.size()!=delay.size() or not d.items.has_all(nodes.keys()):return false
+	if not d.stockroom is Dictionary or not House.adapt(self,d):return false
+	if d.stockroom.size()!=delay.size() or not d.items.has_all(nodes.keys()):return false
 	for id in delay:
 		var n=d.stockroom.get(id)
 		if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(n) or n<0. or n>RENEW[id.get_slice("_",0)]:return false

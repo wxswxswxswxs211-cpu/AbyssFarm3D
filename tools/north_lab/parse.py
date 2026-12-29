@@ -4,7 +4,7 @@ from mathutils import Vector as V,Matrix as M, Quaternion as Q
 from math import sqrt,pi,cos,sin,radians as rad
 os.chdir(Path(__file__).resolve().parent)
 base=Path('F:/Chrome下载')
-files=dict(man='psx-style-male-character-rigged-for-ue5',home='psxprop-ps1psx-house',tin='canned-food-psx',road='road-section',car='psx-sedan-car-jonniemadeit',fridge='vending-fridge-pack-lowpoly',dog='french-bulldog-psx',tree='low-poly-vegetation-for-games',barrier='psx-style-jersey-barrier')
+files=dict(man='psx-style-male-character-rigged-for-ue5',home='psxprop-ps1psx-house',tin='canned-food-psx',road='road-section',car='psx-sedan-car-jonniemadeit',dog='french-bulldog-psx',tree='low-poly-vegetation-for-games',barrier='psx-style-jersey-barrier')
 def pack(a,folder,depth=0):
     for f in a.infolist():
         if f.is_dir():continue

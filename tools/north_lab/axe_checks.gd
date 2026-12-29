@@ -15,7 +15,7 @@ func run(suite,arms,world):
 	g.play.click(false,true)
 	g.camera_tick(.064)
 	suite.check(g.play.axe_guard>0. and g.play.axe_guard<1.,"axe guard interpolates")
-	g.camera_tick(.2);await suite.wait_frames(3)
+	g.camera_tick(.2);await suite.wait_pose()
 	for rig in [arms,world]:
 		suite.check(rig.last_left.distance_to(rig.last_right)>.39 and rig.last_model.basis.y.x>.94 and maxf(rig.primary_error,rig.support_error)<.035,"axe raised across both hands, fp="+str(rig==arms))
 	g.play.click(true,true)

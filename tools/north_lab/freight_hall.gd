@@ -14,6 +14,7 @@ const LIGHT="ffda96"
 const PANE="d4b587"
 var zone
 var parts={}
+var finishes={}
 var shell:Node3D
 
 static func build(z):
@@ -30,7 +31,8 @@ static func build(z):
 	hall.bake()
 
 func piece(x,y,s,w,h,d,col,tile="steel",rx=0.,rz=0.):
-	var mat=zone.surf(col,tile,col==LIGHT or col==PANE)
+	var lit=col==LIGHT or col==PANE
+	var mat=zone.coating(col,finishes[tile]) if not lit and finishes.has(tile) else zone.surf(col,tile,lit)
 	if col==PANE:mat.emission_energy_multiplier=.49
 	if not parts.has(mat):parts[mat]=[]
 	var basis=Basis.from_euler(Vector3(rx,0,rz))*Basis.from_scale(Vector3(w,h,d))
@@ -56,14 +58,8 @@ func bake():
 
 func sign_text(text,x,y,s,sz,rot=0.,color="efe4bf"):
 	var label=Label3D.new()
-	label.font=preload("res://pixel.gd").face()
-	label.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	label.text=text
-	label.font_size=24
-	label.pixel_size=sz/24.
+	preload("res://pixel.gd").sign(label,text,sz)
 	label.modulate=Color(color)
-	label.outline_size=0
-	label.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 	label.rotation.y=rot
 	label.position=Vector3(x,y,s)
 	label.visibility_range_end=88. if sz>.3 else 33.
@@ -190,7 +186,6 @@ func luggage():
 	solid(24.544,1.,159.,.061,1.94,3.095,"metal")
 	zone.put("Box_wood",24.102,159.999,.48,.17,.082)
 	zone.put("Bags_1",24.194,157.947,.57,.813,PI*.5)
-	zone.put("Bottles",24.195,158.352,.259,1.52)
 	for p in [Vector3(24.037,.17,158.63),Vector3(24.013,1.52,160.06)]:
 		piece(p.x,p.y+.181,p.z,.489,.362,.747,OXIDE,"cloth")
 		for side in [-1.,1.]:piece(p.x,p.y+.181,p.z+.22*side,.51,.382,.068,TRIM)

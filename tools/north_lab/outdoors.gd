@@ -5,6 +5,7 @@ const BUSHES=[Vector3(8.03,0.,7.8),Vector3(3.68,0.,17.49),Vector3(11.42,0.,17.1)
 	Vector3(13.85,0.,-172.37),Vector3(14.15,0.,-177.32)]
 const TYPES=["apple","pear","prune","plum"]
 const NAMES=["苹果","梨","西梅","李子"]
+var profiles={}
 var clocks={}
 var ages={}
 var g
@@ -24,11 +25,23 @@ var picking=""
 var waiting=0.
 func grow(owner):
 	g=owner;z=g.zone
+	var rows=g.region.valley.stems.rows
+	rows.prepare(z)
+	rows.weather(z.shift)
 	for i in 4:
 		var p=TREES[i]
-		z.put("tree03" if i==2 else "tree04_winter",p.x,p.z,4.62,-.08,float(i))
-		z.collide(z,p+Vector3.UP,Vector3(.305,2.,.305))
-		z.beam(p+Vector3.UP*1.17,p+Vector3(.58,1.565,.244),.059,"674330")
+		var cultivar=i%3
+		var heading=1.287*i
+		var frame=Basis(Vector3.UP,heading)
+		for key in ["limb","crown"]:
+			var draw=MeshInstance3D.new()
+			draw.mesh=rows.near_parts[key+str(cultivar)]
+			z.add_child(draw)
+			draw.transform=Transform3D(frame,p)
+			if key=="limb":draw.set_instance_shader_parameter("trained_tree",1.)
+		profiles[p]=rows.surface(cultivar,Vector3.ZERO,heading,1.)
+		z.collide(z,p+Vector3.UP,Vector3(.305,2.,.305)).set_meta("surface","wood")
+		rows.spur(z,p,Vector3(.486,1.423,.192),Vector3(.381,1.465,.161),frame*(rows.paths[cultivar][3]*.93))
 		for j in 2:
 			var id="fruit"+str(i)+str(j)
 			var h=[.098,.111,.071,.063][i]
@@ -57,35 +70,62 @@ func grow(owner):
 		log_.scale=Vector3.ONE*.78
 		log_.rotation.y=PI*.5*floorf(i*.5)+.216
 		log_.position=Vector3(0.,.016+.029*floorf(i*.5),.081 if i%2 else -.081).rotated(Vector3.UP,log_.rotation.y)
-	embers=Node3D.new();camp.add_child(embers)
-	for i in 15:
-		var flame=MeshInstance3D.new();flame.mesh=CylinderMesh.new()
-		flame.mesh.radial_segments=5;flame.mesh.top_radius=0.;flame.mesh.bottom_radius=.059+.032*cos(i*3.);flame.mesh.height=.351
-		flame.material_override=z.surf(["ff962d","ff5211","ffda6b"][i%3],"",true)
-		flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		embers.add_child(flame);flame.position=Vector3(.105*cos(i*2.3),.251,.116*sin(i*2.3))
-	fire=z.light(Vector3.ZERO,0,7.2,"ff9d53",true)
+	embers=preload("res://hearth_flame.gd").build()
+	camp.add_child(embers)
+	fire=z.light(Vector3.ZERO,3.1,6.7,"ff984d",true)
 	refresh_camp()
 func refresh_camp():
 	camp.visible=fuel>0.
 	for i in logs.size():logs[i].visible=i<ceili(fuel/45.)
+	embers.scale.y=.54+.46*smoothstep(0.,18.,fuel)
 	embers.visible=burning;fire.visible=burning;fire.position=camp.position+Vector3.UP*.54
 func state(id):
 	return 2 if ages[id]>=360 else 1 if ages[id]>=180 else 0
 func fruit_name(id):
 	return g.WORLD[id][0]+[" · 鲜"," · 干"," · 腐"][state(id)]
-func color_fruit(id):
+func tint_fruit(model,id):
+	# The holder and its first child have different transforms under a
+	# wrist bone. Shrink only the centred geometry, leaving the wrist alone.
 	var stage=state(id)
-	var n=g.drops[id];n.scale=Vector3.ONE*[1.,.79,.82][stage]
-	for mesh in n.find_children("*","MeshInstance3D",true,false):
-		mesh.material_override=null if stage==0 else z.surf("805338" if stage==1 else "3c3a24","cloth")
+	var factor=[1.,.79,.82][stage]
+	if model==g.drops.get(id):
+		model.scale=Vector3.ONE*factor
+		var placed=g.placing.placed
+		if placed.poses.has(id):
+			var row=placed.poses[id]
+			placed.attach(g,id,row[0],Vector3(row[1],sqrt(maxf(0.,1.-row[1]*row[1]-row[2]*row[2])),row[2]))
+	else:
+		model.set_meta("harvest",id)
+		var inner=model.get_child(0)
+		if not inner.has_meta("ripe"):inner.set_meta("ripe",inner.transform)
+		inner.transform=inner.get_meta("ripe").scaled(Vector3.ONE*factor)
+	for part in model.find_children("*","MeshInstance3D",true,false):
+		part.set_instance_shader_parameter(&"ripeness",float(stage))
+
+func color_fruit(id):
+	tint_fruit(g.drops[id],id)
+	if g.active==id:
+		for held in [g.hand_prop,g.pov_prop]:
+			if is_instance_valid(held) and held.get_meta("harvest","")==id:
+				tint_fruit(held,id)
+				held.set_meta("hand_box",z.bounds(held))
+	if g.carry==id:
+		for held in [g.held,g.view_item]:
+			if is_instance_valid(held) and held.get_child_count()>0:
+				var model=held.get_child(0)
+				if model.get_meta("harvest","")==id:
+					tint_fruit(model,id)
+					held.set_meta("hand_box",z.bounds(model))
 func harvest_rate()->float:
 	return [.82,1.25,1.55,.34][z.shift.season]
 func update(dt):
 	time+=dt
 	var growth=dt*harvest_rate()
 	var ripening=dt*clampf(.72+z.shift.air*.027,.28,1.6)
+	var estate=preload("res://valley_plan.gd")
+	estate.season(g)
 	for id in ages:
+		if estate.native_age(g,id):continue
 		if g.slots[id]=="used":
 			clocks[id]+=growth
 			if clocks[id]>=155.:
@@ -102,9 +142,7 @@ func update(dt):
 		if fuel<=0.:burning=false
 		if prev!=ceili(fuel/45.):refresh_camp()
 		fire.light_energy=3.53+.31*sin(time*13.4)+.23*cos(time*21.)
-		for f in embers.get_children():
-			f.scale.y=.65+.36*sin(f.get_index()*1.164+time*11.)
-			f.position.y=.114+f.scale.y*.159
+		embers.scale.y=.54+.46*smoothstep(0.,18.,fuel)
 func nearest():
 	var forward=-g.cam.global_basis.z
 	for i in BUSHES.size():
@@ -114,18 +152,20 @@ func nearest():
 		if p.distance_to(g.pawn.position)<1.54 and (p!=STUMP or g.cast(g.eye(),p+Vector3.UP*.89).is_empty()):return "bark"
 	return ""
 func near_camp():
-	return fuel>0. and camp.position.distance_to(g.pawn.position)<2.2
+	return fuel>0. and camp.position.distance_to(g.pawn.position)<2.2 and g.cast(g.eye(),camp.position+Vector3.UP*.35).is_empty()
 func gather(which):
 	if which=="bark":
 		bark+=1;g.notify("收集树皮  × "+str(bark))
 	else:
-		var id=g.kit.free_of("pole")
-		var where=g.bag_slot()
-		if not id or not where:g.notify("请先腾出物品格");return
 		var i=int(which.substr(4))
-		if found[i]>0:return
-		found[i]=80.;long_wood+=1;g.slots[id]=where;g.refresh()
-		g.notify("长树枝  × "+str(long_wood)+"     双击长木棍折成两段")
+		if found[i]<=0. and take_branch():found[i]=80.
+func take_branch():
+	var id=g.kit.free_of("pole")
+	var where=g.bag_slot()
+	if not id or not where:g.notify("请先腾出物品格");return false
+	long_wood+=1;g.slots[id]=where;g.refresh()
+	g.notify("长树枝  × "+str(long_wood)+"     双击长木棍折成两段")
+	return true
 func split(preferred=""):
 	if long_wood<1:g.notify("靠近灌木，按 F 收集长树枝");return
 	var id=g.active if g.active.begins_with("pole") else g.kit.first("pole")
@@ -134,14 +174,29 @@ func split(preferred=""):
 	g.consume(id)
 	long_wood-=1;twigs+=2
 	g.notify("短树枝  × "+str(twigs)+"     Tab  堆放或添柴")
+func camp_site(site):
+	if g.inside() or g.life.enclosed() or g.kit.covered_pixel(site):return null
+	if absf(site.x)<4.49 and absf(site.z)<4.43:return null
+	# Probe the actual terrain and four edges. A kerb, vehicle, steep slope
+	# or drop under one end of the kindling must not leave the fire floating.
+	var centre=null
+	for off in [Vector3.ZERO,Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+		var p=site+off*.37
+		var hit=g.cast(p+Vector3.UP*.8,p-Vector3.UP*.65)
+		if not hit or hit.normal.y<.947 or hit.position.y<=g.region.plan.SEA+.08:return null
+		if absf(hit.position.y-g.region.ground_at(p.x,p.z))>.2:return null
+		if off==Vector3.ZERO:centre=hit.position
+		elif absf(hit.position.y-centre.y)>.09:return null
+		if g.kit.covered_pixel(hit.position) or g.cast(g.eye(),hit.position+Vector3.UP*.18):return null
+	return centre+Vector3.UP*.052
 func stack():
 	if twigs<1:g.notify("需要短树枝，先在灌木旁收集长枝");return
 	if fuel==0.:
 		if twigs<2:g.notify("建立火堆需要两根短树枝");return
 		var site=g.pawn.position+Vector3.FORWARD.rotated(Vector3.UP,g.yaw)*1.266
-		if g.inside() or g.life.enclosed() or g.kit.covered_pixel(site) or absf(site.y)>.12 or (absf(site.x)<4.49 and absf(site.z)<4.43) or not g.cast(g.eye(),site+Vector3.UP*.2).is_empty():
-			g.notify("请在户外平坦空地堆放");return
-		site.y=.052;camp.position=site
+		var at=camp_site(site)
+		if at==null:g.notify("请在户外平坦空地堆放");return
+		camp.position=at
 	elif not near_camp():g.notify("请回到已有火堆添柴");return
 	var amount=mini(twigs,2)
 	fuel+=amount*45.;twigs-=amount;refresh_camp()

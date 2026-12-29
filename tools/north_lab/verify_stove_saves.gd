@@ -17,6 +17,9 @@ class AuditProbe extends RefCounted:
 	var note=""
 	var life=FireProbe.new()
 	var wild=FuelProbe.new()
+	# The current slot validator distinguishes bags from car storage even
+	# in an older save with no vehicles. Use its real bin parser.
+	var motor={"storage":preload("res://car_storage.gd").new()}
 	var kit=preload("res://tailor.gd").new()
 	var play=preload("res://motion.gd").new()
 

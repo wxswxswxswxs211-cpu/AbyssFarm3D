@@ -3,9 +3,12 @@ extends Node3D
 # survivor meshes: the player can be using the same source in this scene.
 const Motion=preload("res://stride.gd")
 const COATS=["475957","b8b6a1","bf672c","795963","677597","9d8652"]
-const WIDTH=[1.0,.91,1.25,.96,1.08,.94]
+const WIDTH=[1.,.993,1.035,1.014,1.024,.978]
 const DIRECTION=[1.,-1.,1.,-1.,1.,1.]
 var kind=0
+var lean_bias=0.
+var wrist_bias=.0
+var neck_bias=.0
 var actor:Node3D
 var sk:Skeleton3D
 var gait=Motion.new()
@@ -17,69 +20,87 @@ var at_rest=false
 var cuts=0
 var low=false
 var attack=""
+var combat
+var fit=preload("res://fever_fit.gd").new()
 var pieces=[]
 var cloth=[]
+var reveal=1.
+
+# Garments belong to the resident, not the attack class. A quiet hospital
+# walker and a runner can both be wearing the same department's colours.
+const Duty=preload("res://fever_duty.gd")
+const Work=Duty.Work
+const OUTFITS={
+	"cedar_clinic":Work.CLINICAL,"port_clinic":Work.CLINICAL,"port_ward":Work.CLINICAL,
+	"watch_pharmacy":Work.CLINICAL,"watch_surgery":Work.CLINICAL,"watch_beds":Work.WARD,
+	"port_duty":Work.PATROL,"port_police":Work.PATROL,"watch_records":Work.PATROL,
+	"watch_unit":Work.PATROL,"port_fire":Work.RESCUE,"watch_bay":Work.RESCUE,
+	"west_steps":Work.PATROL,"west_registry":Work.PATROL,"west_notice":Work.RESCUE,
+	"west_files":Work.CLINICAL,"west_pond":Work.APRON,"west_shade":Work.SHOP,
+	"watch_ladder":Work.RESCUE,"watch_lift":Work.SHOP,"watch_racks":Work.SHOP,
+	"quay_mechanic":Work.SHOP,"quay_loading":Work.SHOP,"dock_apron":Work.SHOP,
+	"watch_tea":Work.APRON,"dock_hall":Work.APRON,"port_grocery":Work.APRON,
+	"port_ambulance":Work.TRANSPORT,"port_triage":Work.TRANSPORT
+}
+const UNIFORMS=["","679f98","344863","4f5047","4c6573","b28a62","8c4a33","9baeb6","555b42","475667","c6c2b1"]
+const STREET_COLORS=["7c6348","81795b","67535e","485975","8a8e84","766b54","785049"]
+var occupation=Work.STREET
+var dye=Color.WHITE
+
+static func tint(id:String,kind_:int,job:int):
+	var seed_value=id.hash()
+	var pigment:Color
+	if job!=Work.STREET:
+		pigment=Color(UNIFORMS[job])
+		if job==Work.TOURIST:pigment=Color(Duty.JACKETS[seed_value%Duty.JACKETS.size()])
+		if id=="watch_pharmacy":pigment=Color("bdc9bd")
+		if id=="watch_surgery":pigment=Color("426765")
+	elif seed_value%3!=0:
+		pigment=Color(STREET_COLORS[seed_value%STREET_COLORS.size()])
+	else:
+		pigment=Color(COATS[kind_])
+	pigment=pigment.darkened(.026*float((seed_value>>3)%6))
+	return pigment
+
+func outfit(id:String):
+	occupation=Duty.job(id,OUTFITS.get(id,Work.STREET))
+	var seed_value=id.hash()
+	var key=hash("frost/walk/"+id)
+	lean_bias=float((key>>2)%151)*.1-7.5
+	wrist_bias=float((key>>11)%291)*.1-14.5
+	neck_bias=float((key>>19)%207)*.1-10.3
+	clock=float(key%679)*.01
+	cycle=fposmod(float((key>>4)%607)*.017,1.)
+	dye=tint(id,kind,occupation)
+	for mat in cloth:
+		mat.set_shader_parameter("duty",occupation)
+		mat.set_shader_parameter("coat",dye)
+		mat.set_shader_parameter("offset",float((seed_value>>4)%9)*.022-.088)
+	fit.dress(self,id)
+
+func distance_reveal():
+	reveal=0.
+	for mat in cloth:mat.set_shader_parameter("coverage",0.)
+
+func approach(dt):
+	reveal=minf(1.,reveal+dt*1.74)
+	for mat in cloth:mat.set_shader_parameter("coverage",reveal)
 
 func setup(g):
-	actor=g.zone.make_asset("mira" if kind in [1,3] else "ilya")
+	dye=Color(COATS[kind])
+	actor=Node3D.new()
+	actor.name="Carrier"
 	add_child(actor)
 	actor.rotation.y=PI
-	actor.scale=Vector3(WIDTH[kind],1.,.89 if kind==1 else 1.12 if kind==2 else 1.)
-	sk=actor.find_children("*","Skeleton3D",true,false)[0]
-	gait.sk=sk
-	for i in sk.get_bone_count():
-		var key=sk.get_bone_name(i)
-		gait.bones[key]=i
-		gait.rest[key]=sk.get_bone_global_rest(i)
-	head_id=gait.bones.head
-	var shader=Shader.new()
-	shader.code=FROST
-	var body=actor.find_children("*","MeshInstance3D",true,false)[0]
-	body.mesh=bind_fabric(body.mesh)
-	var summer=body.find_blend_shape_by_name("Summer")
-	if kind==1 and summer>=0:body.set_blend_shape_value(summer,.82)
-	var fade=StandardMaterial3D.new()
-	fade.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	fade.albedo_color=Color(0,0,0,0)
-	for j in body.mesh.get_surface_count():
-		var base=body.mesh.surface_get_material(j)
-		var key=base.resource_name
-		if key=="Wool" and kind!=2:
-			body.set_surface_override_material(j,fade)
-			continue
-		var mat=ShaderMaterial.new()
-		cloth.append(mat)
-		mat.shader=shader
-		mat.set_shader_parameter("atlas",base.albedo_texture)
-		mat.set_shader_parameter("variant",kind)
-		mat.set_shader_parameter("coat",Color(COATS[kind]))
-		var region=0
-		match key:
-			"Face":region=1
-			"Gloves":region=2
-			"Shirt","Jacket":region=3
-			"Forearm":region=2 if kind==1 else 3
-			"Shin","Shorts":region=4
-		mat.set_shader_parameter("region",region)
-		body.set_surface_override_material(j,mat)
+	actor.scale=Vector3(WIDTH[kind],1.,.984 if kind==1 else 1.036 if kind==2 else 1.)
+	fit.install(self,g)
 
-func bind_fabric(source:ArrayMesh)->ArrayMesh:
-	# Godot skinning precedes vertex(). Store the uniform's pattern in
-	# rest space so the stripes and stains stay sewn to a moving sleeve.
-	var out=ArrayMesh.new()
-	out.blend_shape_mode=source.blend_shape_mode
-	for i in source.get_blend_shape_count():
-		out.add_blend_shape(source.get_blend_shape_name(i))
-	for i in source.get_surface_count():
-		var arrays=source.surface_get_arrays(i)
-		var surface=source.surface_get_material(i)
-		var fabric=PackedColorArray()
-		for v in arrays[Mesh.ARRAY_VERTEX]:
-			fabric.append(Color(v.x*.65+.5,v.y*.5,v.z+.5))
-		arrays[Mesh.ARRAY_COLOR]=fabric
-		out.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays,source.surface_get_blend_shape_arrays(i))
-		out.surface_set_material(i,surface)
-	return out
+func _exit_tree():
+	# Detach the shared array before releasing this rig's surface overrides.
+	# Otherwise a disappearing mesh can expose a just-freed shader handle.
+	if is_instance_valid(actor):
+		for part in actor.find_children("*","MeshInstance3D",true,false):
+			part.mesh=null
 
 func set_cuts(mask:int,crawl:bool,action:String):
 	cuts=mask;low=crawl;attack=action
@@ -88,50 +109,14 @@ func set_cuts(mask:int,crawl:bool,action:String):
 func joint(bone:String)->Vector3:
 	return sk.to_global(gait.pose(bone).origin)
 
-# The scene mesh stays shared with the survivor. Only the individual
-# material knows which sleeve or trouser leg has been lost.
-func shed(bit:int,g):
-	var sleeve=bit<4
-	var suffix="_r" if bit in [1,4] else "_l"
-	var from=joint(("upperarm" if sleeve else "thigh")+suffix)
-	var to=joint(("hand" if sleeve else "foot")+suffix)
-	var piece=Node3D.new()
-	add_child(piece);piece.top_level=true
-	piece.global_position=(from+to)*.5
-	piece.global_basis=Basis(Quaternion(Vector3.UP,to.direction_to(from)))
-	var length_m=maxf(from.distance_to(to),.32)
-	var r=.075 if sleeve else .099
-	for j in 3:
-		var seg=MeshInstance3D.new()
-		var mesh=CylinderMesh.new()
-		mesh.radial_segments=7;mesh.rings=0
-		mesh.top_radius=r*(1. if j==0 else .82)
-		mesh.bottom_radius=r*(.72 if j==1 else .89)
-		mesh.height=.51*length_m if j<2 else .145
-		seg.mesh=mesh
-		var mat=StandardMaterial3D.new()
-		mat.albedo_color=Color("312f29") if j==2 else Color(COATS[kind]).darkened(.33) if sleeve else Color("403d37")
-		seg.material_override=mat
-		piece.add_child(seg)
-		seg.position.y=(.25-.5*j)*length_m if j<2 else -.5*length_m-.054
-	var push=global_basis.x*(.77 if suffix=="_r" else -.77)
-	var end=piece.global_position+push*.55
-	var floor_hit=g.cast(end+Vector3.UP,end+Vector3.DOWN*2.)
-	pieces.append({"node":piece,"v":push+Vector3.UP*.76,"age":0.,"ground":floor_hit.get("position",global_position).y+r})
+const Fragment=preload("res://fever_fragment.gd")
+
+func shed(mask:int,g):
+	for bit in [1,2,4,8]:
+		if mask&bit and not cuts&bit:pieces.append(Fragment.release(self,bit,g))
 
 func fall_pieces(dt:float):
-	for part in pieces.duplicate():
-		var node=part.node
-		part.age+=dt
-		if part.age>6.:
-			pieces.erase(part);node.free()
-		elif node.global_position.y>part.ground:
-			part.v.y-=12.*dt
-			node.global_position+=part.v*dt
-			node.rotate_z(dt*4.)
-			if node.global_position.y<=part.ground:
-				node.global_position.y=part.ground
-				node.rotation=Vector3(0.,node.rotation.y,PI*.5)
+	Fragment.advance(self,dt)
 
 func head_point()->Vector3:
 	# Offset from the base of the skull in rest space, advancing with
@@ -144,6 +129,8 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	if at_rest and state=="dead" and phase>=1.:return
 	sk.reset_bone_poses()
 	var p=clampf(phase,0.,1.)
+	fit.expression(self,state,p)
+	fit.gear.compress(smoothstep(.628,.838,p) if state=="dead" and not (low or kind==5) else .0)
 	if low or kind==5:
 		ground_gait(state,p,speed,dt)
 		at_rest=state=="dead" and p>=1.
@@ -162,23 +149,55 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	var stride=cycle+.038*sin(cycle*TAU) if kind==0 else cycle
 	var sway=sin(stride*TAU)*blend
 	var breath=sin(clock*(2.42+kind*.45))
-	var hunch=[10.,15.,7.,18.][kind]+breath*1.7+blend*2.5
-	var bank=([4.,-2.,1.,-7.][kind]+sway*3.)*DIRECTION[kind]
+	var hunch=[10.,15.,7.,18.][kind]+breath*1.7+blend*2.5+lean_bias*(.83-.37*blend)
+	var bank=([4.,-2.,1.,-7.][kind]+sway*3.)*DIRECTION[kind]+.59*neck_bias
 	var twist=cos(stride*TAU)*blend*7.
 	var recoil=sin(PI*pow(p,.57)) if state=="stagger" else 0.
 	var wind=0.
 	var strike=0.
-	if state=="strike":
-		wind=smoothstep(0.,.35,p)*(1.-smoothstep(.37,.59,p))
-		strike=smoothstep(.36,.6,p)*(1.-smoothstep(.67,1.,p))
-	hunch+=-16.*wind+22.*strike-25.*recoil
-	if attack=="撕咬":hunch+=17.*strike
-	bank+=-8.*wind+5.*strike+9.*recoil
-	twist+=(32.*wind-24.*strike)*DIRECTION[kind] if kind!=2 else 0.
+	# The second hand starts to load before the first one returns. Each
+	# contact peak matches the damage window in fever_combat.gd.
+	var load_b=.0
+	var follow=.0
+	var cry=.0
+	var brace=.0
+	var drive=.0
+	var begin=.0
+	var lead=combat.hand if combat else -DIRECTION[kind]
+	var attacking=state=="strike"
+	var down=attack in ["俯抓","下砸"]
+	var double=attack=="连挠"
+	var shove=attack=="推撞"
+	var club=attack in ["重击","下砸"]
+	var chomp=attack=="撕咬"
+	var arc=attack in ["横挠","侧抡"]
+	if attacking:
+		wind=smoothstep(.015,.35,p)*(1.-smoothstep(.37,.59,p))
+		strike=smoothstep(.36,.60,p)*(1.-smoothstep(.62,.797 if double else 1.,p))
+		if double:
+			load_b=smoothstep(.42,.627,p)*(1.-smoothstep(.684,.851,p))
+			follow=smoothstep(.66,.881,p)*(1.-smoothstep(.883,1.,p))
+	if state=="howl":
+		begin=smoothstep(.005,.204,p)*(1.-smoothstep(.22,.43,p))
+		cry=smoothstep(.18,.36,p)*(1.-smoothstep(.74,1.,p))
+	if state=="batter":
+		brace=smoothstep(.01,.4,p)*(1.-smoothstep(.43,.58,p))
+		drive=smoothstep(.34,.61,p)*(1.-smoothstep(.63,.91,p))
+	var force=maxf(strike,follow)
+	hunch+=-13.*wind+(39. if down else 24. if not shove else 14.)*force-23.*recoil
+	if chomp:hunch+=15.*force
+	hunch+=17.*begin-19.*cry-9.*brace+19.*drive
+	bank+=lead*(4.*wind-6.*(strike-follow))+8.*recoil+drive*8.-brace*4.
+	twist+=lead*((10. if chomp or shove or club else 29.)*wind-(10. if chomp or shove or club else 29.)*(strike-follow)-12.*load_b)
+	twist+=-23.*brace+36.*drive
 	gait.body(.916,hunch,twist,bank)
+	if attacking or state=="batter":
+		var hip=gait.pose("pelvis")
+		hip.origin.z+=force*.101-.094*wind+.193*drive-.104*brace
+		sk.set_bone_global_pose(gait.bones.pelvis,hip)
 	var twitch=sin(clock*11.3)*pow(maxf(0.,cos(clock*1.88)),8.)
-	var tilt=deg_to_rad(hunch*.42+5.*twitch+7.*breath-14.*recoil)
-	gait.place("head",Basis(Vector3.BACK,deg_to_rad(-bank-5.+6.*twitch))*Basis(Vector3.RIGHT,tilt))
+	var tilt=deg_to_rad(hunch*.42+neck_bias*.7+5.*twitch+7.*breath-14.*recoil-33.*cry+12.*begin+17.*drive+(19. if down else 7.)*force)
+	gait.place("head",Basis(Vector3.BACK,deg_to_rad(-bank-5.+neck_bias*.95+6.*twitch))*Basis(Vector3.RIGHT,tilt))
 	for s in ["_r","_l"]:
 		var side=1. if s=="_l" else -1.
 		var t=stride+(.5 if side>0. else 0.)
@@ -186,26 +205,67 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		var thigh=lerpf(6.+side*8.,gait.sample(steps.thigh,t)*limp,blend)
 		var knee=lerpf(12.,gait.sample(steps.knee,t)*limp,blend)
 		var foot=gait.sample(steps.shoe,t)*blend*limp
-		var bend=wind*13.+strike*11.+recoil*10.
-		gait.limb(s,thigh+bend,knee+2.*bend,foot,0.,0.,-.065 if kind==2 else -.018)
+		var bend=wind*12.+force*(23. if down else 10.)+recoil*10.+drive*16.+brace*11.+begin*9.
+		var step=side*lead*force*8.+side*(brace*6.+drive*15.)-force*5.-drive*9.
+		gait.limb(s,thigh+bend+step,knee+2.*bend,foot,0.,0.,-.065 if kind==2 else -.018)
 		var front=side*DIRECTION[kind]<0. if not cuts&3 else side>0. if cuts&1 else side<0.
 		var reach=([37.,6.,17.,46.][kind] if front else [3.,24.,10.,7.][kind])+breath*4.
 		reach+=blend*cos(t*TAU)*(-31. if running else -15.)
+		reach+=wrist_bias*(1. if front else -.5)*(1.-.65*blend)*(1.-force)
 		var elbow=[27.,61.,18.,35.][kind]+twitch*5.
-		if attack=="撕咬":
-			reach+=12.*wind+17.*strike
-		elif front or kind==2:
-			reach=lerpf(reach,142. if kind==2 else -32.,wind)
-			reach=lerpf(reach,79. if kind==2 else 87.,strike)
-			elbow=lerpf(lerpf(elbow,49.,wind),9.,strike)
-		else:
-			reach+=30.*wind-29.*strike
-		reach-=recoil*18.
-		var flare=([.21,.17,.34,.22][kind]+wind*(.34 if kind==2 else 1.3)+recoil*.57)*(1.-.81*strike)
+		var flare=[.21,.17,.34,.22][kind]+recoil*.57
+		var across=.24
+		if occupation in [Work.SOLDIER,Work.PATROL]:
+			flare+=.082
+			across-=.042
+		if attacking:
+			var cock=wind if side==lead or club or shove else load_b
+			var hit=strike if side==lead or club or shove else follow
+			if chomp:
+				reach+=11.*wind+27.*force
+				elbow+=22.*wind-14.*force
+				flare+=.22*wind
+			elif cock>0. or hit>0.:
+				reach=lerpf(reach,143. if club else 26. if shove else 58. if arc else -17.,cock)
+				reach=lerpf(reach,30. if down else 76. if shove else 88.,hit)
+				elbow=lerpf(lerpf(elbow,71. if shove else 49.,cock),8. if not down else -12.,hit)
+				flare=lerpf(flare,.4 if club or shove else 1.52 if arc else 1.1,cock)
+				flare=lerpf(flare,-.29 if arc else .13,hit)
+				across+=.32*hit if arc else .08*cock
+			else:
+				reach+=18.*wind-19.*force
+		reach+=18.*begin-26.*cry-18.*recoil
+		flare+=.67*cry
+		if state=="batter":
+			reach=lerpf(reach,49. if side<0. else -22.,brace)
+			reach=lerpf(reach,4. if side>0. else 52.,drive)
+			elbow=lerpf(elbow,69. if side>0. else 22.,maxf(drive,brace))
+			across+=.45*drive
 		gait.point("upperarm"+s,"lowerarm"+s,gait.axis(reach,side*flare))
-		gait.point("lowerarm"+s,"hand"+s,gait.axis(reach+elbow,-side*(.24+.18*wind)))
+		gait.point("lowerarm"+s,"hand"+s,gait.axis(reach+elbow,-side*across))
 		gait.point("hand"+s,"ring_01"+s,gait.axis(reach+elbow-22.+breath*6.,-side*.17))
 	gait.adjust_sole(.004)
+
+# Solve in rig space so morphology and actor scale never shear a limb.
+# The contact plane is measured from the bottom of the folded fingers
+# or the shoe last, rather than the centre of the wrist or ankle.
+func two_bones(first,second,last,target:Vector3,pole:Vector3):
+	var start=gait.pose(first).origin
+	var upper=gait.rest[first].origin.distance_to(gait.rest[second].origin)
+	var lower=gait.rest[second].origin.distance_to(gait.rest[last].origin)
+	var dir=start.direction_to(target)
+	var span=clampf(start.distance_to(target),absf(upper-lower)+.009,upper+lower-.002)
+	var along=(upper*upper+span*span-lower*lower)/(2.*span)
+	var away=sqrt(maxf(.0,upper*upper-along*along))
+	var axis=(pole-dir*dir.dot(pole)).normalized()
+	gait.point(first,second,dir*along+axis*away)
+	gait.point(second,last,start+dir*span-gait.pose(second).origin)
+
+func palm(s,side,bend,yaw):
+	var f=Vector3(side*.835,-.508,.211).normalized()
+	var up=Vector3(side*.520,.854,-.002).normalized()
+	var rest_basis=Basis(up.cross(f),up,f).orthonormalized()
+	gait.place("hand"+s,Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,bend)*rest_basis.transposed())
 
 func ground_gait(state:String,p:float,speed:float,dt:float):
 	clock+=dt
@@ -213,34 +273,56 @@ func ground_gait(state:String,p:float,speed:float,dt:float):
 	cycle=fposmod(cycle+dt*speed/(.95 if low else 1.68),1.)
 	var pulse=sin(cycle*TAU)*blend
 	var bounce=cos(cycle*TAU*2.)*blend
-	var bite=sin(PI*smoothstep(.24,.96,p)) if state=="strike" else 0.
+	var bite=smoothstep(.29,.6,p)*(1.-smoothstep(.62,1.,p)) if state=="strike" else 0.
+	var grab=bite if attack=="攫踝" else .0
+	var launch=bite if attack=="腾扑" else .0
+	var prep=smoothstep(.0,.28,p)*(1.-smoothstep(.28,.56,p)) if state=="strike" else .0
 	var recoil=sin(PI*p) if state=="stagger" else 0.
 	var drop=smoothstep(.04,.76,p) if state=="dead" else 0.
-	var y=.157+.012*bounce if low else .562+.053*bounce+.13*bite
-	var lean=64. if low else 83.
-	y=lerpf(y,.134,drop)
-	gait.body(y,lerpf(lean+2.*sin(clock*4.)-13.*recoil-9.*bite,91.,drop),pulse*8.,5.*pulse)
+	var y=.163+.007*bounce if low else .418+.017*bounce+.087*bite+.147*launch-.073*prep
+	var lean=65. if low else 86.
+	y=lerpf(y,.166,drop)
+	var pack=fit.gear.has_equipment(fit.gear.PACK)
+	var cap=fit.gear.has_equipment(fit.gear.HEAD)
+	if pack:y+=.032*drop
+	var pose_angle=lerpf(lean+1.51*sin(clock*4.)-8.*recoil-6.*bite,92.,drop)
+	gait.body(y,pose_angle,pulse*8.,3.1*pulse)
 	var pelvis=gait.pose("pelvis")
-	pelvis.origin.z+=-.28+.22*bite-.12*recoil
+	pelvis.origin.z+=-.28+.22*bite-.12*recoil-.087*prep
+	pelvis.origin.y-=.009*absf(pulse)
+	if drop>0.:
+		pelvis.basis=Basis(Vector3.RIGHT,1.52*drop)*pelvis.basis
 	sk.set_bone_global_pose(gait.bones.pelvis,pelvis)
-	gait.place("head",Basis(Vector3.RIGHT,deg_to_rad(22.+bite*26.+drop*57.))*Basis(Vector3.UP,.75*drop))
+	if drop>0.:
+		for part in ["spine_01","spine_02","spine_03"]:
+			gait.place(part,Basis(Vector3.RIGHT,deg_to_rad(pose_angle)))
+		gait.place("neck_01",Basis(Vector3.RIGHT,deg_to_rad(lerpf(pose_angle*.43,102. if cap and pack else 83. if cap else 125.,drop))))
+	gait.place("head",Basis(Vector3.RIGHT,deg_to_rad(lerpf(22.+bite*22.,102.,drop)))*Basis(Vector3.UP,1.08*drop))
 	for s in ["_r","_l"]:
 		var side=1. if s=="_l" else -1.
 		var swing=side*pulse
 		var lift=blend*maxf(0.,side*cos(cycle*TAU))
 		var hip=gait.pose("thigh"+s).origin
-		var knee=Vector3(side*.235,.11+.105*lift,hip.z+(-.31 if low else .14)+swing*.13)
-		gait.point("thigh"+s,"calf"+s,knee-hip)
-		var shin=gait.pose("calf"+s).origin
-		gait.point("calf"+s,"foot"+s,Vector3(side*.225,.09+.123*lift,shin.z-.36)-shin)
-		gait.place("foot"+s,Basis(Vector3.RIGHT,1.39 if low else .56))
+		# Alternating support. In the bound both legs tuck up under
+		# the pelvis; when dragging, surviving boots trail on their sides.
+		var trail=1. if low else drop
+		var toe=lerpf(.717+.18*lift,1.445,trail)
+		var ankle=lerpf(.201+.057*lift,.072,trail)
+		var turn=Basis(Vector3.FORWARD,-1.54*side*trail)*Basis(Vector3.RIGHT,toe)
+		var stride=lerpf(-.332+.143*swing-.108*launch,-.782+.055*swing,trail)
+		var foot=Vector3(side*(.198+.035*trail),ankle+.044*lift+.085*launch,stride+hip.z)
+		two_bones("thigh"+s,"calf"+s,"foot"+s,foot,Vector3(side*lerpf(.58,1.,trail),lerpf(.06,.31,trail),1.-trail))
+		gait.place("foot"+s,turn)
+		gait.place("ball"+s,turn)
 		var shoulder=gait.pose("upperarm"+s).origin
-		var elbow=Vector3(side*.322,maxf(.082,shoulder.y-.204),shoulder.z-.074-.13*swing)
-		gait.point("upperarm"+s,"lowerarm"+s,elbow-shoulder)
-		var lower=gait.pose("lowerarm"+s).origin
-		var hand=Vector3(side*.232,.069+.12*lift,lower.z+(.24 if low else .12)-.145*swing)
-		gait.point("lowerarm"+s,"hand"+s,hand-lower)
-		gait.point("hand"+s,"ring_01"+s,gait.axis(78.,-side*.18))
+		var rake=grab if combat and combat.hand==side else .0
+		var lead=(.134 if low else .044)-(.148 if low else .129)*swing
+		var wrist=Vector3(side*.237,.061+.103*lift,shoulder.z+lead)
+		wrist+=Vector3(-side*.137*rake,.074*rake+(.0 if low else .118*bite)+.197*launch,.262*rake+.126*launch+.045*bite)
+		wrist=wrist.lerp(Vector3(side*.394,.06,shoulder.z-.064+side*.119),drop)
+		var pole=Vector3(side*(.62+.25*rake+.2*drop),-.183,-.94+.45*drop)
+		two_bones("upperarm"+s,"lowerarm"+s,"hand"+s,wrist,pole)
+		palm(s,side,.23*lift+.31*launch-.18*rake,side*(.061+.16*swing+.62*drop))
 
 func collapse(p):
 	# Knees fold before the hips drop. The back and head settle onto the
@@ -249,13 +331,31 @@ func collapse(p):
 	var knee=sin(PI*smoothstep(0.,.86,p))
 	var bounce=sin(PI*smoothstep(.76,.95,p))
 	var side=DIRECTION[kind]
-	var angle=lerpf(10.,-90.,smoothstep(.04,.83,p))+bounce*5.
-	var y=lerpf(.927,.165,fall)-.078*knee
+	var angle=lerpf(10.,-94.2,smoothstep(.04,.83,p))+bounce*5.
+	var lift=.17 if fit.suit=="work" else .093 if fit.suit=="outer" else .026 if fit.female else .058
+	var pack=fit.gear.has_equipment(fit.gear.PACK)
+	var plated=fit.gear.has_equipment(fit.gear.PLATE)
+	var cap=fit.gear.has_equipment(fit.gear.HEAD)
+	# The head rests on the rim of a helmet, and the back rides up on the
+	# rear plate or the compressed day pack. The heels still plant below.
+	var support=.042 if pack else (.04 if fit.female else .065) if plated else .018 if occupation==Work.CHEF else .0
+	var rise=.43 if pack else (.11 if fit.female else .038) if plated else .071 if occupation==Work.CHEF else .0
+	var chin=-rise*1.24
+	if cap:
+		if occupation==Work.TOURIST:chin+=.19 if pack else .648 if fit.female else .714
+		elif occupation==Work.CHEF:chin+=.136
+		elif plated:chin-=.147 if fit.female else .317
+		else:chin+=.351 if occupation==Work.PATROL else .26
+	elif pack:chin-=.194
+	elif plated:chin-=.441 if fit.female else .659
+	var y=lerpf(.927,.155+support,fall)-.078*knee
 	gait.place("pelvis",Basis(Vector3.RIGHT,-PI*.5*fall),Vector3(0,y-gait.rest.pelvis.origin.y,-.38*fall))
 	for part in ["spine_01","spine_02","spine_03"]:
-		gait.place(part,Basis(Vector3.RIGHT,deg_to_rad(angle))*Basis(Vector3.BACK,deg_to_rad(knee*side*11.)))
-	gait.place("neck_01",Basis(Vector3.RIGHT,deg_to_rad(angle)))
-	gait.place("head",Basis(Vector3.RIGHT,deg_to_rad(angle+9.*fall))*Basis(Vector3.UP,.6*side*fall))
+		var arc=lift*fall*(1. if part!="spine_03" else -.61)
+		arc+=rise*fall*(1. if part=="spine_01" else .497 if part=="spine_02" else -.54)
+		gait.place(part,Basis(Vector3.RIGHT,deg_to_rad(angle)+arc)*Basis(Vector3.BACK,deg_to_rad(knee*side*11.)))
+	gait.place("neck_01",Basis(Vector3.RIGHT,deg_to_rad(angle)-fall*(lift*1.62+(.055 if fit.female else -.031)-chin)))
+	gait.place("head",Basis(Vector3.RIGHT,deg_to_rad(angle+7.8*fall))*Basis(Vector3.UP,.6*side*fall))
 	for s in ["_r","_l"]:
 		var sign_side=1. if s=="_l" else -1.
 		var bend=19. if side==sign_side else 5.
@@ -266,70 +366,16 @@ func collapse(p):
 		var hip=gait.pose("thigh"+s)
 		var leg=gait.pose("foot"+s).origin-hip.origin
 		var length=Vector2(leg.y,leg.z).length()
-		var ankle=.086*cos(1.54*fall)+.048*sin(1.54*fall)
+		var ankle=.086*cos(1.54*fall)+(.051 if fit.female else .074)*sin(1.54*fall)
 		var target=asin(clampf((ankle-hip.origin.y)/length,-1.,1.))
 		var correction=atan2(leg.y,leg.z)-target
 		hip.basis=Basis(Vector3.RIGHT,correction*smoothstep(.03,.4,fall))*hip.basis
 		sk.set_bone_global_pose(gait.bones["thigh"+s],hip)
 		gait.place("foot"+s,Basis(Vector3.RIGHT,-1.54*fall))
 		gait.place("ball"+s,Basis(Vector3.RIGHT,-1.54*fall))
+		var sink=(lift*.459+(.008 if fit.female else .0)+rise*.445+support*1.29+(.04 if plated else .0))*fall
+		var cuff=(.064 if kind==2 else .031 if fit.suit=="outer" else .0)*fall
 		var spread=sign_side*(.23+.52*fall+knee*.41)
-		gait.point("upperarm"+s,"lowerarm"+s,gait.axis(11.+79.*fall+knee*25.,spread))
-		gait.point("lowerarm"+s,"hand"+s,gait.axis(39.+40.*fall+knee*39.,spread*.38))
+		gait.point("upperarm"+s,"lowerarm"+s,gait.axis(11.+(75. if fit.female else 76.)*fall+knee*25.-rad_to_deg(sink-cuff),spread))
+		gait.point("lowerarm"+s,"hand"+s,gait.axis(39.+(41. if fit.female else 42.)*fall+knee*39.-rad_to_deg(sink+cuff*1.09),spread*.38))
 		gait.point("hand"+s,"ring_01"+s,gait.axis(22.+63.*fall,spread*.46))
-
-# The face on the shared 512 atlas is rotated, with the chin to the right.
-# Quantise the stains in bind space so they follow the fabric under animation.
-const FROST="""shader_type spatial;
-render_mode cull_disabled;
-uniform sampler2D atlas:source_color,filter_nearest_mipmap;
-uniform vec3 coat:source_color;
-uniform int variant;
-uniform int region;
-uniform int cuts;
-varying vec3 rest_pos;
-float fleck(vec3 v) {
-	v=fract(v*vec3(.113,.311,.181));
-	v+=dot(v,v.yxz+23.31);
-	return fract((v.x+v.z)*v.y);
-}
-void vertex() { rest_pos=vec3((COLOR.r-.5)/.65,COLOR.g*2.,COLOR.b-.5); }
-void fragment(){
-	vec3 tex=texture(atlas,UV).rgb;
-	float lum=dot(tex,vec3(.32,.56,.12));
-	vec3 p=rest_pos;
-	if(cuts!=0){
-		bool right=p.x<0.;
-		if(abs(p.x)>.267 && p.y>.96 && (cuts & (right ? 1 : 2))!=0) discard;
-		if(p.y<.823 && (cuts & (right ? 4 : 8))!=0) discard;
-	}
-	float dirt=fleck(floor(p*95.0))+fleck(floor(p*23.0))*.64;
-	vec3 c=vec3(.024,.022,.019);
-	vec3 rust=vec3(.115,.012,.008);
-	if(region==1){
-		vec2 f=floor(UV*512.)-vec2(377.,127.);
-		c=mix(tex,vec3(lum),.8)*vec3(.92,.99,.81);
-		float socket=length((vec2(f.x,abs(f.y))-vec2(1.,8.))/vec2(4.6,6.));
-		c*=.19+.81*smoothstep(.62,1.5,socket);
-		if(socket<.38)c=vec3(.53,.56,.41);
-		float jaw=length((f-vec2(15.,0.))/vec2(5.2,10.));
-		if(jaw<1.+.27*dirt)c=mix(c,rust,.85);
-		if(jaw<.76)c=vec3(.018,.006,.005);
-		if(jaw<.66 && abs(f.x-13.)<1.1 && mod(f.y,3.)>.5)c=vec3(.47,.38,.22);
-		if(f.x>15. && f.x<30. && abs(f.y+5.-dirt*2.)<2.)c*=vec3(.47,.04,.02);
-	}else if(region==2){
-		c=vec3(.22,.19,.14)*(.45+lum);
-		if(dirt>1.06 || abs(p.x)>.57)c=mix(c,rust,.75);
-	}else if(region==3){
-		c=coat*(.48+lum*4.0);
-		if(variant==2 && (abs(p.y-1.23)<.033 || abs(p.y-1.31)<.011))c=vec3(.51,.44,.28);
-		float stain=length((p.xy-vec2(-.048,1.49))/vec2(.122,.249));
-		if(p.z>-.1 && stain<.55+.52*dirt)c=mix(c,rust,.82);
-		if(p.z>-.1 && p.y<1.4 && abs(p.x+.1)<.012 && p.y>1.14+.087*dirt)c=mix(c,rust,.7);
-	}else if(region==4){
-		c=tex*vec3(.39,.38,.34)+vec3(.018);
-		if(p.y<.32)c*=.52;
-	}
-	ALBEDO=c*(.61+.38*dirt);
-	ROUGHNESS=.93;
-}"""

@@ -135,7 +135,7 @@ func roof():
 			var end=x+.135*signf(x-20.)
 			line.rod(Vector3(end,4.39,-176),Vector3(end,2.75,-176+side*4.44),.145,trim)
 		var mid=Vector3(20,3.608,-176+side*2.22)
-		var panel=z.box(mid,Vector3(6.91,.138,4.79),"553e37","steel")
+		var panel=z.box(mid,Vector3(6.91,.138,4.79),"553e37","roof")
 		panel.rotation.x=side*atan(.37)
 		z.collide(panel,Vector3.ZERO,panel.mesh.size).set_meta("surface","metal")
 		z.box(mid+Vector3.UP*.119,Vector3(6.92,.102,4.78),"d0d4ca","snow").rotation.x=panel.rotation.x

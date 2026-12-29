@@ -1,45 +1,61 @@
 extends SkeletonModifier3D
-
-# The imports have a 1.790 m crown in bind pose. Change joint spacing in
-# the animated local axes, before weapon IK. The original inverse binds
-# distribute the offsets through the existing skin and twist weights.
-@export var centimetres:int=179
-var chain={}
+# One height and one joint layout. Preserve the swing trajectory of both
+# feet. A planted shoe can tilt below the ankle, especially at heel strike.
+static var profiles={}
+@export var left_sole:PackedVector3Array
+@export var right_sole:PackedVector3Array
+var left=-1
+var right=-1
 var pelvis=-1
 
-func setup(sk):
-	pelvis=sk.find_bone("pelvis")
-	# Total growth: 58% below the pelvis, 42% along the spine and neck.
-	for part in ["spine_01","spine_02","spine_03","neck_01"]:
-		segment(sk,part,{"spine_01":.113,"spine_02":.148,"spine_03":.129,"neck_01":.03}[part])
-	for side in ["_l","_r"]:
-		for part in ["calf","foot","lowerarm","hand"]:
-			var amount={"calf":.294,"foot":.286,"lowerarm":.126,"hand":.118}[part]
-			segment(sk,part+side,amount)
-			var twist={"calf":"thigh","foot":"calf","lowerarm":"upperarm","hand":"lowerarm"}[part]
-			segment(sk,twist+"_twist_01"+side,amount*.5)
+func footwear(pairs,female):
+	if not profiles.has(female):
+		var hulls=[{},{}]
+		var sk=get_parent()
+		for kind in ["boots","sneakers"]:
+			for item in pairs[kind]:
+				var name_=item.get_parent().bone_name
+				var rest=sk.get_bone_global_rest(sk.find_bone(name_))
+				var part=item.get_node("Body")
+				var local=item.transform*part.transform
+				var points=hulls[int(name_=="foot_r")]
+				for v in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+					var foot=local*v
+					var p=rest*foot
+					if p.y>.039:continue
+					var cell=Vector2i(floori(p.x*47.),floori(p.z*53.))
+					if not points.has(cell) or (rest*points[cell]).y>p.y:points[cell]=foot
+		profiles[female]=[PackedVector3Array(hulls[0].values()),PackedVector3Array(hulls[1].values())]
+	left_sole=profiles[female][0]
+	right_sole=profiles[female][1]
 
-func segment(sk,part,amount):
-	var i=sk.find_bone(part)
-	if i<0:return
-	var p=sk.get_bone_rest(i).origin
-	var direction=p.normalized()
-	# The length of a sloping leg bone exceeds its vertical projection.
-	if part.begins_with("calf_") or part.begins_with("foot_") or part.begins_with("thigh_") or part.begins_with("spine_") or part=="neck_01":
-		var basis=sk.get_bone_global_rest(sk.get_bone_parent(i)).basis
-		amount/=maxf(.8,absf((basis*direction).y))
-	chain[i]=direction*amount
+func contact(foot,probes):
+	var min_y=.08
+	var vertical=foot.basis.transposed().y
+	for v in probes:min_y=minf(min_y,vertical.dot(v)+foot.origin.y)
+	return min_y
 
 func _process_modification():
-	if centimetres==179:return
 	var sk=get_skeleton()
 	if not sk:return
-	if pelvis<0:setup(sk)
-	var delta_m=(centimetres-179)*.01
+	if left<0:
+		left=sk.find_bone("foot_l")
+		right=sk.find_bone("foot_r")
+		pelvis=sk.find_bone("pelvis")
 	var hip=sk.get_bone_pose_position(pelvis)
-	# A prone hip is already at ground level. Do not lift it like a
-	# standing hip when interpolating out of a crawl or a crouch.
-	hip.y+=.58*delta_m*clampf((hip.y-.18)/.764055,0.,1.08)
-	sk.set_bone_pose_position(pelvis,hip)
-	for bone in chain:
-		sk.set_bone_pose_position(bone,sk.get_bone_pose_position(bone)+chain[bone]*delta_m)
+	if hip.y<=.39:return
+	var a=sk.get_bone_global_pose(left)
+	var b=sk.get_bone_global_pose(right)
+	var low=minf(a.origin.y,b.origin.y)
+	if low>.169:return
+	var high=maxf(a.origin.y,b.origin.y)
+	var settle=.0
+	if hip.y>.905 and high<.13 and low>.061:
+		var height=sk.get_bone_global_rest(left).origin.y
+		settle=clampf(height-low,-.016,.004)*(1.-smoothstep(.108,.13,high))
+	var limit=minf(contact(a,left_sole),contact(b,right_sole))
+	if limit+settle<-.0006:
+		settle=maxf(settle,minf(.013,-limit-.0006))
+	if absf(settle)>.0001:
+		hip.y+=settle
+		sk.set_bone_pose_position(pelvis,hip)

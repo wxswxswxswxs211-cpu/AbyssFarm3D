@@ -6,6 +6,9 @@ var hall={}
 var flat={}
 var upper={}
 var boiler={}
+var gates=[]
+var aid=preload("res://first_aid_box.gd").new()
+const MAINTENANCE=preload("res://service_records.gd")
 var locker=preload("res://depot_locker.gd").new()
 var dropped={}
 var cabin_loot=[]
@@ -38,6 +41,7 @@ func build_panel(room,width=1.365,height=2.43):
 
 func add_flat():
 	boiler=preload("res://boiler_room.gd").entrance(g)
+	for i in 2:gates.append(preload("res://service_yard.gd").gate(g.zone,i))
 	var room=Node3D.new()
 	g.zone.add_child(room)
 	room.position=preload("res://housing_block.gd").ENTRY-Vector3.BACK*3.5
@@ -79,10 +83,12 @@ func panel_for(index):
 	if index<doors.size():return doors[index]
 	if index==doors.size():return hall
 	if index==doors.size()+1:return flat
-	return upper if index==doors.size()+2 else boiler
+	if index==doors.size()+2:return upper
+	if index==doors.size()+3:return boiler
+	return gates[index-doors.size()-4]
 
 func door_target():
-	for i in doors.size()+4:
+	for i in doors.size()+4+gates.size():
 		var panel=panel_for(i)
 		var door=panel.body
 		if door.global_position.distance_squared_to(g.pawn.position)>13.:continue
@@ -96,11 +102,15 @@ func turn_door(key):
 	if key!=door_target():return
 	var panel=panel_for(int(key.get_slice(":",1)))
 	panel.open=not panel.open
+	if panel in gates:
+		var source=panel.body.to_global(Vector3(panel.width*.61,1.04,0))
+		g.encounter.service_noise(source,9.5 if panel.open else 6.)
 
 func tick_doors(dt):
 	locker.tick(g,dt)
+	aid.tick(g,dt)
 	g.zone.loft.tick(g,dt)
-	for i in doors.size()+4:
+	for i in doors.size()+4+gates.size():
 		var panel=panel_for(i)
 		var door=panel.body
 		var goal=1.54*panel.get("swing",1.) if panel.open else 0.
@@ -115,11 +125,20 @@ func tick_doors(dt):
 			var edge=Vector2(cos(angle),-sin(angle))*panel.width
 			if a.y> -1.8 and a.y<2.43 and q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,edge))<.365:
 				g.notify("门被挡住了，请后退",.32);break
+			if panel in gates and occupied(door,edge):break
 			current=angle
 		door.rotation.y=current
 
+func occupied(door,edge):
+	for actor in g.encounter.mob:
+		if actor.hp<=0 or actor.position.distance_squared_to(door.global_position)>6.25:continue
+		var p=door.get_parent().to_local(actor.position)-door.position
+		var q=Vector2(p.x,p.z)
+		if q.distance_to(Geometry2D.get_closest_point_to_segment(q,Vector2.ZERO,edge))<actor.personal_space+.066:return true
+	return false
+
 func weapon(id):
-	return id in g.guns.GUNS or id in ["knife","axe"] or id.begins_with("spear")
+	return g.guns.is_gun(id) or id in ["knife","axe","axe_fire"] or g.play.Tools.model(g,id) in g.play.Tools.TOOLS or id.begins_with("spear")
 
 func select(id):
 	if not g.owns(id) or g.lock!="":return
@@ -147,19 +166,51 @@ func stow():
 		if id:select(id);return
 	g.notify("没有可拿出的武器")
 
+const Support=preload("res://surface_space.gd")
+
+# Keep G quick. Centre a small prop on the kerb, or settle a wider
+# footprint on the closer side. The final rays still check that spot.
+func snap_edge(point:Vector3,box:AABB):
+	var center=point+box.get_center()
+	var half=box.size*.5+Vector3(.004,0.,.004)
+	for edge in g.zone.curbs:
+		if absf(edge.end.y-point.y)>.24:continue
+		if center.z+half.z<edge.position.z or center.z-half.z>edge.end.z:continue
+		if center.x+half.x<edge.position.x or center.x-half.x>edge.end.x:continue
+		if half.z*2.<edge.size.z and center.x-half.x>=edge.position.x and center.x+half.x<=edge.end.x:
+			return point+Vector3.BACK*(clampf(center.z,edge.position.z+half.z,edge.end.z-half.z)-center.z)
+		var offset=edge.end.z+half.z if center.z>=edge.get_center().z else edge.position.z-half.z
+		return point+Vector3.BACK*(offset-center.z)
+	return point
+
 func drop_active():
 	var id=g.active
 	if not g.owns(id) or g.lock!="":return false
 	if g.slots[id] in g.kit.WORN and g.slots[id] not in ["back1","back2"]:return false
 	var ahead=Vector3.FORWARD.rotated(Vector3.UP,g.yaw)
-	var point=g.pawn.position+.77*ahead
+	var drop=g.drops[id]
+	var box=Transform3D(drop.basis,Vector3.ZERO)*Support.Poses.raw(g,drop)
+	var point=snap_edge(g.pawn.position+.77*ahead,box)
 	var shoulder=g.eye()
 	var above=Vector3(point.x,shoulder.y,point.z)
-	var floor_hit=g.cast(above,point-Vector3.UP*.46)
+	var floor_hit=g.cast(above,point-Vector3.UP*.46,[],Support.SUPPORT)
 	if floor_hit.is_empty() or floor_hit.normal.y<.8 or not g.cast(shoulder,above).is_empty():
 		g.notify("前方没有可放置的位置");return false
-	var p=floor_hit.position+Vector3.UP*.032
-	if not g.cast(shoulder,p).is_empty() or not g.cast(p,p+Vector3.UP*g.WORLD[id][3]).is_empty():g.notify("前方有障碍");return false
+	var lift=.003 if floor_hit.normal.y>.9999 else .032
+	var bottom=floor_hit.position+Vector3.UP*lift
+	if not g.cast(shoulder,bottom,[],Support.SUPPORT).is_empty() or not g.cast(bottom,bottom+Vector3.UP*g.drop_height(id)).is_empty():g.notify("前方有障碍");return false
+	if drop.has_meta("pickup_size"):
+		var size=drop.get_meta("pickup_size")
+		for side in [-1.,1.]:
+			var extension=g.guns.quiet.extension(id) if side<0. else 0.
+			var tip=bottom+drop.basis.x*side*(size.x*.46+extension)
+			if not g.cast(bottom,tip,[],Support.SUPPORT).is_empty() or g.cast(tip,tip-Vector3.UP*.17,[],Support.SUPPORT).is_empty():
+				g.notify("需要一块更宽的平面");return false
+	release(id,bottom-Vector3.UP*box.position.y)
+	return true
+
+# Both G and directed placement move the original item and clear aliases.
+func detach(id):
 	g.play.clear()
 	g.active=""
 	for i in g.quick.size():
@@ -168,9 +219,16 @@ func drop_active():
 	if g.chosen==id:g.chosen=""
 	if g.life.roast_id==id:g.life.roast_id="";g.life.cooking=0.
 	if id=="torch":g.lit=false;g.flash.visible=false
+
+func land(id,p):
 	if id not in g.kit.storage:dropped[id]=[p.x,p.y,p.z]
 	g.life.drop(id,p)
 	g.wild.long_wood=g.kit.count("pole")
+
+func release(id,p,support=null):
+	detach(id)
+	land(id,p)
+	g.encounter.noise.contact(g,id,p if support==null else support,support!=null)
 	g.refresh();g.notify("放下了 "+g.label(id))
 	return true
 
@@ -202,21 +260,45 @@ func save_data():
 		"upper":[upper.open,-upper.body.rotation.y],
 		"guide_power":g.zone.beacons.powered,
 		"locker":locker.opened,"loft":[g.zone.loft.opened,g.zone.loft.door.rotation.y],
-		"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
+		"placed":g.placing.placed.record(g),"dropped":dropped,"weapon":last_weapon if g.owns(last_weapon) else ""}
 
 func valid(d):
 	if not d.opened is Dictionary or not d.loads is Dictionary:return false
 	if not d.get("street",{}) is Dictionary or not locker.adapt(d):return false
+	if not g.region.works.incident.valid(d) or not g.region.works.dust.valid(d):return false
 	if not g.zone.beacons.adapt(d):return false
 	if not g.zone.loft.adapt_save(d):return false
 	if not preload("res://south_line.gd").adapt(d):return false
 	if not preload("res://housing_goods.gd").adapt(d):return false
+	# Keep the exact P3K inventory count for the ten-fire migration above.
+	for i in range(6,preload("res://herd_range.gd").CUTS):
+		var id="meat"+str(i)
+		if not d.items.has(id):
+			if d.has("herds"):return false
+			d.items[id]="used"
 	if not g.stockroom.adapt(d):return false
+	if not MAINTENANCE.adapt(g,d):return false
+	if not g.motor.adapt(d) or not g.motor.storage.valid(d):return false
+	if not g.region.stations.valid(d) or not g.region.port.adapt(d):return false
+	if not g.region.stations.store.adapt(d):return false
+	if not g.region.cedar.adapt(d):return false
+	if not g.region.cedar.home.adapt(d):return false
+	if not g.region.port.dock.adapt(d):return false
+	if not g.region.port.QUAY.adapt(d):return false
+	if not g.region.port.freight.adapt(d):return false
+	if not g.region.port.arcade.adapt(d):return false
+	if not g.region.port.market.adapt(d):return false
+	if not preload("res://kitchen_stock.gd").adapt(d):return false
+	if not preload("res://wayside.gd").adapt(d):return false
+	if not g.guns.rack.adapt(d):return false
+	if not g.guns.line.adapt(d) or not g.guns.quiet.adapt(g,d):return false
+	if not g.cooler.adapt(d) or not g.supplies.adapt(g,d) or not g.outfitter.adapt(g,d) or not g.placing.placed.valid(g,d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:
 			if not d.items.has(id):d.items[id]="world"
 			if id.begins_with("can") and not d.opened.has(id):d.opened[id]=false
+	if not g.encounter.remains.adapt(d):return false
 	for id in g.opened:
 		if not d.opened.get(id) is bool:return false
 	for id in g.WATER:
@@ -244,6 +326,7 @@ func restore(d):
 		g.drops[id].position=g.WORLD[id][2]
 	var street=d.get("street",{})
 	locker.restore(street)
+	MAINTENANCE.restore(g,d)
 	g.zone.beacons.set_power(street.get("guide_power",false),g.zone.shift)
 	var entrance=street.get("hall",[false,0.])
 	hall.open=entrance[0]

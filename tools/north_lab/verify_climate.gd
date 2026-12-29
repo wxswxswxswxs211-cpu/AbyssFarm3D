@@ -11,7 +11,7 @@ func run():
 	for i in 6:await physics_frame
 	var t=load("res://checks.gd").new();t.g=g
 	var s=g.zone.shift
-	t.check(g.season_test and g.field_test and g.identity.locked and not g.creator.visible and g.owns("paper"),"tour starts in isolation")
+	t.check(g.season_test and g.field_test and g.identity.locked and g.portrait_stage==null and g.owns("paper"),"tour starts in isolation")
 	t.check(s.season==3 and g.kit.snowing() and g.season_spot==0,"tour opens in snow")
 	for i in 4:
 		t.press_key(KEY_F1);await physics_frame
@@ -22,14 +22,20 @@ func run():
 	for i in 4:
 		t.press_key(KEY_F3);await physics_frame
 		t.check(absf(s.minute-[s.sunset-25.,1320.,s.sunrise+25.,840.][i])<3.,"F3 "+str(s.minute))
-	var stops=load("res://field_test.gd").STOPS.size()
+	var tour=load("res://field_test.gd").STOPS
+	var stops=tour.size()
+	var visited=[]
 	for i in stops:
 		t.press_key(KEY_F4)
 		for m in 8:await physics_frame
-		var pos=load("res://field_test.gd").STOPS[g.season_spot][1]
+		var pos=tour[g.season_spot][1]
+		var label=tour[g.season_spot][0]
+		visited.append(label)
 		t.check(g.season_spot==(i+1)%stops and g.pawn.is_on_floor() and pos.distance_to(g.pawn.position)<.1,"F4 "+str(i)+" "+str(g.pawn.position))
-		if i==0:t.check(g.life.nearby()==9 and g.kit.shelter,"tour second floor stove in range")
-		if i==5:t.check(g.first and g.focused()=="feeder","tour faces the fog light switch")
+		if label=="二楼火炉":t.check(g.life.nearby()==9 and g.kit.shelter,"tour second floor stove in range")
+		if label=="04 检修院":t.check(g.first and g.focused()=="home:13","tour faces the yard entrance")
+		if label=="北路雾灯":t.check(g.first and g.focused()=="feeder","tour faces the fog light switch")
+	t.check("04 检修院" in visited and "二楼火炉" in visited and "北路雾灯" in visited,"all interactive stops present")
 	t.press_key(KEY_F5);t.press_key(KEY_F9)
 	t.check(not FileAccess.file_exists(g.auto_path()) and not FileAccess.file_exists(g.path_save()),"tour leaves both save slots untouched")
 	g.set_physics_process(false)

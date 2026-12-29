@@ -4,45 +4,7 @@ extends RefCounted
 var patches=[]
 var material:ShaderMaterial
 var stem_count=0
-var tool:SurfaceTool
-
-func triangle(a,b,c,kind):
-	tool.set_uv(Vector2(kind,0.))
-	tool.add_vertex(a);tool.add_vertex(b);tool.add_vertex(c)
-
-func leaf(start,end,width,kind):
-	var mid=start.lerp(end,.57)+Vector3.UP*.016
-	triangle(start,mid+width,mid-width,kind)
-	triangle(mid-width,mid+width,end,kind)
-
-func cluster(rng):
-	tool=SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_normal(Vector3.UP)
-	for i in 22:
-		var dir=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
-		var base=dir*rng.randf_range(.02,.23)
-		var tip=base+dir*rng.randf_range(.03,.21)+Vector3.UP*rng.randf_range(.14,.43)
-		leaf(base,tip,dir.cross(Vector3.UP)*rng.randf_range(.013,.034),0.)
-	for i in 4:
-		var dir=Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
-		var base=dir*rng.randf_range(.03,.23)
-		var head=base*1.33+Vector3.UP*rng.randf_range(.33,.55)
-		var edge=dir.cross(Vector3.UP)
-		leaf(base,head,edge*.009,0.)
-		leaf(base.lerp(head,.45),head+edge*.12-Vector3.UP*.07,dir*.022,0.)
-		# Cream and yellow spring flowers. The second pair carry seed
-		# heads instead, exposed progressively as the summer grasses rise.
-		if i<2:
-			for j in 5:
-				var ray=dir.rotated(Vector3.UP,j*TAU/5.)
-				triangle(head,head+ray*.047+Vector3.UP*.017,head+ray.rotated(Vector3.UP,.95)*.046+Vector3.UP*.018,1.)
-		else:
-			leaf(head,head+Vector3.UP*.145+dir*.047,edge*.023,2.)
-			leaf(head,head+Vector3.UP*.145+dir*.047,dir*.018,2.)
-	var mesh=tool.commit()
-	tool=null
-	return mesh
+const Groundcover=preload("res://field_herbs.gd")
 
 func distribution(g,rng):
 	var groups={}
@@ -66,11 +28,13 @@ func distribution(g,rng):
 func generate(g):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=746130
-	var mesh=cluster(rng)
+	# Preserve the position stream consumed after the old 22 blades and four buds.
+	for i in 96:rng.randf()
+	var mesh=g.zone.woods.sward
 	return [mesh,distribution(g,rng)]
 
-func setup(g,mat):
-	material=mat
+func setup(g):
+	material=Groundcover.dress(g.zone.materials,Groundcover.Site.DITCH)
 	var content=generate(g)
 	var mesh=content[0]
 	var groups=content[1]
@@ -102,6 +66,4 @@ func update(season,depth,wet,storm):
 	var active=season in [0,1] and depth<.035
 	for patch in patches:patch.visible=active
 	material.set_shader_parameter("summer",season==1)
-	material.set_shader_parameter("growth",1.-smoothstep(.001,.035,depth))
-	material.set_shader_parameter("storm",storm)
-	material.set_shader_parameter("wet",wet)
+	material.set_shader_parameter("climate",Vector4(season,depth,wet,storm))

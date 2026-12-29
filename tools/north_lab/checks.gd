@@ -8,11 +8,20 @@ func check(ok,label):
 	print("PASS  " if ok else "FAIL  ",label)
 func wait_frames(n):
 	for i in n:await g.get_tree().physics_frame
+# A loaded machine can run several physics ticks before one Skeleton3D
+# modifier pass. Only use this for assertions on the displayed pose.
+func wait_pose():
+	await g.get_tree().process_frame
+	await g.get_tree().process_frame
 func snap(name):
 	for j in 6:await g.get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img=g.get_viewport().get_texture().get_image()
-	img.save_jpg(ProjectSettings.globalize_path("res://proof/"+name+".jpg"),.94)
+	var album=OS.get_environment("NORTH_QA_PROOF")
+	if album.is_empty():album=ProjectSettings.globalize_path("res://proof")
+	if DirAccess.make_dir_recursive_absolute(album)!=OK or img.save_jpg(album.path_join(name+".jpg"),.94)!=OK:
+		check(false,"cannot save "+name)
+		return
 	print("PHOTO ",name)
 func aim(from,to):
 	g.cam.position=from;g.cam.look_at(to,Vector3.UP)
@@ -30,39 +39,45 @@ func drag(source,dest):
 	mouse.position=motion.position;mouse.pressed=false
 	g.ui._input(mouse)
 func finish():
-	g.zone.stop_sounds();g.life.bite.stop();g.life.bite.stream=null
+	g.silence_for_exit()
 	await g.get_tree().create_timer(.21).timeout
 	g.get_tree().quit(1 if errors else 0)
 func run(owner):
-	check(not owner.creator.built and owner.creator.room==null and owner.creator.camera==null and owner.creator.stage==null,"no orphan preview nodes before the first visit to character creation")
+	check(owner.portrait_stage==null,"no character preview in game")
 	g=owner
 	await wait_frames(4)
 	print("LOAD ",g.zone.cache.size()," bounds ",g.zone.bounds(g.actor)," animation ",g.anim.get_animation_list())
 	head(g.START,0,-.108);g.ui.status()
 	var face=g.ui.title.get_theme_font("font")
-	check(face is FontFile and face.data.size()>0 and face.antialiasing==TextServer.FONT_ANTIALIASING_NONE,"native pixel typeface loaded")
+	var family=preload("res://pixel.gd")
+	check(face==family.face() and face is FontVariation and face.fallbacks.size()==1,"common overlay type with an embedded Han face")
+	for item in [face,face.fallbacks[0]]:
+		var source=item.base_font
+		check(source is FontFile and source.data.size()>0 and source.antialiasing==TextServer.FONT_ANTIALIASING_GRAY and not source.allow_system_fallback,"antialiased local font "+source.get_font_name())
 	var missing=""
 	var supported=face.get_supported_chars()
 	for c in "急救包药瓶剪刀塑料打火机翻盖开罐器饮玻璃水壶毛线帽肉头蔬菜旅行防毒面罩寒手套旧电筒沿着门牌进店，找桌上的两食物收起了·满空密封。后墙木柜里可能有还没去已经腐烂按住双击丢弃这份果实当前生命选到商外右侧压井需要一个容子或站在杆地取品超出范围背再次使用即装喝完以吃掉饱腹爬废车移动下来被挡退步关集树皮长枝拿添柴点熄灭秒换人发型五官返回中查看断拾存档失败审核度保尚无不整恢复短齐肩束切雾蓝袖陶红苔绿裤颌眉眼鼻形先修和胡苹梨西梅李鲜干×折成段靠近灌堆放旁建立根请户平坦燃身走ПРОДУКТЫ与任务视角单附内持拖入备部照明北岸暂停奔跑跳跃格交互聚焦键快捷栏昼夜滤镜继续读●○补给戴边米拉伊利亚旋转衣握游戏号街体力分配位置法留原处ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-+/[]":
 		if supported.find(c)==-1:missing+=c
-	check(missing.is_empty(),"pixel glyphs: CJK, Latin, digits, Cyrillic and marks "+missing)
+	check(missing.is_empty(),"embedded glyphs: CJK, Latin, digits, Cyrillic and marks "+missing)
 	var grid_ok=true
 	for t in g.ui.find_children("*","Label",true,false):
-		if t.get_theme_font("font")!=face or t.get_theme_font_size("font_size") not in [12,24]:grid_ok=false
-	check(grid_ok,"UI uses whole pixel font sizes")
-	var radar=g.ui.radar
-	check(radar.blocks.size()==12 and radar.trees.size()>100,"street geometry, including repeated scenery")
+		var sz=t.get_theme_font_size("font_size")
+		if t.get_theme_font("font")!=family.face(sz) or sz not in [family.BODY,family.TITLE]:grid_ok=false
+	check(grid_ok,"UI shares body and heading type scales")
+	var panel=g.ui.condition
+	var base=g.ui.atlas.plan
+	check(base.blocks.size()==12 and base.trees.size()>100 and base is RefCounted,"only the paper keeps street geometry")
 	var clear_corner=true
 	for text in g.ui.hud.find_children("*","Label",true,false):
 		if text.is_visible_in_tree() and text.position.y<150:clear_corner=false
 	check(clear_corner and not g.ui.plates[0].is_visible_in_tree(),"clear upper HUD and hidden empty quick slots")
-	check(radar.locate(radar.origin)==radar.HERE and radar.locate(radar.origin+Vector2.UP).y<radar.HERE.y,"player centered and north ahead")
+	check(not g.ui.atlas.visible and not g.pref.has("radar") and panel.size.y<=72,"no automatic street map or preference")
 	g.yaw=PI*.5;g.ui.status()
-	check(radar.locate(radar.origin+Vector2.UP).x>radar.HERE.x,"compass rotates with yaw")
+	check(not g.ui.atlas.visible and panel.values[0]==g.hp,"turn without opening the paper")
 	head(Vector3(1.7,0,1.35),0,-.44);g.ui.status()
-	check(radar.zoom==8. and radar.origin.is_equal_approx(Vector2(1.7,1.35)),"indoor map and tracking")
+	check(not g.ui.atlas.visible and g.ui.atlas.here().is_equal_approx(Vector2(1.7,1.35)),"paper can locate a room only when requested")
 	head(g.START,0,-.108);g.ui.status()
-	check(radar.zoom==4. and radar.values==[g.hp,int(g.energy),g.hydration,g.food],"outdoor map and live meters")
+	check(not g.ui.atlas.visible and panel.values==[g.hp,int(g.energy),g.hydration,g.food],"outdoor live meters, no map")
 	if OS.get_cmdline_user_args().has("--winter"):
 		await winter_photos()
 		await finish()
@@ -244,13 +259,19 @@ func run(owner):
 	check(g.zone.animals.size()==3 and g.zone.animals.all(func(a):return a.assigned_animation!=""),"animal clips")
 	check(g.skin.mesh.get_blend_shape_count()>=4,"body morphs")
 	var person=g.looks.profile()
-	g.looks.edit(KEY_J);g.looks.edit(KEY_T);g.looks.edit(KEY_7)
+	person.hair=2;person.shirt=2;person.face[1]=1.
+	g.looks.dress();g.kit.garments();g.identity.update()
 	check(person.shirt==2 and person.hair==2 and person.face[1]==1.,"wardrobe and profile")
 	var appearance=g.looks.save_data()
 	appearance.at-=86000.;g.looks.restore(appearance);g.looks.grow(.2)
 	check(g.looks.profile().age>85999. and not g.looks.beard.visible,"offline hair growth")
-	g.slots.scissors=g.bag_slot();g.looks.edit(KEY_K)
-	check(g.looks.profile().age==0 and g.looks.profile().hair==0,"haircut")
+	g.slots.scissors=g.bag_slot()
+	var tool_before=g.active
+	g.active="scissors"
+	check(g.slots.cap=="head" and not g.looks.groom("crop") and g.looks.profile().hair==2,"headgear must come off before trimming")
+	g.slots.cap=g.bag_slot();g.refresh()
+	check(g.looks.groom("crop") and g.looks.profile().age==0 and g.looks.profile().hair==0,"haircut")
+	g.slots.cap="head";g.active=tool_before;g.refresh()
 	g.slots.kit=g.bag_slot();g.preview("kit");g.timeline(1.4)
 	check(g.hp==80 and g.owns("kit"),"preview never consumes")
 	g.use("kit");g.timeline(1.45);check(g.hp==100 and not g.owns("kit"),"medical supply")
@@ -286,7 +307,7 @@ func run(owner):
 	var cmd=InputEventKey.new();cmd.keycode=KEY_TAB;cmd.pressed=true
 	g._unhandled_input(cmd)
 	await wait_frames(3);check(g.ui.bag.visible and g.inspection and g.ui.mannequin!=null,"live bag")
-	check(not radar.is_visible_in_tree() and g.ui.summary_panel.is_visible_in_tree() and g.ui.summary_panel.values[0]==g.hp,"bag numeric vitals replace radar")
+	check(not panel.is_visible_in_tree() and g.ui.summary_panel.is_visible_in_tree() and g.ui.summary_panel.values[0]==g.hp,"bag numeric vitals replace the short indicators")
 	var button=InputEventMouseButton.new();button.pressed=true;button.button_index=MOUSE_BUTTON_LEFT;button.position=Vector2(700,274)
 	g.ui._input(button)
 	var turn=InputEventMouseMotion.new();turn.relative=Vector2(60,0)
@@ -300,7 +321,7 @@ func run(owner):
 	g.pause_action(KEY_ESCAPE);g.running_tests=true
 	await survival_checks()
 	await street_checks()
-	await creation_checks()
+	await portrait_checks()
 	await firearm_checks()
 	await preload("res://range_ammo_checks.gd").new().run(self)
 	await winter_checks()
@@ -327,6 +348,7 @@ func run(owner):
 	await preload("res://beacon_checks.gd").new().run(self)
 	await preload("res://fog_checks.gd").new().run(self)
 	await preload("res://station_checks.gd").new().run(self)
+	await preload("res://service_checks.gd").new().run(self)
 	print("RESULT ",count," checks, ",errors," failures")
 	await finish()
 
@@ -350,7 +372,7 @@ func survival_checks():
 	check(g.take("paper"),"map reachable")
 	press_key(KEY_M)
 	check(play.atlas and room.atlas.visible and not room.atlas.region_page,"paper opens on the street")
-	check(not room.hud.visible,"paper suppresses minimap and weapons on the opening frame")
+	check(not room.hud.visible,"paper suppresses field status and weapons on the opening frame")
 	var chart=room.atlas
 	var fixed_location=g.pawn.position
 	var origin_site=chart.nearest()
@@ -391,8 +413,14 @@ func survival_checks():
 	g.move_item("ruck","pack")
 	head(Vector3(-.46,0.,.069),0,-.46);await wait_frames(2)
 	check(g.take("knife"),"knife reachable")
-	head(Vector3(-3.,0.,1.79),0,-.91);await wait_frames(2)
-	check(g.take("sling1") and g.take("sling2"),"back props reachable")
+	var reached=true
+	for gun in ["sling1","sling2"]:
+		var pt=g.drops[gun].position
+		head(Vector3(pt.x,pt.y-.979 if gun=="sling1" else 0.,pt.z-.852),PI,-.71)
+		await wait_frames(2)
+		reached=g.take(gun) and reached
+	check(reached,"police and hunter long guns reachable")
+	head(Vector3(-3.,0.,1.79),0,-.91)
 	check(g.move_item("sling1","back1") and g.move_item("sling2","back2") and kit.back[1].visible and kit.back[2].visible,"both back attachments")
 	kit.select("sling1");check(not kit.back[1].visible and g.slots.sling1=="back1","no visible duplicate of held gear")
 	g.move_item("cloth0","q0");var cell=g.slots.cloth0
@@ -413,6 +441,8 @@ func survival_checks():
 	kit.tick(1.);check(kit.shelter and not kit.outdoors,"shop roof")
 	kit.select("shirt");check(kit.wring() and kit.stage("shirt")==1,"wring off body");g.move_item("shirt","top")
 	check(life.nearby()==0,"shop stove reachable")
+	g.ui.redraw_bag()
+	check(g.ui.buttons.light.visible and g.ui.buttons.tinder.visible and not g.ui.can_stack,"fuel controls appear at shop hearth")
 	g.wild.twigs=2;life.fire_action("tinder");life.fire_action("light")
 	check(not life.warm(),"kindling alone insufficient")
 	g.wild.bark=1;life.fire_action("bark");life.fire_action("light")
@@ -456,7 +486,7 @@ func survival_checks():
 	g.pawn.velocity=Vector3.DOWN;g.pawn.move_and_slide()
 	var anchor=g.pawn.position
 	press_key(KEY_V);check(g.lock=="","old climb key inactive")
-	check(play.landing()!=null and "空格" in g.action_hint(""),"near edge offers Space")
+	check(play.landing()!=null and "空格" not in g.action_hint(""),"mount still detected without a separate Space prompt")
 	press_key(KEY_SPACE);g.timeline(.53);check(g.lock=="climb" and g.pawn.position.y>anchor.y,"animated climb")
 	g.cancel();check(g.pawn.position.is_equal_approx(anchor),"cancel returns safely")
 	press_key(KEY_SPACE);g.timeline(1.55);check(g.pawn.position.y>1.45 and g.lock=="","mount completes")
@@ -469,6 +499,8 @@ func press_key(code):
 	var key=InputEventKey.new()
 	key.pressed=true;key.keycode=code
 	g.route_input(key)
+	if code==KEY_G:
+		key.pressed=false;g.route_input(key)
 
 func mouse_press(code):
 	var mouse=InputEventMouseButton.new()
@@ -617,12 +649,12 @@ func street_checks():
 			press_key(KEY_F5);press_key(KEY_F9)
 			check(g.owns(id) and not g.near(id) and not g.drops[id].visible,"saved home does not replenish collected tin")
 
-func creation_checks():
-	var ui=g.creator
+func portrait_checks():
+	var ui=g.studio()
 	var life=g.identity
 	g.cancel();g.first=false
 	ui.open()
-	check(ui.visible and not life.locked,"first entry opens character selection")
+	check(ui.visible and not life.locked,"offline photo bench opens on explicit request")
 	for i in 2:
 		ui.select_person(i)
 		preload("res://skin_checks.gd").run(self)
@@ -644,12 +676,13 @@ func creation_checks():
 					ui.play_reference(action)
 					check(ui.current_action and ui.anim.is_playing(),"source motion "+ui.current_action)
 	ui.set_category(0);ui.select_person(1)
-	for i in ui.KEYS.size():ui.edit(i,1)
-	check(ui.draft.hair==3 and ui.draft.beard==1 and ui.draft.height==170 and ui.draft.chest==3 and ui.draft.skin==1,"interactive body controls")
-	check(g.skin.get_blend_shape_value(g.skin.find_blend_shape_by_name("Chest"))>.4 and ui.draft.ears==3 and ui.draft.eyes==3 and ui.draft.tattoo==1 and ui.draft.weight==3 and ui.draft.outfit==1,"shape value set on mesh")
+	ui.draft.merge({"hair":3,"beard":0,"skin":1,"ears":3,"eyes":3,"tattoo":1,"outfit":1,"height":190,"chest":4},true)
+	ui.refresh_person()
+	check(ui.draft.hair==3 and ui.draft.beard==0 and ui.draft.height==179 and ui.draft.chest==2 and ui.draft.skin==1,"fixed body in offline studio")
+	check(g.skin.get_blend_shape_value(g.skin.find_blend_shape_by_name("Chest"))==0. and ui.draft.ears==3 and ui.draft.eyes==3 and ui.draft.tattoo==1 and ui.draft.weight==2 and ui.draft.outfit==1,"fixed build and new outfit")
 	ui.confirm()
 	var data=life.style.duplicate()
-	check(life.locked and not ui.visible and g.actor.visible and g.pawn.get_child(0).shape.height<1.79,"confirm and scale collider")
+	check(life.locked and not ui.visible and g.actor.visible and absf(g.pawn.get_child(0).shape.height-1.79)<.015,"confirm and retain common collider")
 	ui.open()
 	for key in [KEY_H,KEY_T,KEY_J,KEY_6,KEY_7,KEY_8]:press_key(key)
 	check(not ui.visible and data==life.style,"no editing after deployment")
@@ -673,8 +706,8 @@ func reload_key(down):
 	g.route_input(key)
 func firearm_checks():
 	var fx=g.guns
-	var sleeves=fx.views[1].find_child("FPS_Arms",true,false)
-	check(sleeves and sleeves.material_override is ShaderMaterial and sleeves.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]!=null,"Romero upper sleeve correction active")
+	var sleeves=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
+	check(fx.views[1]==g.hand_view and fx.views[3]==g.hand_view and sleeves.skin and not g.cam.find_child("FPS_Arms",true,false),"both break actions use survivor sleeves throughout")
 	var m=fx.ammo[0]
 	g.slots.sling1="back1";g.slots.sling2="back2";g.quick=["sling1","sling2","","",""]
 	g.active="";g.refresh()
@@ -701,7 +734,7 @@ func firearm_checks():
 	reload_key(true);reload_key(false);fx.tick(4.)
 	check(m.rounds==30 and m.mags==[29,30] and m.loaded,"empty reload seats full magazine")
 	press_key(KEY_2);fx.tick(1.);g.camera_tick(.3)
-	check(fx.equipped==1 and fx.views[1].visible and not fx.views[0].visible,"Romero independent rig")
+	check(fx.equipped==1 and fx.views[1].visible and not fx.views[0].visible and g.pov_prop.is_visible_in_tree() and g.pov_prop.find_child("Receiver",true,false),"Romero mounted to survivor hands")
 	mouse_press(MOUSE_BUTTON_LEFT)
 	check(fx.ammo[1].rounds==0 and fx.live.size()==6,"single charge fires pellet group")
 	fx.tick(1.2);reload_key(true);reload_key(false);fx.tick(4.)
@@ -762,7 +795,7 @@ func traversal_checks():
 		g.play.posture(0,true)
 		await floor_start(Vector3(-6.3,.003,14.95))
 		press_key(KEY_SPACE)
-		check(g.lock=="climb","ledge with resized capsule at "+str(cm)+" cm")
+		check(g.lock=="climb", "ledge unaffected by legacy height "+str(cm)+" cm")
 		if g.lock:press_key(KEY_ESCAPE)
 	g.identity.style.height=saved_height
 	g.play.posture(0,true)
@@ -794,7 +827,7 @@ func range_checks():
 	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3)
 	check(g.cam.position.is_equal_approx(g.street.leaning_eye()) and g.guns.views[1].visible,"Romero aims from eye in third person")
 	press_key(KEY_3);g.camera_tick(.3)
-	check(g.active=="axe" and not g.guns.ads and not g.guns.views[1].visible,"axe clears firearm state")
+	check(g.active=="axe" and not g.guns.ads and g.guns.equipped<0 and not g.pov_prop.find_child("Receiver",true,false),"axe clears firearm state")
 	var solve=g.rig.find_children("*","SkeletonModifier3D",false,false).filter(func(m):return m.has_method("preview"))[0]
 	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3);await wait_frames(4)
 	check(g.play.guarding and g.play.clip(false)=="brace" and solve.support_error<.04 and solve.primary_error<.04,"both wrists brace on axe handle")
@@ -831,7 +864,7 @@ func movement_checks():
 		var id=fx.GUNS[i]
 		g.kit.select(id);fx.stop()
 		g.first=true;g.camera_tick(.15)
-		g.toggle_bag();await wait_frames(3)
+		g.toggle_bag();await wait_pose()
 		var mannequin=g.ui.mannequin.find_children("*","SkeletonModifier3D",true,false).filter(func(m):return m.has_method("preview"))[0]
 		check(mannequin.display and is_instance_valid(mannequin.display_prop) and mannequin.display_prop!=g.hand_prop and g.ui.mannequin.is_ancestor_of(mannequin.display_prop),"private weapon on inventory body "+id)
 		check(mannequin.last_left.distance_to(mannequin.last_right)>.16 and mannequin.support_error<.035 and mannequin.primary_error<.035,"inventory grips with both hands "+id)
@@ -850,21 +883,21 @@ func movement_checks():
 			check(rig.get_bone_pose_position(mag).distance_to(rig.get_bone_rest(mag).origin)>16.,"magazine leaves receiver by more than 16 cm")
 			check(world.pull>.9,"world reload follows magazine exit")
 		else:
-			check(arms.joint_open>.76 and is_equal_approx(world.joint_open,arms.joint_open) and g.hand_view.visible and not fx.views[1].visible,"Romero opens the same hinge at both scales")
+			check(arms.joint_open>.76 and is_equal_approx(world.joint_open,arms.joint_open) and g.hand_view.visible and fx.views[1]==g.hand_view and g.pov_prop.is_visible_in_tree(),"Romero opens the same hinge at both scales")
 			check(not fx.part_visible(),"spent casing hidden between extraction and insertion")
-		press_key(KEY_V);fx.tick(fx.duration*.11);g.camera_tick(.12);await wait_frames(2)
+		press_key(KEY_V);fx.tick(fx.duration*.11);g.camera_tick(.12);await wait_pose()
 		check(not g.first and fx.mode=="reload" and fx.ammo==before and fx.part_visible(),"switch during reload retains pending transaction "+id)
 		press_key(KEY_ESCAPE)
 		check(fx.mode=="" and fx.ammo==before and not g.frozen,"interrupt reload does not mint ammo "+id)
 		fx.reload(false);fx.tick(4.)
 		check(fx.ammo[i].rounds==(1 if i else 30),"complete reload "+id)
-		fx.reload(true);fx.tick(fx.duration*.83);g.camera_tick(.12);await wait_frames(2)
+		fx.reload(true);fx.tick(fx.duration*.83);g.camera_tick(.12);await wait_pose()
 		check(not fx.part_visible() and world.joint_open<.01 and fx.ammo[i].rounds>0,"unload clears model and returns before commit "+id)
 		fx.tick(1.)
 		check(fx.ammo[i].rounds==0 and not fx.part_visible(),"empty after unload "+id)
 		if not i:check(rig.get_bone_pose_position(mag).is_equal_approx(rig.get_bone_rest(mag).origin),"magazine bone returns to rest after unload")
 	g.slots.glove="hands";g.refresh()
-	var covered=fx.arms_palette.materials.size()==3
+	var covered=fx.arms_palette.materials.size()==2 and fx.views[1]==g.hand_view
 	for mat in fx.arms_palette.materials:covered=covered and mat.get_shader_parameter("covered")
 	check(covered,"glove slot affects both gun rigs")
 	g.slots.glove="world";g.identity.style.skin=3;g.refresh()
@@ -875,10 +908,10 @@ func movement_checks():
 	g.kit.select("axe");g.first=true
 	g.play.click(true,true)
 	var length=g.anim.get_animation("swing").length
-	g.timeline(length*.26);g.camera_tick(.1);await wait_frames(3)
+	g.timeline(length*.26);g.camera_tick(.1);await wait_pose()
 	var overhead=arms.last_model.basis.y
 	check(not g.play.struck and overhead.y>.85,"axe wind-up before contact")
-	g.timeline(length*.238);g.camera_tick(.1);await wait_frames(3)
+	g.timeline(length*.238);g.camera_tick(.1);await wait_pose()
 	check(g.play.struck and arms.last_model.basis.y.z>.80 and arms.last_model.basis.x.y>.65,"broad axe edge leads through contact")
 	check(arms.last_left.distance_to(arms.last_right)<.21 and arms.last_model.basis.y.is_equal_approx(world.last_model.basis.y),"sliding support grip in both views")
 	g.timeline(length*.52);check(g.lock=="","swing ends ready for next strike")
@@ -891,11 +924,11 @@ func fitting_checks():
 	g.field_test=true;g.fitting=true
 	g.first=false;g.identity.locked=false;g.active="";g.slots=g.play.defaults.items.duplicate()
 	g.start_life()
-	check(g.creator.visible and not g.identity.locked,"fitting starts in creation without loading a life")
-	check(g.creator.room.get_parent()==g.creator and g.creator.camera.get_parent()==g.creator.room and g.creator.stage.get_parent()==g.creator.room,"creator owns all preview nodes when opened")
-	g.creator.select_person(0)
-	g.creator.draft.hair=2;g.creator.draft.beard=3
-	g.creator.confirm()
+	check(g.identity.locked and g.identity.fitted and not g.studio_active(),"fitting is an independent randomized life")
+	var model=g.identity.choose(0)
+	model.hair=2;model.beard=3
+	g.identity.use_style(model)
+	g.actor_change()
 	check(g.identity.locked and g.owns("scissors") and g.owns("knife") and g.quick.slice(0,2)==["scissors","knife"],"trial outfit only after confirmation")
 	g.looks.grow(20000.)
 	press_key(KEY_K)

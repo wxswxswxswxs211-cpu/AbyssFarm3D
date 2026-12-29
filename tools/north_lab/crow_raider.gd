@@ -109,7 +109,7 @@ func _dive(dt:float):
 	var eye:Vector3=g.eye()
 	var nearest=Geometry3D.get_closest_point_to_segment(eye,start,global_position)
 	if nearest.distance_to(eye)<=STRIKE_RADIUS and _visible(eye):
-		encounter.hurt(global_position,9,11.,"鸦袭")
+		encounter.hurt(global_position,9,11.,"鸦袭","head")
 		_climb()
 	elif not clear or global_position.distance_squared_to(target)<.0001 or timer>2.5:
 		_climb()

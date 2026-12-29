@@ -1,79 +1,88 @@
 extends RefCounted
-
-# A complete breath per clip: the player can change pace in the silence
-# between breaths, without chopping the exhale or looping a noise sample.
-const RATE=16000
+# Each source is one intake and release. Pace changes in the gap,
+# leaving the pitch and character of a strained exhale intact.
+const TAKES={"rise_m":6,"ease_m":4,"rise_w":4,"ease_w":4}
 var player:AudioStreamPlayer
 var level=0.
 var silent=false
-var cycles=[]
+var cycles={}
 var rng=RandomNumberGenerator.new()
+var last={}
+var waiting=0.
+var phase=""
+var in_cycle=false
+var gender=""
 
 func setup(host):
 	silent=DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--check")
-	rng.seed=1703
-	cycles=[make_breath(.60,1.76),make_breath(.55,1.68)]
+	for key in TAKES:
+		cycles[key]=[]
+		for i in TAKES[key]:
+			var path="res://sfx/gait.%s.%d.ogg"%[key,i+1]
+			if not FileAccess.file_exists(path):continue
+			var take=AudioStreamOggVorbis.load_from_file(path)
+			if take:cycles[key].append(take)
 	player=AudioStreamPlayer.new()
 	player.name="Exertion"
-	player.stream=cycles[0]
+	if not cycles.ease_m.is_empty():player.stream=cycles.ease_m[0]
 	player.volume_db=-80.
+	player.bus=preload("res://north_options.gd").AUDIO.steps
 	host.add_child(player)
+	player.finished.connect(recover)
 	player.tree_exiting.connect(shutdown,CONNECT_ONE_SHOT)
 
+func reset():
+	level=0.
+	waiting=0.
+	phase=""
+	if in_cycle or player.playing:player.stop()
+	in_cycle=false
+
 func shutdown():
-	player.stop()
+	reset()
 	player.stream=null
 	cycles.clear()
-	level=0.
 
-func make_breath(split,duration):
-	var stream=AudioStreamWAV.new()
-	stream.mix_rate=RATE
-	stream.format=AudioStreamWAV.FORMAT_16_BITS
-	stream.loop_mode=AudioStreamWAV.LOOP_DISABLED
-	var count=roundi(RATE*duration)
-	var data=PackedByteArray()
-	data.resize(2*count)
-	var low=0.
-	var mid=0.
-	var high=0.
-	var flutter=0.
-	var air=0.
-	for i in count:
-		var t=float(i)/RATE
-		var noise=rng.randf_range(-1.,1.)
-		# The narrower intake whistles slightly higher. The released air
-		# is centred lower, with a brief push followed by a long tail.
-		low=lerpf(low,noise,.045)
-		mid=lerpf(mid,noise,.24)
-		high=lerpf(high,noise,.62)
-		flutter=lerpf(flutter,noise,.004)
-		var inhale=smoothstep(.028,.23,t)*(1.-smoothstep(.30,split,t))
-		var exhale=smoothstep(split+.039,split+.155,t)*(1.-smoothstep(split+.23,duration-.057,t))
-		var hiss=(high-mid)*.86+(mid-low)*.43
-		var body=(mid-low)*1.37+(high-mid)*.13
-		air=lerpf(air,(hiss*inhale+body*exhale)*(1.+2.3*flutter),.57)
-		data.encode_s16(i*2,roundi(clampf(air,-.98,.98)*32760.))
-	stream.data=data
-	return stream
+func recover():
+	in_cycle=false
+	waiting=lerpf(.51,.035,level)*rng.randf_range(.74,1.21)
+
+func choose(kind:String):
+	var clips=cycles[kind]
+	if clips.is_empty():return null
+	var index=rng.randi_range(0,clips.size()-1)
+	if index==last.get(kind,-1) and clips.size()>1:
+		index=(index+rng.randi_range(1,clips.size()-1))%clips.size()
+	last[kind]=index
+	return clips[index]
 
 func tick(dt,energy,running,burden,muted):
 	if muted:
-		level=0.
-		if player.playing:player.stop()
+		reset()
 		return
+	var role="w" if player.get_parent().female else "m"
+	if gender!=role:
+		reset()
+		gender=role
 	var weight=clampf(burden,0.,1.)
-	var fatigue=1.-smoothstep(5.,43.+12.*weight,energy)
-	var demand=fatigue*(.90+.10*weight) if running else 0.
-	var rate=2.9 if demand>level else .83-.18*weight
+	var fatigue=1.-smoothstep(6.,68.+13.*weight,energy)
+	var demand=lerpf(.91,1.,weight)*fatigue if running else 0.
+	var rate=2.74 if demand>level else .54-.135*weight
 	level=lerpf(level,demand,1.-exp(-rate*dt))
+	waiting=maxf(0.,waiting-dt)
 	if level<.005 and demand==0.:
 		level=0.
-		if player.playing:player.stop()
 		return
 	if silent:return
-	player.volume_db=-13.5+linear_to_db(maxf(level,.0001))
-	if not player.playing and level>.045:
-		player.stream=cycles[rng.randi_range(0,1)]
-		player.pitch_scale=lerpf(.86,1.13,level)*rng.randf_range(.967,1.036)
-		player.play()
+	# A quieter trailing cycle can finish after sprint release.
+	player.volume_db=-16.5+linear_to_db(maxf(.0001,level))
+	# The mixer may go idle a frame before finished is dispatched. Do not
+	# replace the stream in that gap or the recovery signal will be lost.
+	if in_cycle or waiting>0. or level<.104:return
+	phase=("rise_" if running and level>.42 else "ease_")+gender
+	var clip=choose(phase)
+	if not clip:return
+	player.stream=clip
+	player.pitch_scale=lerpf(.979,1.016,level)*rng.randf_range(.986,1.014)
+	in_cycle=true
+	player.play()

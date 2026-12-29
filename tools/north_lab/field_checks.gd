@@ -73,6 +73,7 @@ func march(seconds,dir):
 
 func climb_and_enter():
 	var office=g.zone.loft
+	t.check(office.old_stairwell==8,"obsolete stairwell removed from the shop aisle")
 	t.check(office.apertures==6,"shop upper door and both windows cut from original facade")
 	await t.floor_start(Vector3(-1.,.01,10.48))
 	var safe=march(2.23,Vector2.UP)

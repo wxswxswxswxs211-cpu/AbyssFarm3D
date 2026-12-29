@@ -90,7 +90,7 @@ func approach():
 	t.check(g.cast(Vector3(-96.,.05,MAP.BEND.y),Vector3(-96.,4.51,MAP.BEND.y)).is_empty(),"marked 4.5 m crossing clearance")
 	for pair in [[Vector3(-181.,1.,-244.),Vector3.FORWARD],[Vector3(-206.,1.,-220.),Vector3.LEFT],[Vector3(32.,1.,-80.),Vector3.RIGHT],[Vector3(-79.,1.,-196.),Vector3.BACK]]:
 		var hit=g.cast(pair[0],pair[0]+pair[1]*4.)
-		t.check(not hit.is_empty() and hit.collider.get_meta("surface","")=="boundary","outside perimeter at "+str(pair[0]))
+		t.check(hit.is_empty(),"former invisible perimeter removed at "+str(pair[0]))
 	await t.floor_start(Vector3(6.5,.004,MAP.SHELTER.y))
 	g.kit.tick(.25)
 	t.check(g.kit.outdoors and not g.life.enclosed(),"rain on approach to bus stop")

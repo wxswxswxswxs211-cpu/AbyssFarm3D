@@ -44,12 +44,11 @@ const RAIL=[[0,551],[131,527],[304,605],[421,621],[734,617],[929,502],[969,235],
 const SHORE=[[91,181],[113,171],[146,178],[171,201],[192,248],[203,292],[198,330],[204,369],[194,411],[177,447],[147,481],[107,491],[72,465],[53,424],[36,382],[39,315],[41,274],[52,231],[65,208],[91,181]]
 const CAMP=[[277,487],[275,552],[307,351],[384,610],[743,576],[162,647],[775,685],[925,550],[356,205]]
 const FOREST=Color("53604c")
-const INK=Color("303d36")
+const INK=Color("262b31")
 const PAPER=Color("d6cdb1")
 const RED=Color("993c29")
 const BLUE=Color("456d73")
 const Pixel=preload("res://pixel.gd")
-var paper_font:FontVariation
 var links={}
 var distances={}
 var previous={}
@@ -104,22 +103,18 @@ func line(sheet,raw,color,width):
 	var pts=PackedVector2Array()
 	for pt in raw:pts.append(point(pt))
 	if pts.size()>1:sheet.draw_polyline(pts,color,width,true)
+var paper_font:FontVariation=Pixel.face()
 func label(sheet,at,txt,color=INK,size=14):
-	if not paper_font:
-		paper_font=FontVariation.new()
-		paper_font.base_font=Pixel.face()
-		var system=SystemFont.new()
-		system.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","SimHei","PingFang SC"])
-		paper_font.fallbacks=[system]
-	sheet.draw_string(paper_font,at,txt,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+	Pixel.print_line(sheet,txt,at,size,color)
 func paint(sheet):
-	sheet.draw_rect(Rect2(0,0,1366,768),Color("101413b0"))
-	sheet.draw_rect(Rect2(115,48,1136,674),Color("bcb59c"))
+	sheet.draw_rect(Rect2(0,0,1366,768),Color("101114be"))
+	preload("res://north_steel.gd").folio(sheet,Rect2(115,48,1136,674),Color("d5cebb"))
 	sheet.draw_rect(Rect2(134,64,1098,642),INK,false,2)
 	label(sheet,Vector2(155,100),"北岸   /   区域规划图",INK,23)
 	label(sheet,Vector2(495,98),"PgUp / PgDn   街区详图      方向键   选择地点      M / Esc   收起",INK,15)
 	var frame=Rect2(OFFSET,Vector2(1024,768)*SCALE)
 	sheet.draw_rect(frame,PAPER)
+	preload("res://north_steel.gd").fold(sheet,frame)
 	var lake=PackedVector2Array()
 	for item in SHORE:lake.append(point(item))
 	sheet.draw_colored_polygon(lake.slice(0,lake.size()-1),Color("829da0"))
