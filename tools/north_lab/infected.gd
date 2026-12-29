@@ -107,10 +107,14 @@ func remains_at():
 func pace_limit()->float:
 	if low:return (.42 if (cuts&3)==3 else .7 if cuts&3 else .86)
 	if combat.bridging():return combat.Bridge.CRUISE*(.48 if leg else .78 if arm else 1.)
+	if combat.anvil():return combat.Anvil.PACE*(.59 if leg else 1.)
 	return SPEED[kind]*(.46 if leg else 1.)
 
 func reach()->float:
 	if combat.bridging() and not low:return 1.18
+	if combat.anvil() and not low:
+		if not combat.Anvil.armed(self):return 1.04
+		return 1.185 if g.play.stance==2 else 1.325
 	return REACH[4] if low else REACH[0] if attack=="撕咬" else REACH[kind]
 
 func visual_range()->float:
@@ -165,7 +169,7 @@ func enter(next):
 	if next=="strike":
 		strike_dir=-basis.z
 		combat.prepare(self,sprinted)
-		call_out("strike")
+		call_out("hammer" if combat.anvil() and combat.Anvil.heavy(attack) else "strike")
 	if next=="howl":
 		combat.silence=6.
 		cooldown=combat.call_time(self)+.29
@@ -187,6 +191,7 @@ func damage(zone:String,power:int,bullet:bool,cut:int=0,thrown:=false,point:=Vec
 	# A later projectile impact cannot reveal the shooter's new position.
 	if not bullet and not thrown:notice(g.pawn.position)
 	cut&=~cuts
+	var wound=zone=="arm" and (not combat.anvil() or combat.Anvil.hurt_left(self,cut,point))
 	if cut:
 		if combat.bridging() and (cuts&12)!=12 and ((cuts|cut)&12)==12:model.fold=combat.Bridge.Curl.new(model)
 		model.shed(cut,g)
@@ -195,7 +200,7 @@ func damage(zone:String,power:int,bullet:bool,cut:int=0,thrown:=false,point:=Vec
 		hp=0
 	else:
 		if zone=="leg":leg=true
-		if zone=="arm":arm=true
+		if wound:arm=true
 		hp-=maxi(1,roundi(power*float({"head":2.,"leg":.62,"arm":.68}.get(zone,1.))))
 	if state=="howl" and combat.laughing():voice.stop()
 	if hp<=0:
@@ -204,7 +209,7 @@ func damage(zone:String,power:int,bullet:bool,cut:int=0,thrown:=false,point:=Vec
 	else:
 		call_out("hurt")
 		if state=="down":return stopped
-		if cut or state=="howl" or (state=="batter" and zone=="leg") or (stagger_lock<=0. and (kind!=2 or power>=45 or zone=="leg")):
+		if cut or (combat.anvil() and state=="strike" and wound and power>=21 and phase<.6) or state=="howl" or (state=="batter" and zone=="leg") or (stagger_lock<=0. and (kind!=2 or power>=45 or zone=="leg")):
 			stagger_time=.88 if cut else .38
 			enter("stagger")
 	return stopped

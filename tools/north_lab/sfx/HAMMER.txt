@@ -1,0 +1,4 @@
+TISHINA | Foundry
+fever.hammer.ogg is an original, nonverbal exertion vocal generated with
+OpenAI Sound for this project, trimmed for mono positional playback.
+No game recording or music is included.

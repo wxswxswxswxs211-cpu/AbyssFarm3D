@@ -48,6 +48,9 @@ static func build():
 		if absf(z)<19.:continue
 		var a=Vector2(z*(.2 if z<0. else .3125),z)
 		line("slope_%d"%i,CIVIL[(i*5+7)%16],a,a+Vector2(2.5,11.75))
+	line("anvil_bend",2,Vector2(-155.,-88.44),Vector2(-166.,-88.44))
+	line("anvil_yard",2,Vector2(253.,-173.4),Vector2(266.,-173.4))
+	line("anvil_ward",2,Vector2(291.,-182.3),Vector2(284.,-182.3))
 	line("bridge_tunnel",5,Vector2(-193.,-182.72),Vector2(-205.,-182.72))
 	line("bridge_music",5,Vector2(173.,84.58),Vector2(186.,84.58))
 	line("bridge_hill",5,Vector2(73.,180.16),Vector2(62.,180.16))

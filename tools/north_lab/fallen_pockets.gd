@@ -38,8 +38,9 @@ var selected=""
 var sweep=0.
 var game
 
-const EDITION=5
+const EDITION=6
 static func first_edition(id:String):
+	if id in preload("res://fever_anvil.gd").POSTS:return 6
 	if id in preload("res://fever_span.gd").POSTS:return 5
 	if id in preload("res://fever_bridge.gd").SITES:return 4
 	if id in preload("res://fever_mirth.gd").COSTUMES:return 3

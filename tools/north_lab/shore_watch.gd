@@ -10,6 +10,8 @@ const SHOWROOM=["watch_sedan","watch_sales","watch_bike","watch_show"]
 const MAX_WEST=26
 const MAP=preload("res://port_layout.gd")
 const CITY={
+	"anvil_outlet":[2,Vector2(22.2,8.12),Vector2(33.,8.12)],
+	"anvil_apron":[2,Vector2(395.,-8.15),Vector2(406.,-8.15)],
 	"bridge_mall":[5,Vector2(4.7,8.19),Vector2(15.3,8.19)],
 	"bridge_arcade":[5,Vector2(-106.8,-8.41),Vector2(-118.8,-8.41)],
 	"bridge_transit":[5,Vector2(328.1,-9.6),Vector2(339.2,-9.6)],
@@ -45,6 +47,7 @@ const CITY={
 	"watch_cross":[5,Vector2(387.4,7.5),Vector2(372.5,7.5)]
 }
 const DEPOT={
+	"anvil_works":[2,Vector2(423.72,-24.2),Vector2(430.75,-24.2)],
 	"mirth_assembly":[0,Vector2(444.,-59.6),Vector2(444.,-49.6)],
 	"watch_lift":[4,Vector2(407.6,-51.704),Vector2(416.33,-51.704)],
 	"watch_racks":[3,Vector2(433.5,-49.32),Vector2(433.5,-42.16)],

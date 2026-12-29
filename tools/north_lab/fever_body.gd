@@ -34,6 +34,7 @@ var reveal=1.
 const Duty=preload("res://fever_duty.gd")
 const Work=Duty.Work
 const OUTFITS={
+	"anvil_works":Work.SHOP,"anvil_apron":Work.SHOP,"west_anvil_yard":Work.SHOP,
 	"cedar_clinic":Work.CLINICAL,"port_clinic":Work.CLINICAL,"port_ward":Work.CLINICAL,
 	"watch_pharmacy":Work.CLINICAL,"watch_surgery":Work.CLINICAL,"watch_beds":Work.WARD,
 	"port_duty":Work.PATROL,"port_police":Work.PATROL,"watch_records":Work.PATROL,
@@ -136,6 +137,7 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	sk.reset_bone_poses()
 	var p=clampf(phase,0.,1.)
 	fit.expression(self,state,p)
+	if fit.suit=="anvil":combat.Anvil.fist(self,state,p)
 	fit.gear.compress(smoothstep(.628,.838,p) if state=="dead" and not (low or kind==5) else .0)
 	if state in ["cling","rasp","leap"]:
 		combat.Span.pose(self,state,p,speed,dt)
@@ -204,6 +206,11 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	if state=="batter":
 		brace=smoothstep(.01,.4,p)*(1.-smoothstep(.43,.58,p))
 		drive=smoothstep(.34,.61,p)*(1.-smoothstep(.63,.91,p))
+	var giant=combat and combat.anvil() and not cuts&2
+	var heavy=giant and attacking and combat.Anvil.heavy(attack)
+	if heavy:
+		down=attack==combat.Anvil.DROP
+		wind=combat.Anvil.wind(p);strike=combat.Anvil.force(p)
 	var force=maxf(strike,follow)
 	hunch+=-13.*wind+(39. if down else 24. if not shove else 14.)*force-23.*recoil
 	if chomp:hunch+=15.*force
@@ -217,6 +224,13 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		hunch+=laughter*10.+cry*(3. if kind else -1.4)
 		bank+=sin(p*9.3)*13.*cry+lead*laughter*3.2
 		twist+=lead*(cry*19.*cos(p*8.13)+begin*11.)
+	if giant:
+		bank+=3.2+2.14*sway
+		twist-=5.+sway*4.
+		if heavy:
+			bank+=4.26*wind-7.6*strike
+			twist+=-43.*wind+51.*strike
+			hunch+=3.*wind+(17. if down else 3.)*strike
 	gait.body(.916,hunch,twist,bank)
 	if attacking or state=="batter":
 		var hip=gait.pose("pelvis")
@@ -281,6 +295,7 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		gait.point("upperarm"+s,"lowerarm"+s,gait.axis(reach,side*flare))
 		gait.point("lowerarm"+s,"hand"+s,gait.axis(reach+elbow,-side*across))
 		gait.point("hand"+s,"ring_01"+s,gait.axis(reach+elbow-22.+breath*6.,-side*.17))
+	if giant:combat.Anvil.arm(self,state,p)
 	if fit.avenue>=0 and not fit.gear.taken&fit.gear.LEGS:preload("res://city_thread.gd").clear_wrists(sk,fit.avenue)
 	gait.adjust_sole(.004)
 

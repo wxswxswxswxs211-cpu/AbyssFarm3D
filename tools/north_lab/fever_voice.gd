@@ -12,6 +12,7 @@ const CUES={
 	"strike":[3,.98,-7.,3.5],
 	"howl":[3,.896,-6.5,4.6],
 	"rafter":[3,1.,-5.8,4.57],
+	"hammer":[3,1.,-6.4,4.87],
 	"mirth_low":[3,1.,-5.7,5.8],"mirth_high":[3,1.,-6.4,5.4],
 	"dead":[4,.78,-12.,3.1]}
 const POOL=[[0,1,0,1,0],[0,1,0,1,0],[0,1,0,1,0],[0,2,0,1,2],[0,2,3,1,0],[0,1,0,1,0]]
@@ -30,7 +31,7 @@ var attack_db=.0
 func bind(point):
 	timbre=.946+.102*fposmod(sin(point.x*.39+point.z*.695)*945.84,1.)
 
-const SPECIFIC=["mirth_low","mirth_high","rafter"]
+const SPECIFIC=["mirth_low","mirth_high","rafter","hammer"]
 func clip_for(kind:int,cue:String):
 	if cue in SPECIFIC:return "fever."+cue
 	if cue=="howl":return "fever.keening"

@@ -206,6 +206,7 @@ func hem():
 	if is_instance_valid(over):over.mesh=null
 
 static func cut_for(id,k,job):
+	if k==2 and id in preload("res://fever_anvil.gd").POSTS:return "anvil"
 	var style=Street.style(id,k,job)
 	if style>=0:return "summer" if Street.LOOKS[style][2]=="cityrib" else "outer"
 	if id in ["watch_queue","watch_outlet"]:return "outer"
@@ -223,6 +224,10 @@ func dress(body,id):
 	var origin=(roll>>7)&1
 	face_key=Face.HEADS[origin][int(female)]
 	suit=cut_for(id,k,job)
+	if suit=="anvil" and not book.patterns.has("anvil0"):
+		var bank=gear.shapes(gear.memo,false,"anvil")
+		book.patterns.merge(bank.parts)
+	materials[0].set_shader_parameter("anvil",suit=="anvil")
 	var pick=[0,1,5][(roll>>5)%3] if job not in [2,3,4,body.Work.SOLDIER,body.Work.CHEF] else 0
 	haircut="hair"+str(pick)
 	hue=float((roll>>10)%1024)/1024.

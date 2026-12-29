@@ -23,6 +23,7 @@ uniform sampler2D weave:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D fibre_na:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform bool long_coat;
 uniform bool detached;
+uniform bool anvil=false;
 uniform int stripped=0;
 // DUTY_PATCH
 uniform bool laid_out=false;
@@ -163,6 +164,32 @@ void fragment(){
 			c=mix(c,vec3(.173,.129,.077),smoothstep(.38,.77,COLOR.g)*(long_coat?.36:.74));
 		}
 		rough=.697;
+	}
+	// Left sleeve only. The green channel stores distance along the
+	// shoulder/elbow/wrist curve before rigging. Preserve the wound mask.
+	if(anvil && p.x>.136 && (section==10||section==11||section==15) && COLOR.g>.069){
+		float t=COLOR.g*2.16;
+		float seam=(section==11?.657:.394)+.08*(mottling-.5)+.05*(speck-.55)+.041*sin(p.y*94.);
+		float f=t-seam;
+		float edge=max(aa*2.8,.009);
+		float open=section==15?1.:smoothstep(-edge,edge,f);
+		float scar=strip(f+.064,.015,edge);
+		float split=strip(f-.069,.035,edge);
+		vec3 tissue=mix(vec3(.133,.083,.061),vec3(.303,.232,.189),mottling);
+		float cord=strip(p.z+.072+.025*sin(5.47*t+2.31)+.017*(speck-.5),.004,aa);
+		float bruise=brush(vec2(t-1.116,p.z+.083),vec2(.347,.132));
+		vec3 flesh=mix(tissue,vec3(.079,.048,.054),bruise*.72+cord*.42);
+		flesh*=.67+.49*speck+.23*noise3(v*87.);
+		c=mix(c,flesh,open*.977);
+		c=mix(c,vec3(.074,.019,.014),split*.84+scar*.57);
+		c=mix(c,vec3(.353,.287,.208),strip(f+.017,.008,edge)*speck);
+		float band=1.-smoothstep(.131,.14,abs(t-1.663+.029*sin(25.*p.z)));
+		float overlap=fract(t*13.34+.248*sin(p.z*24.));
+		vec3 wrap=mix(vec3(.069,.054,.044),vec3(.181,.15,.122),overlap)*(.58+.59*fibre.g);
+		c=mix(c,wrap,band);
+		rough=mix(rough,.569+.258*band,open);
+		ao=mix(ao,.912,open);
+		normal_map=mix(normal_map,vec3(.5+(.23+.35*band)*folds,1.),open);
 	}
 	float ground=(1.-smoothstep(.02,.439,h))*(.24+mottling*.58);
 	if(section==13 && (duty==2||duty==8||duty==10))ground*=.358;

@@ -53,7 +53,7 @@ func run():
 		var k=e.remains.places[id]
 		var r=Fight.job(id,k)
 		totals[r]+=1
-		t.check(r==R.ORDINARY or (k in [0,3] and r==R.CALLER) or (k in [0,2] and r==R.BREAKER) or (k==1 and r==R.RUSHER) or (k==4 and r==R.ANGLER) or (k==5 and (r==R.LEAPER or r==R.BRIDGE and id in Fight.Bridge.SITES or r==R.RAFTER and id in Fight.Span.POSTS)) or (k in [0,1] and r==R.MIRTH and id in Fight.Mirth.COSTUMES),"anatomy "+id)
+		t.check(r==R.ORDINARY or (k in [0,3] and r==R.CALLER) or (k in [0,2] and r==R.BREAKER) or (k==2 and r==R.ANVIL and id in Fight.Anvil.POSTS) or (k==1 and r==R.RUSHER) or (k==4 and r==R.ANGLER) or (k==5 and (r==R.LEAPER or r==R.BRIDGE and id in Fight.Bridge.SITES or r==R.RAFTER and id in Fight.Span.POSTS)) or (k in [0,1] and r==R.MIRTH and id in Fight.Mirth.COSTUMES),"anatomy "+id)
 	print("PATTERNS ",totals)
 	for n in totals.size():t.check(totals[n]>0,"role "+str(n))
 	for hz in [30.,60.,120.]:

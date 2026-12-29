@@ -44,6 +44,10 @@ static func shapes(cache,female,collection="issued"):
 			part.add_blend_shape("Ground")
 			part.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
 			targets.append(flatten(a,female,title.contains("wide")))
+		elif title.begins_with("anvil"):
+			part.add_blend_shape("Grip")
+			part.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+			targets.append(preload("res://fever_anvil.gd").grip(a))
 		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,targets)
 		part.resource_name=key+"_"+title
 		asset.parts[title]=part
@@ -132,10 +136,11 @@ func apply(fit,mask):
 	var mat=fit.materials[0]
 	mat.set_shader_parameter("stripped",mask)
 	var suit=("cityrib" if fit.avenue>=0 and fit.female else "summer") if mask&COAT else fit.suit
+	if fit.suit=="anvil" and mask&COAT:suit="anvil_under"
 	if fit.sections[0]!=suit:
 		fit.sections[0]=suit
-		var panel="cotton" if suit in ["summer","cityrib"] else "outer"
-		mat.set_shader_parameter("long_coat",suit not in ["summer","cityrib"])
+		var panel="cotton" if suit in ["summer","cityrib","anvil_under"] else "outer"
+		mat.set_shader_parameter("long_coat",suit not in ["summer","cityrib","anvil_under"])
 		mat.set_shader_parameter("textile",fit.Rig.cloth(panel))
 		mat.set_shader_parameter("textile_na",fit.Rig.cloth(panel+"_na"))
 	fit.show_level(fit.tier)

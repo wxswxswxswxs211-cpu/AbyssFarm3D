@@ -4,8 +4,9 @@ extends RefCounted
 const Mirth=preload("res://fever_mirth.gd")
 const Bridge=preload("res://fever_bridge.gd")
 const Span=preload("res://fever_span.gd")
-enum Role {ORDINARY, CALLER, BREAKER, RUSHER, ANGLER, LEAPER, MIRTH, BRIDGE, RAFTER}
-const NAMES=["","引群者","破门者","掠袭者","攫足者","伏扑者","狂笑者","仰行者","攀顶者"]
+const Anvil=preload("res://fever_anvil.gd")
+enum Role {ORDINARY, CALLER, BREAKER, RUSHER, ANGLER, LEAPER, MIRTH, BRIDGE, RAFTER, ANVIL}
+const NAMES=["","引群者","破门者","掠袭者","攫足者","伏扑者","狂笑者","仰行者","攀顶者","巨臂者"]
 const TARGETS={
 	"watch_pharmacy":Role.CALLER,"watch_queue":Role.CALLER,
 	"port_ward":Role.CALLER,"watch_bay":Role.BREAKER,
@@ -34,6 +35,7 @@ var impact=.0
 
 static func job(id:String,k:int):
 	if not id or id in ["0","1","estate","works","gantry","yard"]:return Role.ORDINARY
+	if k==2 and id in Anvil.POSTS:return Role.ANVIL
 	if k==5 and id in Span.POSTS:return Role.RAFTER
 	if k==5 and id in Bridge.SITES:return Role.BRIDGE
 	if id in Mirth.COSTUMES and k==Mirth.COSTUMES[id]-Mirth.BANDLEADER:return Role.MIRTH
@@ -54,7 +56,11 @@ static func caption(id:String,k:int,basic:String):
 	if job(id,k)==Role.MIRTH:return Mirth.STYLE[k]
 	return n if n else basic
 
+func anvil():
+	return role==Role.ANVIL
+
 func base(z):
+	if anvil() and not z.low and z.cuts&3!=3:return Anvil.DRIVE if Anvil.armed(z) else "横挠"
 	if bridging() and (z.cuts&12)!=12:return Bridge.ATTACK
 	return "咬踝" if z.low else "撕咬" if (z.cuts&3)==3 else z.ATTACK[z.kind]
 
@@ -93,6 +99,8 @@ func prepare(z,sprinted):
 			span=1.04
 	elif (z.cuts&3)==3:
 		span=z.SWING[0]
+	elif anvil():
+		Anvil.prepare(self,z,standing)
 	elif k==5:
 		if not tired and (sprinted or role==Role.LEAPER):
 			z.attack="腾扑";haste=true;span=1.02
@@ -198,6 +206,9 @@ func batter(z,dt):
 func contact(z,dir:Vector3,second:bool):
 	# Facing was locked at commitment. A player dropping flat can duck
 	# the high attack but not a downward swing or an ankle attack.
+	if anvil() and Anvil.heavy(z.attack):
+		Anvil.contact(z,dir)
+		return
 	if height>0. and z.g.play.stance==2:return
 	var dot=dir.dot(z.strike_dir)
 	var threshold=.8 if z.attack in ["撕咬","咬踝","扑咬","腾扑","冲抓"] else .45 if z.attack in ["侧抡","横挠"] else .54

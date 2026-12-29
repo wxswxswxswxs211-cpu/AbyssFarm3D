@@ -16,16 +16,20 @@ static func volumes(z):
 	var m=z.model
 	var scale=z.scale_factor
 	var out=[["head",m.head_point(),Vector3(.119,.138,.125)*scale,0]]
-	segment(z,out,"torso",m.joint("pelvis"),m.joint("neck_01"),.171,0)
+	var broad=z.combat.anvil()
+	segment(z,out,"torso",m.joint("pelvis"),m.joint("neck_01"),.21 if broad else .171,0)
 	for n in 2:
 		var s="_r" if n==0 else "_l"
 		var bit=1<<n
 		if not (z.cuts&bit):
 			var elbow=m.joint("lowerarm"+s)
 			var wrist=m.joint("hand"+s)
-			segment(z,out,"arm",m.joint("upperarm"+s),elbow,.084,bit)
-			segment(z,out,"arm",elbow,wrist,.075,bit)
-			out.append(["arm",wrist,Vector3(.081,.066,.084)*scale,bit])
+			var left=broad and bit==2
+			var shoulder=m.joint("upperarm"+s)
+			if left:out.append(["arm",shoulder.lerp(elbow,.24),Vector3(.144,.137,.14)*scale,bit])
+			segment(z,out,"arm",shoulder,elbow,.147 if left else .084,bit)
+			segment(z,out,"arm",elbow,wrist,.115 if left else .075,bit)
+			out.append(["arm",wrist,Vector3(.081,.066,.084)*scale*(1.28 if left else 1.),bit])
 		bit<<=2
 		if not (z.cuts&bit):
 			var knee=m.joint("calf"+s)

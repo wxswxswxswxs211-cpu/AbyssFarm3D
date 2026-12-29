@@ -206,7 +206,7 @@ func register(z,id:String):
 	if not blocks.start and z.position.distance_squared_to(g.pawn.position)>72.*72.:
 		z.model.distance_reveal()
 	if saved.get("cuts",{}).has(id):z.set_cuts(int(saved.cuts[id]))
-	elif z.combat.bridging():z.set_cuts(z.cuts)
+	elif z.combat.bridging() or z.combat.anvil():z.set_cuts(z.cuts)
 
 # Keep individual wounds when crossing the edge of any streaming group.
 # Never replace the saved rows of another block or reuse a dead actor.
@@ -641,7 +641,7 @@ func entry(a:Vector3,b:Vector3,center:Vector3,radii:Vector3):
 	return fraction if fraction>=0. and fraction<=1. else INF
 
 func targets(z)->Array:
-	if z.combat.bridging() or z.combat.role==z.combat.Role.RAFTER:return preload("res://fever_targets.gd").volumes(z)
+	if z.combat.bridging() or z.combat.anvil() or z.combat.role==z.combat.Role.RAFTER:return preload("res://fever_targets.gd").volumes(z)
 	var m=z.model
 	var f=z.scale_factor
 	var flat=z.low or z.kind==5
