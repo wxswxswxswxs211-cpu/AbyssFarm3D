@@ -49,7 +49,7 @@ func import_bay(v,where):
 	t.check(p.distance_to(where)<18. and v.lane_at(v.here(p)) and not Move.under_car(p,.5),"restore onto adjacent lane "+str(p-where))
 	t.check(g.store_game(SNAP),"fresh save on street")
 	var d=JSON.parse_string(FileAccess.get_file_as_string(SNAP))
-	t.check(d.town_stage==6 and d.motor.garage.exchange.curb_racks and g.street.valid(d.duplicate(true)),"converted save remains valid")
+	t.check(d.town_stage==Move.STAGE and d.motor.garage.exchange.curb_racks and g.street.valid(d.duplicate(true)),"converted save remains valid")
 	for slot in [0,105,106,112]:
 		var old=before()
 		var car=Road.fresh(slot)

@@ -1,7 +1,8 @@
 extends RefCounted
 # Old terrain held no masonry or traffic here. Only an older, already
 # validated save can need displacement. Work on the decoded rows in memory.
-const STAGE=6
+const STAGE=7
+const Belt=preload("res://windbreak.gd")
 const Cities=preload("res://city_blocks.gd")
 const WARDS=preload("res://borough_plan.gd")
 const PLANT=preload("res://white_tide.gd")
@@ -145,7 +146,52 @@ static func borough(p:Vector3,car:bool,parked:Array,cities=false,vehicle=null,cu
 		return result
 	return p
 
+# The new trunks are confined to the former empty border. A character,
+# placed item or occupied vehicle stays where it was unless it overlaps
+# one of them. Prefer the same clearing and preserve the vehicle heading.
+static func margin(p:Vector3,car:bool,parked:Array,vehicle=null):
+	var at=Vector2(p.x,p.z)
+	var pad=.76
+	if car:pad=2.987 if vehicle==null else sqrt(vehicle.length*vehicle.length*.25+1.92)+.312
+	for plot in WARDS.P.plots.get(WARDS.P.cell_at(p.x,p.z),[]):
+		if plot[3] not in ["city","quay","town","village"]:continue
+		var n=plot[4]
+		var d=(at-plot[0]).abs()-plot[1]
+		if maxf(d.x,d.y)>pad:continue
+		var trunks=Belt.obstructions(n)
+		var hit=false
+		for tree in trunks:
+			var delta=p-tree
+			if delta.y>4.52 or delta.y< -1.2:continue
+			if delta.x*delta.x+delta.z*delta.z<pad*pad:
+				hit=true;break
+		if not hit:return p
+		var beds=Belt.Beds.new()
+		beds.restore(Belt.chart(n)[0])
+		var buffer=parked.duplicate()
+		if car:buffer.erase(p)
+		var gap=maxf(5.67,pad+vehicle.neighbour+.34) if vehicle!=null else 5.67 if car else 3.15
+		var envelope=beds.side.grow(pad+.143)
+		for ring in 16:
+			var radius=pad+.148+ring*(.673 if not car else 1.173)
+			for k in 24:
+				var q=at+Vector2.from_angle(k*TAU/24.+ring*1.698)*radius
+				var offset=q-plot[0]
+				var edge=offset.abs()-plot[1]
+				if maxf(edge.x,edge.y)>1.613-pad or envelope.has_point(beds.local(offset)):continue
+				if beds.cut(q)!=Belt.Beds.WILD or WARDS.P.RAIL.locate(q).x<6.15+pad:continue
+				var next=Vector3(q.x,0.,q.y)
+				if not clear_of(next,trunks,pad) or not clear_of(next,buffer,gap):continue
+				next.y=height(q)+(.021 if car else .055)
+				if next.y>WARDS.P.SEA+.45:return next
+	return p
+
 static func safe(g,stage,p,car,parked,vehicle=null):
+	if stage>=STAGE:return p
+	var result=streets(g,stage,p,car,parked,vehicle)
+	return margin(result,car,parked,vehicle)
+
+static func streets(g,stage,p,car,parked,vehicle=null):
 	if stage<6:
 		var moved=borough(p,car,parked,true,vehicle,stage>=5)
 		if moved!=p:return moved

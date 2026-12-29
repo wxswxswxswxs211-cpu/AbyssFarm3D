@@ -18,11 +18,16 @@ var task=-1
 var rows=PackedFloat32Array()
 var low=PackedFloat32Array()
 var mask=PackedByteArray()
+var district
 
 func _init(region,address:Vector2i,distribution:FastNoiseLite):
 	key=address
 	shade=distribution
 	if Beds.sector(key)==Beds.YARD:mask=region.herbs.courts
+	else:
+		for scene in region.boroughs.places.values():
+			if scene.beds.meets(Vector2(key)*GRID,GRID):
+				district=scene.beds;break
 	for x in [-1.,GRID+1.]:
 		for z in [-1.,GRID+1.]:
 			var tile=Land.cell_at(key.x*GRID+x,key.y*GRID+z)
@@ -104,13 +109,16 @@ func scatter()->Array:
 	if start.x>=-305. and start.x+GRID<134. and start.y>=-353. and start.y+GRID<299.:return field
 	for i in 186:
 		var center=start+Vector2(rng.randf(),rng.randf())*GRID
-		if excluded(center):continue
+		var cut=district.cut(center) if district else 0
+		if not cut and excluded(center):continue
+		if cut and cut<district.VERGE:continue
 		var hill=ground_at(center.x,center.y)
 		if hill>399. or hill<Land.SEA+.37:continue
 		var alpine=smoothstep(228.,381.,hill)
 		var grassland=shade.get_noise_2dv(center)
 		var warmth=shade.get_noise_2dv(center*.18+Vector2(137.,-57.))
 		var border=clampf(.621+grassland*.91+warmth*.274,.031,1.)
+		if cut==2:border*=.425
 		if rng.randf()>border*(1.-alpine*.69):continue
 		var toward=Land.road_sample(center).x
 		var habitat=MEADOW
@@ -119,13 +127,16 @@ func scatter()->Array:
 		elif (toward<9.7 or warmth>.2) and grassland>-.16:habitat=REED
 		var height=clampf(.741+.741*grassland+.42*warmth,.54,1.47)
 		height*=[1.,1.3,.754,1.16][habitat]*(1.-.31*alpine)
+		if cut==2:height*=.643
 		var color=clampf(.49+.51*warmth+.391*grassland,.0,1.)
 		var heading=rng.randf_range(-PI,PI)
 		var n=rng.randi_range(2,6)
 		for j in n:
 			var angle=heading+2.4*j
 			var w=center+Vector2.from_angle(angle)*rng.randf_range(.036,.73)
-			if excluded(w):continue
+			if cut:
+				if district.cut(w)!=cut:continue
+			elif excluded(w):continue
 			var foot=ground_at(w.x,w.y)
 			if foot<Land.SEA+.263 or foot>400. or absf(foot-hill)>.268:continue
 			var size=Vector3(rng.randf_range(.97,1.72),height*rng.randf_range(.71,1.42),rng.randf_range(.79,1.43))

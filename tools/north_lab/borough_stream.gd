@@ -1,4 +1,5 @@
 extends RefCounted
+const Margin=preload("res://windbreak.gd")
 const Plan=preload("res://borough_plan.gd")
 const Inlays=preload("res://city_gutter.gd")
 const Blocks=preload("res://city_blocks.gd")
@@ -24,6 +25,7 @@ static func plan_for(n):
 	return Plan.fetch(n)
 
 static func patch(k,mat):
+	Margin.bind(k,mat)
 	for row in P.plots.get(k,[]):
 		if row[4]==Blocks.COAST:
 			if Rect2(Vector2(k)*250.-row[0],Vector2(250.,250.)).intersects(Blocks.PROMENADE):
@@ -114,9 +116,11 @@ func stream(g,at:Vector2):
 				root.add_child(rows)
 				rows.erect(g.zone,v.flats,500+n*32)
 			plant(g,scene)
+			Margin.install(g.region.grove,scene)
 			street(g,scene)
 			for body in root.find_children("*","StaticBody3D",true,false):body.force_update_transform()
 		var district=places[n]
+		for belt in district.copses:g.region.grove.silhouette(belt[0],at.distance_to(belt[1]))
 		if district.trees:
 			if district.has("stands"):
 				for grove in district.stands:g.region.grove.silhouette(grove[0],at.distance_to(grove[1]))

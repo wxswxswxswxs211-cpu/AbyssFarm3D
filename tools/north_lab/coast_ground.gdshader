@@ -7,6 +7,8 @@ uniform vec2 mine_mouth;
 uniform vec4 weather; // annual season, snow depth, road film, black ice
 uniform vec2 pad;
 uniform int port;
+uniform vec4 root_box;
+uniform sampler2D root_field : filter_linear_mipmap, repeat_disable;
 uniform vec4 borough; // XZ origin and the longitudinal street axis
 uniform vec4 lanes[8];
 uniform int lane_count;
@@ -75,6 +77,18 @@ void fragment(){
 	float ice=max(weather.w,smoothstep(325.,455.,w.y)*.57);
 	vec3 bed;
 	vec3 base=pasture(p,mass,weather.x,1.-smoothstep(5.,8.,rd),wet,bed);
+	// A damp, irregular margin of litter below roots bleeds into the
+	// surrounding pasture. Paving, gravel and snowfall are applied above it.
+	if(root_box.z>0.){
+		vec2 edge=(p-root_box.xy)*root_box.zw;
+		float zone=texture(root_field,edge+(patch.rg-.5)*root_box.zw*.724).r;
+		float litter=smoothstep(.061,.953,zone+.281*(b-.552)+.241*(a-.473));
+		float fall=smoothstep(1.36,2.23,weather.x);
+		vec3 mulch=mix(vec3(.084,.067,.032),vec3(.132,.071,.029),fall);
+		vec3 bark=mulch*(.76+.373*c+.243*d)*(.95-.34*wet);
+		base=mix(base*(1.-.173*zone),bark,litter*.784);
+		bed.b-=.127*litter;
+	}
 	float cliffs=smoothstep(.043,.197,slope+.105*(d-.5)+high*.072+.073*(a-.5)+high*.103*(cirque.g-.5));
 	if(cliffs>.0){
 		vec3 mineral;

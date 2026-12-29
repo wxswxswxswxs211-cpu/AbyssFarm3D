@@ -68,7 +68,7 @@ static func plant(task,mask:PackedByteArray):
 	if floor_plan==OPEN:
 		# All other settled areas keep the original full metre clearance.
 		if origin.x>=-305. and origin.x+WIDTH<134. and origin.y>=-353. and origin.y+WIDTH<299.:return rows
-		if task.sheltered(origin+Vector2(10.,10.),WIDTH*.71):return rows
+		if not task.district and task.sheltered(origin+Vector2(10.,10.),WIDTH*.71):return rows
 	for j in STEPS:
 		for i in STEPS:
 			var offset=(Vector2(i,j)+Vector2(rng.randf(),rng.randf()))*(WIDTH/STEPS)
@@ -95,7 +95,9 @@ static func plant(task,mask:PackedByteArray):
 				length=(.246+.312*band)*(.327+.673*smoothstep(.327,1.317,axle(p)))
 				level=Farm.CENTRE.y+.009
 			else:
-				if roll>.28+.711*band or task.excluded(pos):continue
+				if roll>.28+.711*band:continue
+				var cut=task.district.cut(pos) if task.district else 0
+				if not cut and task.excluded(pos):continue
 				level=task.ground_at(pos.x,pos.y)
 				if level<task.Land.SEA+.34 or level>370.:continue
 				if level<task.Land.SEA+1.72:habitat=1.
@@ -106,6 +108,8 @@ static func plant(task,mask:PackedByteArray):
 				if maxf(absf(a-level),absf(c-level))>.207:continue
 				up=Vector3(level-a,.32,level-c).normalized()
 				length=(.316+.44*band)*(.77+.47*tint)
+				if cut==1:length*=.452
+				elif cut==2:length*=.812
 			var scale_=.852+.273*roll+.228*tint
 			var frame=Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,turn)
 			var basis=frame.scaled_local(Vector3(scale_,length,scale_*.92))
