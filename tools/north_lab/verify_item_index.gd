@@ -1,18 +1,24 @@
 extends "res://verify_field_route.gd"
 # Check live item IDs after the initial load, including empty slots,
 # mounted parts, inherited inventory and the task-specific dispatch box.
+const Rack=preload("res://luggage_rack.gd")
 const Studio=preload("res://verify_goods_studio.gd")
 func run():
 	await start("lite","stock")
+	# P4G05 keeps the product photo at native resolution on disk, but
+	# all inventory icons must resolve to the same 72 px size.
+	var path=ProjectSettings.globalize_path("res://finishes/item_"+Rack.KEY+".png")
+	var photo=Image.load_from_file(path)
+	t.check(photo!=null and photo.get_size()==Vector2i(256,256),"native rack product photo")
 	var register={}
 	var shapes={}
 	var counts={}
-	var goods=Studio.BENCH+Studio.OUTFIT+Studio.LARDER+Studio.PARTS+preload("res://polar_goods.gd").KEY+preload("res://guard_shelf.gd").KEY
+	var goods=[Rack.KEY]+Studio.BENCH+Studio.OUTFIT+Studio.LARDER+Studio.PARTS+preload("res://polar_goods.gd").KEY+preload("res://guard_shelf.gd").KEY+preload("res://needle_cases.gd").KEY
 	for id in g.WORLD:
 		var info=g.WORLD[id]
 		var key=id if id==preload("res://port_layout.gd").DISPATCH else Studio.Tailor.artwork(id,info[1])
 		var icon=g.ui.icon_for(id)
-		var good=icon!=null and icon==g.ui.tex("item_"+key) and icon.get_size()==Vector2(72,72)
+		var good=(key==Rack.KEY)==Rack.known(id) and icon!=null and icon==g.ui.tex("item_"+key) and icon.get_size()==Vector2(72,72)
 		t.check(good,"independent inventory reference "+id+" "+key)
 		if not key in shapes:
 			shapes[key]=0

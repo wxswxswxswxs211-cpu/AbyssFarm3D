@@ -24,6 +24,7 @@ static var roads=[]
 static var aperture
 static var poles=[]
 static var trees=[]
+static var neighbourhood
 
 static func here(xz):
 	return Vector2(xz.x-C.x,xz.z-C.y)
@@ -144,6 +145,7 @@ static func planting():
 				if grid.has(k) and grid[k].distance_squared_to(at)<31.:keep=false
 		if not keep:continue
 		if busy.any(func(rect):return rect.grow(3.78).has_point(at)):continue
+		if neighbourhood.box_at(at,2.9):continue
 		if hard_at(at+Vector2.UP*1.1) or hard_at(at+Vector2.RIGHT*1.1):continue
 		grid[cell]=at
 		var spruce=rng.randf()<(.41 if at.y< -177. or at.y>125. else .18)
@@ -163,6 +165,11 @@ static func setup():
 	# The main forecourt and stepping walks only. Trees stay in the lawn.
 	for rect in [CIVIC.grow(3.),Rect2(23.,-64.,95.,11.),Rect2(63.,-57.,15.,53.),Rect2(28.,-56.,6.,51.),Rect2(107.,-56.,6.,51.),Rect2(19.,-17.,119.,9.),Rect2(18.,-42.,105.,6.),STORE,WARD,HOTEL,Rect2(-176.,4.,25.,18.),Rect2(186.,-23.,25.,19.)]:
 		hard.append(rect)
+	neighbourhood=preload("res://city_blocks.gd").new()
+	neighbourhood.ridge(busy,roads,PUBLIC,ROWS,Z,OUT)
+	pads.append_array(neighbourhood.footprints)
+	pads.append_array(neighbourhood.yard_boxes)
+	hard.append_array(neighbourhood.paths)
 	aperture=Image.create_empty(1376,916,false,Image.FORMAT_R8)
 	aperture.fill(Color.BLACK)
 	for r in hard:

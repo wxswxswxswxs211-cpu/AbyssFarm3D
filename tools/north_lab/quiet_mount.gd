@@ -103,6 +103,7 @@ func use(g,id):
 	return install(g,id,g.active)
 
 func install(g,id,gun):
+	if g.upkeep.refused(gun):return true
 	if g.lock!="" or g.motor.seat>=0 or not g.owns(id) or not g.owns(gun):return false
 	if not compatible(g,id,gun):
 		g.kit.info("型号不合   "+hint(id));return true
@@ -170,7 +171,6 @@ func socket(prop,gun):
 
 func refresh(g):
 	if g.guns.views.is_empty():return
-	socket(g.guns.views[0],"sling1")
 	if g.active in mounts or g.guns.is_gun(g.active):
 		socket(g.hand_prop,g.active);socket(g.pov_prop,g.active)
 	for i in g.kit.back.size():

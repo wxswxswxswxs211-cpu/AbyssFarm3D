@@ -299,7 +299,10 @@ func tower():
 		p.block(mid+X*1.284*s+Y*.502,Vector3(.082,1.,5.123),"metal",frame)
 	# Upper deck is glazed on three sides with a safe stair opening.
 	box(TOWER-1.389,top-.076,0.,2.76,.152,4.788,slab,"concrete")
-	box(TOWER,top-.076,-3.54,5.58,.152,2.28,slab,"concrete")
+	# A full slab over landing seven trapped the standing capsule where
+	# the last ramp starts. Keep the walking surface at the original
+	# level, with a thinner steel landing over the head of the stair.
+	box(TOWER,top-.041,-3.54,5.58,.082,2.28,alloy,"metal")
 	for s in [-1.,1.]:
 		box(TOWER+3.544*s,top-.14,0.,1.564,.28,11.707,slab,"concrete")
 		box(TOWER,top-.14,5.217*s,5.622,.28,1.248,slab,"concrete")

@@ -11,6 +11,7 @@ const QUAY=preload("res://quay_patrol.gd")
 const SERVICE=preload("res://service_patrol.gd")
 var fragile=preload("res://fragile_goods.gd").new()
 var noise=preload("res://harbor_noise.gd").new()
+const Rafter=preload("res://rafter_patrol.gd")
 const Blocks=preload("res://shore_watch.gd")
 var blocks=Blocks.new()
 var fabrics={}
@@ -100,7 +101,9 @@ func spawn(index,at,actor=preload("res://infected.gd")):
 	return z
 
 func hush_voices():
-	for z in mob:z.voice.stop()
+	for z in mob:
+		z.voice.stop()
+		if z.combat.skid:z.combat.skid.stop()
 
 # Cap incidental calls only. A nearer attacker can always speak. More
 # distant voices are ducked behind the foreground instead of summing at
@@ -126,6 +129,7 @@ func valid_row(entry,kind):
 	return typeof(hp) in [TYPE_INT,TYPE_FLOAT] and is_finite(hp) and floor(hp)==hp and hp>=0 and hp<=preload("res://infected.gd").VITALS[kind]
 
 func outpost_kind(id):
+	if id in Rafter.Site.POSTS:return Rafter.Site.POSTS[id][0]
 	if id in DETAIL.POSTS:return DETAIL.POSTS[id][0]
 	if id in OUTPOSTS:return OUTPOSTS[id][0]
 	if id in PORT.WATCH:return PORT.WATCH[id][0]
@@ -142,6 +146,7 @@ func valid(d):
 		if not valid_row(data.street[i],i):return false
 	if data.has("yard") and not valid_row(data.yard,YARD_KIND):return false
 	if data.has("works") and not valid_row(data.works,0):return false
+	if not Rafter.Site.valid(data):return false
 	if not data.get("roam",{}) is Dictionary or not data.get("cuts",{}) is Dictionary:return false
 	for id in data.get("roam",{}):
 		var kind=outpost_kind(id)
@@ -166,6 +171,7 @@ func save_into(d):
 			if z.cuts!=INFECTED.INNATE[z.kind]:cuts[id]=z.cuts
 			if outpost_kind(id)>=0 and (z.hp<INFECTED.VITALS[z.kind] or z.arm or z.leg):
 				roam[id]=[z.hp,z.arm,z.leg]
+		if saved.has("released"):d.infected.released=saved.released.duplicate()
 		if not roam.is_empty():d.infected.roam=roam
 		if not cuts.is_empty():d.infected.cuts=cuts
 		# Keep the original three street rows even when the south actor is live.
@@ -200,6 +206,7 @@ func register(z,id:String):
 	if not blocks.start and z.position.distance_squared_to(g.pawn.position)>72.*72.:
 		z.model.distance_reveal()
 	if saved.get("cuts",{}).has(id):z.set_cuts(int(saved.cuts[id]))
+	elif z.combat.bridging():z.set_cuts(z.cuts)
 
 # Keep individual wounds when crossing the edge of any streaming group.
 # Never replace the saved rows of another block or reuse a dead actor.
@@ -259,6 +266,7 @@ func near_outposts():
 	DOCK.sync_dock(self)
 	QUAY.sync_shop(self)
 	blocks.step(self)
+	Rafter.patrol(self)
 	if tour:return
 	for id in OUTPOSTS:
 		if id in outposts:continue
@@ -409,6 +417,7 @@ func drill(index):
 	g.street.reset_view();g.street.restore({})
 	remains.wardrobe.sync_items({})
 	g.slots=g.play.defaults.items.duplicate()
+	g.upkeep.reset_drill()
 	g.guns.restore({});g.slots.knife="p1"
 	g.active="";g.play.exhausted=false;g.jumped=false
 	g.hp=100;g.energy=100.;g.hydration=80;g.food=80
@@ -502,7 +511,7 @@ func alert(scale:=1.):
 		if z.memory>0.:reached+=1
 	noise.mark("gun",at,reached)
 
-func hurt(source:Vector3,amount:int,cost:float,reason:String,zone:String="chest"):
+func hurt(source:Vector3,amount:int,cost:float,reason:String,zone:String="chest",attack:String=""):
 	# Creature damage only. Check again at contact in case the player
 	# boarded while a strike was winding up. Exposure still ticks in life.
 	if g.motor.seat>=0:return
@@ -528,7 +537,9 @@ func hurt(source:Vector3,amount:int,cost:float,reason:String,zone:String="chest"
 	if g.hp==0:g.identity.last_death=reason
 	fx.hurt(front.cross(Vector3.UP).dot(incoming_dir),blocked)
 	recovery=.32
-	g.notify(("格挡" if blocked else "体力不足" if braced else reason)+guard_note+"   −"+str(amount)+"   /   生命 "+str(g.hp),.85)
+	var damage=g.upkeep.strike(attack,amount,blocked,zone)
+	var note=("格挡" if blocked else "体力不足" if braced else reason)+guard_note+"   −"+str(amount)+"   /   生命 "+str(g.hp)
+	g.notify(note+("    "+damage if damage else ""),2.4 if damage else .85)
 
 func melee(limit:float):
 	var feet:Vector3=g.pawn.position
@@ -630,6 +641,7 @@ func entry(a:Vector3,b:Vector3,center:Vector3,radii:Vector3):
 	return fraction if fraction>=0. and fraction<=1. else INF
 
 func targets(z)->Array:
+	if z.combat.bridging() or z.combat.role==z.combat.Role.RAFTER:return preload("res://fever_targets.gd").volumes(z)
 	var m=z.model
 	var f=z.scale_factor
 	var flat=z.low or z.kind==5
@@ -660,12 +672,13 @@ func trace(start:Vector3,end:Vector3,skip:Dictionary={}):
 		if near!=INF:victim=bird;region="torso"
 	for z in mob:
 		if z.hp<=0 or skip.has(z.get_instance_id()):continue
-		var center=z.position+Vector3.UP*.87
+		var center=z.capsule.global_position
 		if center.distance_squared_to(Geometry3D.get_closest_point_to_segment(center,start,end))>2.56:continue
 		var a=z.to_local(start)
 		var b=z.to_local(end)
 		for t in targets(z):
-			var time=entry(a,b,z.to_local(t[1]),t[2])
+			var center_local=z.to_local(t[1])
+			var time=entry(t[4]*(a-center_local),t[4]*(b-center_local),Vector3.ZERO,t[2]) if t.size()>4 else entry(a,b,center_local,t[2])
 			if time<near:
 				near=time;victim=z;region=t[0]
 	var animal=g.region.fauna.herd.target(g,start,end,near)

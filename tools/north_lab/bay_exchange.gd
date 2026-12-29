@@ -186,7 +186,7 @@ func dress(car,garage):
 func record():
 	var rows=[]
 	for slot in installed:rows.append([slot,installed[slot].duplicate()])
-	return {"rows":rows,"extras":aux_ids.duplicate(),"racks":cases.record()}
+	return {"rows":rows,"extras":aux_ids.duplicate(),"racks":cases.record(),"curb_racks":true}
 
 func validate(garage,d,data,fitted):
 	var table=data.get("exchange",null)

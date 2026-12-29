@@ -43,13 +43,25 @@ static func counter(lot):
 static func stock_id(n:int,lot,key:String)->String:
 	return ("meds" if key=="pills" else key.left(6) if key.begins_with("fruit") else key)+"_ward_"+str(n)+"_"+lot.type
 
-static func layout(lot):
-	return Staging.new().arrange(lot,handed(lot),counter(lot),PROGRAM[lot.type][2])
+# Reserve the other shop stock first. Keeping service supplies in their
+# own save group makes an older save unambiguous even with empty shelves.
+static func cases(lot):
+	if lot.type=="watch":return ["cleaning_case"]
+	if lot.type=="ranger":return ["cleaning_case","sewing_case"]
+	if lot.type in ["hotel","hardware","aid","farm","medic","tackle"]:return ["sewing_case"]
+	return []
 
-static func loads():
+static func layout(lot,with_cases=false):
+	var goods=PROGRAM[lot.type][2]
+	if with_cases:goods=goods+cases(lot)
+	return Staging.new().arrange(lot,handed(lot),counter(lot),goods)
+
+const Cities=preload("res://city_blocks.gd")
+
+static func loads(cities=false):
 	var result={}
-	for n in Plans.DISTRICTS:
-		var plan=Plans.fetch(n)
+	for n in Cities.IDS if cities else Plans.DISTRICTS:
+		var plan=Cities.trade(n) if cities else Plans.fetch(n)
 		for lot in plan.stores:
 			var origin=plan.origin_pose()*plan.pose(lot)
 			var survey=layout(lot)
@@ -89,6 +101,8 @@ func room(parent,g,lot,glass):
 	stone=zone.surf("8e8981","concrete")
 	lamps=zone.surf("e4dbbf","",true)
 	lead=zone.surf("45443c","wood")
+	if lot.get("city",false) and lot.type=="hotel":
+		for side in [-1.,1.]:p.block(X*1.518*side+Z*(d+1.451)+U*1.221,Vector3(.184,2.679,.181),"metal")
 	var program=PROGRAM[lot.type]
 	walls(lot,glass)
 	var center=counter(lot)
@@ -147,14 +161,20 @@ func reception(at,title,kind):
 	p.box(Vector3(at.x,2.737,-d+.298),Vector3(3.706,.593,.066),lacquer)
 	p.sign_text(title,Vector3(at.x,2.741,-d+.338),.239)
 
+const Seating=preload("res://seat_map.gd")
+
+func cushion(key,at,height,yaw):
+	var holder=p.prop(key,at,height,yaw,true)
+	Seating.cloth(holder,key,height)
+
 func offices(at,kind):
-	p.prop("conference_chair",at+Vector3(.217,-TOP,-1.196),.926,-.167*s,true)
+	cushion("conference_chair",at+Vector3(.217,-TOP,-1.403),.926,PI-.167*s)
 	locker(Vector3((w-1.257)*s,0.,-d+.756),2.034)
 	p.prop("file_cabinet_large_open",Vector3((w-2.824)*s,0.,-d+.922),.919,0.)
 	var wing=Vector3(-(w-1.484)*s,.0,-d+1.368)
 	if kind=="hotel":
-		p.prop("couch_green",Vector3(-s*(w-1.277),.0,1.449),1.004,s*PI*.5)
-		p.prop("armchair_red",wing,1.088,.514*s)
+		cushion("couch_green",Vector3(-s*(w-1.277),.0,1.449),.868,s*PI*.5)
+		cushion("armchair_red",wing+Z*.245,.872,.291*s)
 		for r in range(3):
 			for c in range(4):
 				var where=Vector3(at.x+c*.407-.617,1.55+.251*r,-d+.362)
@@ -164,7 +184,7 @@ func offices(at,kind):
 		rack(wing+X*s*.892,3.1,4,true)
 		p.prop("Box_wood",wing+Z*2.82,.738,.132)
 		p.prop("Box",wing+Z*2.82+U*.741,.382,-.095,false)
-		p.prop("busstop_bench",Vector3(-s*(w-1.066),0.,1.843),.824,.0)
+		Seating.row(p,Vector3(-s*(w-1.066),0.,1.843),s*PI*.5,"waiting")
 	else:
 		locker(wing,1.961)
 		locker(wing+X*s*1.353,1.961)
@@ -178,7 +198,7 @@ func dispensary(at):
 	p.box(bench+U*.449,Vector3(1.01,.811,2.571),enamel,"metal")
 	p.box(bench+U*.922,Vector3(1.124,.159,2.684),zone.surf("819b92","cloth"))
 	p.box(bench+U*1.067-Z*.947,Vector3(.774,.142,.41),bright)
-	p.prop("busstop_bench",Vector3(-s*(w-1.061),0.,2.265),.823,.0)
+	Seating.row(p,Vector3(-s*(w-1.061),0.,2.265),s*PI*.5,"waiting")
 	p.prop("water_cooler",Vector3(-s*1.972,.0,-d+.913),1.315)
 	p.box(Vector3(.0,2.367,-d+.365),Vector3(.256,1.188,.055),lacquer)
 	p.box(Vector3(.0,2.367,-d+.366),Vector3(1.188,.256,.058),lacquer)
@@ -188,7 +208,7 @@ func table(q):
 	p.box(q+U*.392,Vector3(.213,.711,.218),ash)
 	p.box(q+U*.069,Vector3(.737,.118,.537),edge)
 	for side in [-1.,1.]:
-		p.prop("conference_chair",q+Z*(.891*side)+X*(side*.133),.916,(PI if side>0. else .0)+.125*s,true)
+		cushion("conference_chair",q+Z*(.891*side)+X*(side*.133),.916,(.0 if side>0. else PI)+.125*s)
 	p.prop("mug",q+Vector3(-.365,.851,.079),.105,-.318,false)
 
 func cafe(at,lot):

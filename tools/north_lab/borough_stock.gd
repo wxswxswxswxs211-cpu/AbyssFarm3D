@@ -5,7 +5,7 @@ extends RefCounted
 const X=Vector3.RIGHT
 const U=Vector3.UP
 const Z=Vector3.BACK
-const LONG={"hunter":.155,"lug":.279,"tool_baseball_bat":.438,"kit":.201,"paring":.106,"cleaver":.167,"folding":.115}
+const LONG={"sewing_case":.134,"cleaning_case":.192,"hunter":.155,"lug":.279,"tool_baseball_bat":.438,"kit":.201,"paring":.106,"cleaver":.167,"folding":.115}
 const GROCER=["market","grocer","farm","fruit"]
 const FOOD=["bakery","canteen","fish","bar"]
 const MEDIC=["pharmacy","aid","medic"]
@@ -103,6 +103,12 @@ func survey(lot,sign_:float,counter:Vector3):
 		for k in [-1.,1.]:spot("scale",Vector3(-s*(w-.986)+s*.162,1.0845,1.545+k*.687),X*s,.248,.7,.918)
 
 func priority(key):
+	if key=="sewing_case":
+		if role in MEDIC:return ["drawer","counter","cart"]
+		if role in TOOLS:return ["toolbox","cart","counter"]
+		if role=="hotel":return ["tea","counter","cart"]
+		return ["counter","shelf"]
+	if key=="cleaning_case":return ["counter","toolbox","cart"]
 	if role in FOOD:
 		if key in ["paring","cleaver"]:return ["counter","case"]
 		if key=="opener":return ["case","counter"]

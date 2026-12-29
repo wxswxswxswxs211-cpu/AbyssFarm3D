@@ -6,15 +6,20 @@ func run():
 		quit(2)
 		return
 	await start("lite","birth")
-	await calendar(152,944.)
-	await warp(Vector3(-.22,.04,2.08))
+	var open_air=OS.get_cmdline_user_args().has("--outdoor")
+	await calendar(152,925. if open_air else 944.)
+	await warp(Vector3(6.50,.04,-42.) if open_air else Vector3(-.22,.04,2.08))
+	var turn=.0
+	if open_air:
+		var direct=air.sun_dir.slide(Vector3.UP).normalized()
+		turn=Vector3.FORWARD.signed_angle_to(direct,Vector3.UP)-.25
 	var who=g.identity
 	var seen=[]
 	var strip=Image.create(1534,836,false,Image.FORMAT_RGB8)
 	strip.fill(Color("1d2024"))
-	who.casting.seed=873153
+	who.casting.seed=879244 if open_air else 875648
 	g.first=false
-	g.yaw=0.;g.pawn.rotation.y=0.
+	g.yaw=turn;g.pawn.rotation.y=turn
 	g.ui.hide()
 	g.pawn.show()
 	for i in 48:
@@ -31,6 +36,14 @@ func run():
 		t.check(g.portrait_stage==null and g.looks.face_mat.get_shader_parameter("east")==bool(d.origin),"direct actor "+str(key))
 		t.check(g.actor.scale==Vector3.ONE and g.rig.has_node("Stature") and d.height==179,"uniform rig "+str(key))
 		t.check(g.slots.shirt=="top" and g.slots.trousers=="legs" and g.slots.shoes=="feet","wearable starter kit "+str(key))
+		var shade=g.looks.HairStyles.tone(d.hair,d.pigment)
+		t.check(g.looks.face_mat.get_shader_parameter("iris_tone")==Color(g.looks.IRIS[d.iris]),"iris follows survivor "+str(key))
+		t.check(g.looks.face_mat.get_shader_parameter("sideburn")==shade,"sideburns match the hair "+str(key))
+		for part in [g.looks.under,g.looks.hair.get_child(d.hair)]:
+			for pass_id in 2:
+				t.check(part.get_active_material(pass_id).get_shader_parameter("fibre")==shade,"fibre "+str(key)+"/"+str(part.name)+"/"+str(pass_id))
+		if g.looks.beard.visible:
+			t.check(g.looks.beard.material_override.get_shader_parameter("pigment")==shade,"beard matches roots "+str(key))
 		g.actor.show()
 		g.anim.play("idle",0.)
 		g.anim.seek(.28,true)
@@ -48,7 +61,7 @@ func run():
 			var delta=Vector3(.204,.028,-.885) if k==0 else Vector3(.403,.15,-2.771)
 			g.cam.near=.018
 			g.cam.fov=36. if k==0 else 40.
-			g.cam.look_at_from_position(aim+delta,aim)
+			g.cam.look_at_from_position(aim+delta.rotated(Vector3.UP,turn),aim)
 			await t.wait_frames(4)
 			await RenderingServer.frame_post_draw
 			var frame_=root.get_texture().get_image()
@@ -60,5 +73,5 @@ func run():
 			crop.resize(panel_w,panel_h,Image.INTERPOLATE_LANCZOS)
 			strip.blit_rect(crop,Rect2i(0,0,panel_w,panel_h),Vector2i(10+key*(panel_w+10),10 if k==0 else 385))
 	t.check(seen.size()==4,"all four profiles represented")
-	t.check(strip.save_jpg(album+"/born_street.jpg",.965)==OK,"write visual comparison")
+	t.check(strip.save_jpg(album+("/born_outside.jpg" if open_air else "/born_street.jpg"),.965)==OK,"write visual comparison")
 	end()

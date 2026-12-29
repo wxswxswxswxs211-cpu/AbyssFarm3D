@@ -1,6 +1,7 @@
 extends RefCounted
 # Fit the load in skeleton space. The same rigid transform drives both
 # the shadow-casting prop and the view copy, with different framing.
+const Fit=preload("res://hand_contacts.gd")
 const Cradle=preload("res://cradle_fit.gd")
 const TINS=["tin0","tin3","tin6"]
 const SKEWERS=["spit","supper"]
@@ -15,9 +16,9 @@ const CRADLE_INSET={
 	"chart":.008,"MedKit_Gdt":.007,"carrier":.011,"battery":.006,
 	"motor_rad":.016,"motor_wheel":.015,"plugs":.007,
 	"fold_blue":.012,"fold_green":.012,"fold_red":.011,"fold_pants":.004,
-	"boots":.016,"sneakers":.010,"wraps":.010,"mitts":.020,
-	"venison":.014,"GasMask":.019,"watchcap":.013,"ruck":.002,
-	"jug_1":.005,"jug_2":.006
+	"boots":.0115,"sneakers":.010,"wraps":.010,"mitts":.020,
+	"venison":.014,"GasMask":.0145,"watchcap":.010,"ruck":.005,
+	"jug_1":.005,"jug_2":.006,"bike_case":.0165
 }
 const CARTONS=["nw_tabs","a_box","e_box","b_box","ammo9","buck12","bird12","slug12","patch_case"]
 const ORCHARD=["apple","pear","prune","plum"]
@@ -56,22 +57,45 @@ static func handle(seconds:float,swing:float)->Transform3D:
 
 # The cylindrical axis is always the vessel's up vector.
 # A wide tin sits on the ball of the thumb, not around the knuckles.
-func seat(rig,sk,s,centre,along,normal,depth,close):
+const Shapes=preload("res://grasp_shapes.gd")
+const RADIUS={
+	"tin0":61.,"tin3":61.,"tin6":61.,"supper":20.,"spit":20.,
+	"pet":42.,"glass":39.,"soda":32.,"soda_pine":32.,"Flashlight":26.
+}
+var section=[]
+var clearance=.0
+
+func seat(rig,sk,s,centre,along,normal,assist=false):
 	var forward=normal.slide(along).normalized()
 	if forward.is_zero_approx():forward=rig.perpendicular(along)
-	var wrist=centre-forward*(.039 if close else .067)
-	wrist-=along*.017
-	var inward=forward.cross(along*s).normalized()
-	wrist-=inward*depth
-	var delta=rig.reach_shift(sk,s,wrist)
-	return [wrist,delta,forward]
+	var grip=Fit.section(Fit.HELD,"open_can",Shapes.SHAPES.thin) if assist else section
+	var wrist=rig.digits.select(s,grip)
+	if not assist:wrist.x-=clearance*s
+	var pose=Fit.settle(Cradle.aim_axes(along,forward),grip,s)
+	var goal=centre-pose*wrist
+	return [goal,rig.reach_shift(sk,s,goal),pose]
 
-func fix(rig,sk,s,goal,aim,along,dir,wide):
+func fix(rig,sk,s,target,nudge):
+	var aim=target[0]+nudge
 	var result=rig.wrist(sk,s,aim)
-	var error=result.origin.distance_to(aim)
-	rig.close_palm(sk,s,goal,along,dir,true,wide)
-	rig.sleeve_roll(sk,s)
-	return error
+	Cradle.orient(sk,s,target[2])
+	return result.origin.distance_to(aim)
+
+func fit_load(key,radius,depth,wide):
+	var shape=Shapes.SHAPES
+	if key in RADIUS:return Shapes.round_grip(RADIUS[key])
+	if key=="flask":return shape.bottle
+	if key in ORCHARD:return Shapes.round_grip(clampf(radius,20.,52.))
+	if key in ["lighter","flip"]:return shape.lamp
+	if key in ["opener","scissors"]:return shape.thin
+	if key.begins_with("quiet_") or key=="PillBottle_Gdt":return Shapes.round_grip(radius)
+	if not wide and radius<15.:return shape.thin
+	if key in ["m_drum","m_vaiga","m_link","m_belt"]:return shape.largebox
+	if key=="m_bizon":return shape.cell
+	if key in CARTONS or key.begins_with("carton_"):return shape.block
+	if depth>.059:return shape.block
+	if depth>.036:return shape.mag
+	return shape.clip if wide else shape.small
 
 func prepare(g,display,fp,shoulder,box,transient):
 	var id=g.carry if transient else g.active
@@ -86,7 +110,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 	var rotation=Basis.IDENTITY
 	var normal=FORWARD
 	var along=UP
-	var spine=(key=="mag9" or key.begins_with("m_")) and key not in ["m_drum","m_vaiga","m_belt","m_link","m_bizon"]
+	var spine=(key in ["mag9","a_mag","b_mag","e_mag"] or key.begins_with("m_")) and key not in ["m_drum","m_vaiga","m_belt","m_link","m_bizon"]
 	var is_tin=key in TINS
 	var is_skewer=key in SKEWERS
 	large_round=is_tin
@@ -100,6 +124,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 	var radial=.5*size.x
 	var depth=clampf(radial,.011,.066)
 	var plane=box.get_center()
+	clearance=.0
 	var palm=Vector3.ZERO
 	var left=Vector3.ZERO
 	var support_dir=FORWARD
@@ -121,7 +146,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 			half=.090
 		elif key in ["motor_block","v6","v8","v12"]:
 			plane.x=0.
-			half=.140
+			half=.136 if key=="v12" else .1375 if key=="motor_block" else .140
 		var footing=clampf(size.z*.5,.052,.208)
 		if key=="ruck":footing=.119 # hands reach the side pouches, clear of the straps
 		centre=shoulder+Vector3(.0,-.077 if fp else -.171,.387+minf(.096,footing*.53))
@@ -148,7 +173,8 @@ func prepare(g,display,fp,shoulder,box,transient):
 			# Rotate the label towards the carrier. The hands land on
 			# the waist sash or ear line, clear of the chest pouch and peak.
 			rest=Vector3(.219,-.123,-.021) if vest else Vector3(.5*size.x-.012,-.012,.0)
-			if key=="ng_fire":rest+=Vector3(-.008,.064,-.029)
+			if key=="ng_steel":rest.x-=.0135
+			if key=="ng_fire":rest+=Vector3(-.0235,.064,-.029)
 			if key=="ng_riot":rest+=Vector3(-.004,.025,.016)
 			if key=="ng_cross":rest+=Vector3(.0,.009,.032)
 		if key=="GasMask":rest+=Vector3(0.,.070,.100)
@@ -156,7 +182,8 @@ func prepare(g,display,fp,shoulder,box,transient):
 		left=frame*rest
 		along=frame.y;left_axis=along
 		normal=frame.z;support_dir=normal
-		depth=.031
+		section=Shapes.SHAPES.flat
+		clearance=.0065
 		wide=true
 	elif is_skewer:
 		# Approach the mouth from the side. This keeps the full stick
@@ -168,7 +195,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 		rotation=Basis(edge,along,edge.cross(along))
 		depth=.022
 		normal=FORWARD.lerp(UP,.58*lift)
-		palm=-normal.slide(along).normalized().cross(-along)*.018
+		section=Shapes.round_grip(RADIUS[key])
 		plane.y=.659
 		var mouth=Vector3(-.065,1.407,.058) if fp else shoulder+Vector3(-.047,.155,.239)
 		centre=centre.lerp(mouth-along*.245,lift)
@@ -180,7 +207,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 		if key in ORCHARD:
 			wide=true
 			depth=radial+.002
-		elif key=="mag9" or key.begins_with("m_"):
+		elif spine or key.begins_with("m_"):
 			# Loose magazines use their side panels. Keep the long spines
 			# out of the sleeve and make space for a drum or belt case.
 			wide=true
@@ -222,17 +249,11 @@ func prepare(g,display,fp,shoulder,box,transient):
 			if key.begins_with("quiet_"):
 				wide=true
 				depth=radial
-			elif key in ["e_mag","a_mag","b_mag"]:
-				# The spines of the three larger magazines are angled or
-				# ribbed. Hold them by the outer flat, clear of the wrist.
-				depth=radial+{"e_mag":.036,"a_mag":.052,"b_mag":.053}[key]
-				wide=true
 			elif key in ["lighter","flip"]:
 				# The open lid is part of the silhouette, not the handle.
 				# Keep the lighter wheel above the thumb even with a glove.
-				plane.x=-.004 if key=="flip" else 0.
-				plane.y=-.022 if key=="flip" else -.016
-				plane.z=.014 if key=="flip" else .022
+				plane=box.get_center()
+				plane.y=box.position.y+size.y*(.327 if key=="flip" else .39)
 				depth=.022 if key=="flip" else .026
 		elif key in BOTTLES:
 			centre.y-=.025
@@ -272,7 +293,6 @@ func prepare(g,display,fp,shoulder,box,transient):
 			left=opener*Vector3(.095,0.,0.)-plane
 			left_axis=-opener.basis.x
 			support_dir=(UP+.58*FORWARD).normalized()
-			left-=support_dir.slide(left_axis).normalized().cross(-left_axis)*.014
 		elif action=="fill":
 			lift=blend(phase,.012,.24,.793,.975)
 			var under=shoulder+Vector3(-.116,-.231,.404)
@@ -327,10 +347,14 @@ func prepare(g,display,fp,shoulder,box,transient):
 		if key=="Flashlight":
 			normal=UP
 			wide=true
-		var tangent=normal.slide(along).normalized()
-		var inward=tangent.cross(along*side).normalized()
-		palm=-inward*(maxf(.0,depth-.006) if wide else depth*1.08)
-		depth=.022
+		section=fit_load(key,radial*1000.,depth,wide)
+		if key not in RADIUS and key not in ORCHARD and key not in ["flask","lighter","flip","opener","scissors"] and not key.begins_with("quiet_"):
+			clearance=depth+.018-section[0].x*.001
+	if key in Fit.LOOSE and not pair and key not in Cradle.TYPE:
+		section=Fit.section(Fit.HELD,key,section)
+		clearance=0.
+		normal=-rotation.y if spine else rotation.z
+		if key in ["m_drum","m_vaiga","m_belt","m_link"]:plane.z-=.035
 	if key in Cradle.TYPE:plane=Cradle.seat(key,plane,size,box)
 	anchor=plane
 	axis=along
@@ -345,7 +369,11 @@ func serve(rig,sk,pose,shoulder,key,centre):
 	# model space. Move the item with the wrist if the arm reaches its
 	# extension limit. HandedPose reflects the complete solution last.
 	var grip=Cradle.aim_axes(pose.basis.y,-pose.basis.z)
-	var wrist=centre-grip*(Cradle.SOCKET[cut]*.001)
+	var shape=Shapes.SHAPES
+	var grip_form=[[],shape.thin,shape.light,shape.cup,shape.lime,shape.page,shape.gear][cut]
+	grip_form=Fit.section(Fit.HELD,key,grip_form)
+	grip=Fit.settle(grip,grip_form,-1)
+	var wrist=centre-grip*rig.digits.select(-1,grip_form)
 	var nudge=rig.reach_shift(sk,-1,wrist)
 	var reached=rig.wrist(sk,-1,wrist+nudge)
 	Cradle.orient(sk,-1,grip)
@@ -376,19 +404,19 @@ func solve(rig,sk,prop,transient):
 		return
 	var main:Vector3=centre+pose.palm
 	var second:Vector3=centre+pose.other
-	var a=seat(rig,sk,side,main,axis,pose.forward,pose.depth,not pose.wide)
+	var a=seat(rig,sk,side,main,axis,pose.forward)
 	var b
 	var nudge:Vector3=a[1]
 	if pair:
-		b=seat(rig,sk,-side,second,pose.other_axis,pose.other_dir,.022 if pose.opening else pose.depth,pose.opening)
+		b=seat(rig,sk,-side,second,pose.other_axis,pose.other_dir,pose.opening)
 		for j in 2:
 			nudge+=rig.reach_shift(sk,-side,b[0]+nudge)
 			nudge+=rig.reach_shift(sk,side,a[0]+nudge)
 	main+=nudge;second+=nudge
-	rig.primary_error=fix(rig,sk,side,main,a[0]+nudge,axis,a[2],pose.wide)
+	rig.primary_error=fix(rig,sk,side,a,nudge)
 	rig.support_error=0.
 	if pair:
-		rig.support_error=fix(rig,sk,-side,second,b[0]+nudge,pose.other_axis,b[2],not pose.opening)
+		rig.support_error=fix(rig,sk,-side,b,nudge)
 	elif fp and g.lock!="fill":
 		# A second hand from a transient two-handed clip should not hang
 		# in front of the lens after switching back to a small item.

@@ -10,6 +10,13 @@ const SHOWROOM=["watch_sedan","watch_sales","watch_bike","watch_show"]
 const MAX_WEST=26
 const MAP=preload("res://port_layout.gd")
 const CITY={
+	"bridge_mall":[5,Vector2(4.7,8.19),Vector2(15.3,8.19)],
+	"bridge_arcade":[5,Vector2(-106.8,-8.41),Vector2(-118.8,-8.41)],
+	"bridge_transit":[5,Vector2(328.1,-9.6),Vector2(339.2,-9.6)],
+	# The bandstand, the theatre tram stop and the old coach route.
+	"mirth_bandstand":[0,Vector2(-67.4,8.5),Vector2(-56.8,8.5)],
+	"mirth_balcony":[1,Vector2(73.,8.13),Vector2(83.,8.13)],
+	"mirth_transfer":[1,Vector2(352.8,7.78),Vector2(342.5,7.78)],
 	# Police and fire station
 	"watch_records":[3,Vector2(-52.82,32.54),Vector2(-50.76,32.54)],
 	"watch_bay":[0,Vector2(-84.,24.8),Vector2(-84.,29.33)],
@@ -38,6 +45,7 @@ const CITY={
 	"watch_cross":[5,Vector2(387.4,7.5),Vector2(372.5,7.5)]
 }
 const DEPOT={
+	"mirth_assembly":[0,Vector2(444.,-59.6),Vector2(444.,-49.6)],
 	"watch_lift":[4,Vector2(407.6,-51.704),Vector2(416.33,-51.704)],
 	"watch_racks":[3,Vector2(433.5,-49.32),Vector2(433.5,-42.16)],
 	"watch_meadow":[0,Vector2(416.26,-24.2),Vector2(422.31,-24.2)],

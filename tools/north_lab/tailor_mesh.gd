@@ -2,6 +2,7 @@ extends "res://field_mesh.gd"
 # The millimetre measurements include partly folded sleeves, pockets,
 # ribbing and soles. Keep the contact edges and shelf heights stable.
 const TOPS=["fold_blue","fold_green","fold_red","fold_pants"]
+const Palette=preload("res://starter_palette.gd")
 const PAIR=["boots","sneakers","wraps"]
 const STOCK=TOPS+PAIR+["mitts","watchcap","ruck","GasMask"]
 
@@ -11,12 +12,14 @@ const EXTRA=["fold_tee","fold_winter","mitt_linen"]
 const GOODS=STOCK+EXTRA
 static func artwork(id,kind):
 	if id=="shirt":return "fold_tee"
-	if id=="winter_pants":return "fold_winter"
+	if id=="winter_pants" or (kind=="fold_pants" and id.begins_with("wear_")):return "fold_winter"
 	if kind=="mitts" and id!="glove":return "mitt_linen"
 	return kind
 
 static func sync(g):
 	var source=g.zone.materials
+	if source.has_meta(Palette.ORIGINAL):
+		Palette.dye_canvas(source.get_meta(Palette.ORIGINAL),Palette.shoe_id(g.identity.style) if g.identity.fitted else 0)
 	var variant=int(g.looks.profile().shirt)
 	for key in ["fold_tee","fold_pants"]:
 		if not source.has_meta(key):continue

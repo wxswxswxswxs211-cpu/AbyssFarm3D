@@ -91,10 +91,12 @@ func run():
 	g.ui.redraw_bag()
 	t.check(not g.ui.cells.wear0.visible and g.ui.worn_count.text=="已取空","clothing empty")
 	t.check(g.kit.protective_hands(mitt) and g.kit.hand_dye(mitt)=="443e2c","issued gloves use dark hide")
-	var arms=g.guns.arms_palette.materials
-	t.check(not arms.is_empty(),"first-person sleeve materials ready")
-	for mat in arms:
-		t.check(mat.get_shader_parameter("woodland") and not mat.get_shader_parameter("linen") and mat.get_shader_parameter("glove").is_equal_approx(Color("443e2c")),"first person sleeve and glove agree")
+	var arms=g.guns.arms_palette
+	t.check(arms.sleeves.size()==2 and arms.materials.size()==2,"paired first-person and field arm materials ready")
+	for sleeve in arms.sleeves:
+		t.check(sleeve.get_shader_parameter("duty")==8 and sleeve.get_shader_parameter("limb_kind")==2,"woodland pattern carried through both cuffs")
+	for mat in arms.materials:
+		t.check(mat.get_shader_parameter("limb_kind")==3 and mat.get_shader_parameter("wrapped_palm") and mat.get_shader_parameter("base").is_equal_approx(Color("443e2c")),"recovered hide on both articulated hands")
 	for tier in [2,1,0]:
 		fit.show_level(tier)
 		var foot=fit.gear.socks
@@ -125,13 +127,50 @@ func run():
 	t.check(factory.defend(g,"face",14)==[14,""] and factory.strength(g,helm)==head_left,"open face on recovered helmet")
 	t.check(guard_slot==factory.condition and not factory.condition.has(vest),"factory stock and recovered ledger isolated")
 	g.kit.soles[shoes]=47.;g.kit.wet[shirt]=39.;g.kit.wet[vest]=43.
+	var care=g.upkeep
+	for id in [shirt,trouser,mitt,shoes]:
+		t.check(care.tracked(id) and care.fabric[id]==closet.catalog[id].slot,"cloth durability follows "+id)
+	t.check(not care.tracked(vest) and not care.tracked(helm),"salvaged armor has only one ledger")
+	var wear=care.value(shirt)
+	care.damage(shirt,wear-23.5)
+	t.check(care.grade(shirt)==care.SERIOUS and "严重损坏" in g.ui.item_hint(shirt),"issued shirt in condition strip")
 	var data=save_state()
 	t.check(e.valid(data) and g.street.valid(data) and g.play.load_state(data),"valid player kit")
 	t.check(load_copy(earlier) and g.WORLD.size()==baseline and not g.slots.has(helm) and not g.kit.home.has(shoes),"load pre-transfer save")
+	t.check(not care.tracked(shirt) and not care.tracked(shoes) and not care.health.has(shirt),"release wear on earlier save")
+	var forged=data.duplicate(true)
+	forged.upkeep.points.erase(shirt)
+	t.check(not g.play.load_state(forged) and not care.tracked(shirt),"no missing transferred health")
+	forged=data.duplicate(true)
+	forged.upkeep.points[vest]=35.
+	t.check(not g.play.load_state(forged),"no duplicate plate durability")
+	forged=data.duplicate(true)
+	forged.upkeep.points[trouser]=0.
+	t.check(not g.play.load_state(forged),"cannot load ruined trousers in use")
+	var previous=data.duplicate(true)
+	previous.erase("upkeep")
+	for id in care.kits.items:
+		previous.items.erase(id)
+		previous.scene.drops.erase(id)
+	t.check(load_copy(previous) and care.value(shirt)==100. and care.value(shoes)==47.,"old transferred kit and soles migrate")
 	if not load_copy(data):
 		t.check(false,"reload collected suit");end();return
 	e.populate();loot.tick(e,.32)
 	t.check(g.WORLD.size()==baseline+6 and g.kit.equipped("vest")==vest and g.kit.soles[shoes]==47. and g.kit.wet[shirt]==39. and g.kit.wet[vest]==43.,"rebuild physical gear only once")
+	t.check(care.value(shirt)==23.5 and care.value(shoes)==47.,"incoming wear precisely restored")
+	var spool="mend_desk"
+	var place=g.bag_slot()
+	t.check(place!="","free slot for repair")
+	if place:
+		g.slots[spool]=place
+		g.refresh()
+		var charges=care.kits.charges[spool]
+		t.check(care.service(spool,shirt) and care.value(shirt)==60. and care.kits.charges[spool]==charges-1,"repair issued fabric")
+		t.check(not care.service(spool,helm) and care.kits.charges[spool]==charges-1,"no stitching a collected helmet")
+		care.damage(shirt,99.)
+		t.check(care.dead(shirt) and not g.kit.equipped("top") and not g.fits(shirt,"top"),"broken issued coat cannot remain on body")
+		t.check(load_copy(data),"rewind isolated shirt check")
+		e.populate();loot.tick(e,.32)
 	t.check(loot.protection.wear[ID][0]==carry[0] and g.rig.has_node("Salvage_head"),"condition on reload")
 	t.check(loot.subject(ID)!=null and loot.subject(ID).fit.gear.taken==123 and closet.remaining(ID).is_empty(),"stripped after re-entry")
 	g.pawn.position+=Vector3.RIGHT*62.;loot.tick(e,.33)

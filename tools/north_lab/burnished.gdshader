@@ -10,6 +10,9 @@ uniform sampler2D insignia : filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D cartons : source_color, filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D stamps : filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float polish : hint_range(0.0,1.0) = 0.0;
+// Abrasion and grain offset belong to a specific item, never to the
+// shared model. A fresh piece uses exactly the original finish.
+instance uniform vec2 field_age=vec2(0.);
 varying vec3 local;
 varying vec3 dye;
 varying vec3 cut;
@@ -160,6 +163,63 @@ void fragment(){
 		bump+=sin(lines.yx)*.44*fade;
 		rough-=ridges*fade*.135;
 		depth=.237;
+	}
+	// High spots on bluing take a polish. Moisture sits in sheltered
+	// places. The same mask lifts lacquer and raises exposed wood fibre.
+	if(field_age.x>.001 && !embossed && cell!=11. && cell!=18.){
+		float age=field_age.x;
+		vec2 drift=vec2(field_age.y,.36+field_age.y*.831);
+		vec4 broad=texture(field,step_uv*1.79+drift);
+		vec4 flake=texture(field,uv*vec2(.0213,.0338)+drift.yx);
+		float scored=max(scars,broad.a*.93);
+		float salt=.57*broad.b+.28*flake.g+.15*line.r;
+		float grain=smoothstep(.462,.626,salt);
+		float depth_mask=smoothstep(.6-age*.134,.691-age*.112,salt);
+		float exposed=smoothstep(.28,.92,concavity);
+		float touch=clamp(pow(edge,.83)*.84+scored*.81+.233*depth_mask,.0,1.)*exposed;
+		float rub=age*touch*(.27+.73*grain);
+		float loss=age*age*depth_mask;
+		// Short interrupted scores, never an all-over field of white noise.
+		// Millimetres along the tool path keep a constant scale on each part.
+		vec2 local_mm=vec2(dot(uv,vec2(.938,.347)),dot(uv,vec2(-.347,.938)));
+		local_mm+=drift*91.;
+		vec2 block=floor(local_mm/vec2(42.,28.));
+		vec2 line_pos=mod(local_mm,vec2(42.,28.))-vec2(21.,14.);
+		vec3 salt_hash=fract(block.xyx*vec3(.1824,.2367,.2553)+drift.xyx);
+		salt_hash+=dot(salt_hash,salt_hash.yzx+37.93);
+		vec2 mark=fract((salt_hash.xy+salt_hash.zz)*salt_hash.yx);
+		float px=clamp(length(fwidth(local_mm))*.57,.079,2.4);
+		float line_mm=abs(line_pos.y+(mark.x-.5)*(10.+.44*line_pos.x)+.123*sin(1.21*line_pos.x));
+		float cut_mark=1.-smoothstep(.047,.215+px,line_mm);
+		cut_mark*=1.-smoothstep(2.+7.*mark.y,7.+12.*mark.y,abs(line_pos.x));
+		cut_mark*=smoothstep(.27,.82,mark.x)*smoothstep(.337,.649,broad.g+.16*flake.b);
+		cut_mark*=age*(1.-smoothstep(.19,.857,px));
+		rub=clamp(rub+cut_mark*.83,0.,1.);
+		bump.y+=cut_mark*.77;
+		if(blacksmith){
+			float patina=loss*(.69-.52*touch)*(.42+.58*grain);
+			vec3 carbon=albedo*vec3(.492,.375,.331)+vec3(.018,.011,.005);
+			vec3 temper=mix(carbon,vec3(.103,.045,.018),smoothstep(.53,.67,flake.b));
+			albedo=mix(albedo,temper,patina);
+			float dim=1.-smoothstep(.08,.31,bright);
+			vec3 high=mix(vec3(.348,.334,.327),vec3(.246,.26,.263),dim);
+			float polished=clamp(rub*.91+.123*loss*touch,0.,1.);
+			albedo=mix(albedo,high,polished);
+			rough=mix(rough,.76,patina);
+			rough=mix(rough,.297,rub);
+			steel=mix(steel,.11,patina*.89);
+			steel=mix(steel,.711,rub);
+			bump+=vec2(flake.g-.5,flake.b-.5)*patina*.71;
+		}else if(is_wood){
+			float chips=clamp(rub*1.27+loss*(.23+scored*.51),.0,1.);
+			vec3 fibres=vec3(.313,.177,.087)*(.58+.87*line.r);
+			albedo=mix(albedo,fibres,chips*.849);
+			rough=mix(rough,.817,chips);
+			bump.y+=chips*(line.r-.5)*.71;
+		}else{
+			albedo=mix(albedo,albedo*.87+vec3(.074,.063,.049),rub*.91);
+			rough=mix(rough,.374,clamp(rub+loss*.33,.0,1.));
+		}
 	}
 	// Retain a very small diffuse floor in closed recesses.
 	float shadow=clamp(.166+.92*pow(concavity,1.16),.164,1.035);

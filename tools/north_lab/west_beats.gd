@@ -48,6 +48,13 @@ static func build():
 		if absf(z)<19.:continue
 		var a=Vector2(z*(.2 if z<0. else .3125),z)
 		line("slope_%d"%i,CIVIL[(i*5+7)%16],a,a+Vector2(2.5,11.75))
+	line("bridge_tunnel",5,Vector2(-193.,-182.72),Vector2(-205.,-182.72))
+	line("bridge_music",5,Vector2(173.,84.58),Vector2(186.,84.58))
+	line("bridge_hill",5,Vector2(73.,180.16),Vector2(62.,180.16))
+	line("mirth_lobby",1,Vector2(-89.,-88.63),Vector2(-77.,-88.63))
+	line("mirth_matinee",0,Vector2(70.,-97.63),Vector2(82.,-97.63))
+	line("mirth_outlet",0,Vector2(201.,4.8),Vector2(188.,4.8))
+	line("mirth_steps",1,Vector2(-151.,85.2),Vector2(-169.,85.2))
 	line("registry",3,Vector2(73.33,-77.91),Vector2(73.33,-71.25),1.036)
 	line("files",4,Vector2(63.99,-74.22),Vector2(67.04,-74.22),1.036)
 	line("steps",0,Vector2(67.23,-56.72),Vector2(75.32,-56.72))

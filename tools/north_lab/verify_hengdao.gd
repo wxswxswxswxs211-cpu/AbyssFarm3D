@@ -119,7 +119,11 @@ func poses():
 	var blade=g.drops[KEY].find_children("*","MeshInstance3D",true,false)[0].mesh
 	var faces=blade.surface_get_array_index_len(0)/3
 	print("STEEL ",faces," tris")
-	t.check(faces>90 and faces<625 and blade.get_surface_count()==1,"single indexed material")
+	# The loft now uses the detailed blade from the item pipeline. Keep
+	# the original distant budget, and verify all five authored levels.
+	var levels=blade.get_meta("counts",[])
+	t.check(faces==3720 and blade.get_surface_count()==1,"single indexed material")
+	t.check(levels==[faces,1841,829,375,171] and levels[-1]<625,"full steel through the two distant cuts")
 	for item in [g.pov_prop,g.hand_prop]:
 		t.check(blade==item.find_children("*","MeshInstance3D",true,false)[0].mesh,"same geometry on both rigs")
 	t.check(g.play.sword() and g.play.blade() and g.street.weapon(KEY),"weapon registration")
@@ -199,14 +203,19 @@ func reload():
 	d.wayside=groups.find(Cabin.STOCK)
 	for group in groups.slice(d.wayside):
 		for id in group:
-			for k in [d.items,d.scene.drops,d.opened,d.loads]:k.erase(id)
+			# Later village stores also track the age of their produce.
+			# No part of those groups is present in a pre-loft save.
+			for k in [d.items,d.scene.drops,d.opened,d.loads,d.wild.ages,d.wild.clocks]:k.erase(id)
 	d.active=""
 	d.quick=["","","","",""]
 	d.p=[A.x+4.214,A.y+.024,A.z]
 	var file=FileAccess.open(old,FileAccess.WRITE)
 	var bytes=JSON.stringify(d)
 	file.store_string(bytes);file.close()
-	g.restore(old)
+	var partial=d.duplicate(true)
+	partial.wild.ages["fruit0_ward_20_bakery"]=.0
+	t.check(not preload("res://wayside.gd").adapt(partial),"no partial later shop record")
+	t.check(g.restore(old),"pre-loft save accepted")
 	t.check(g.region.ranger.heat==.0 and not g.region.ranger.stove.on,"cold stove in earlier save")
 	t.check(not Cabin.BOUNDS.has_point(R.xz(g.pawn.position)) and A.distance_to(g.pawn.position)<19.,"old location not inside wall "+str(g.pawn.position-A))
 	t.check(g.slots[KEY]=="world" and g.drops[KEY].position.distance_to(A+Cabin.CASE)<.01 and g.drops[KEY].visible,"legacy has one sword")

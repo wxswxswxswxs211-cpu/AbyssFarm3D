@@ -1,0 +1,9 @@
+TISHINA North Coast | survivor foley
+
+cold_f0..2.ogg, cold_m0..2.ogg, feverish_f0..1.ogg, feverish_m0..1.ogg
+Original nonverbal performances generated for this project with Sound.
+No sampled game audio, words or backing track. Edited into isolated
+one-shots, DC removed, heads and tails faded, level matched and encoded
+as 48 kHz mono Vorbis. Use through the steps bus. Suffixes f/m select
+the current survivor. Cough variants include a short cough, a pair and
+a longer throat-clear. A preceding vocalisation never determines damage.

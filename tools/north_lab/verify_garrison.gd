@@ -79,14 +79,14 @@ func compatibility():
 	var file="user://garrison_compatibility.json"
 	t.check(g.store_game(file),"save patrol inventory")
 	var data=JSON.parse_string(FileAccess.get_file_as_string(file))
-	t.check(data.pockets==2 and g.street.valid(data.duplicate(true)),"JSON patrol version")
+	t.check(data.pockets==e.remains.EDITION and g.street.valid(data.duplicate(true)),"JSON patrol version")
 	var prior=data.duplicate(true)
 	prior.pockets=1
 	prior.infected.erase("roam")
 	var count=0
 	for key in e.remains.reserved:
 		var id=e.remains.reserved[key][0]
-		if Duty.garrison(id):
+		if e.remains.first_edition(id)>1:
 			prior.items.erase(key)
 			prior.guns[2].packs.erase(key)
 			prior.clothes.wet.erase(key)

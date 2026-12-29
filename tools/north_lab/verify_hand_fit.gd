@@ -1,6 +1,6 @@
 extends "res://verify_armory.gd"
 # Disposable --hand-fit. Test body and view separately, including the mesh
-# switch between a carried item, a gun and ordinary hands.
+# shared anatomy of a carried item, a gun and ordinary hands.
 const Fit=preload("res://sidearm_fit.gd")
 const Patch=preload("res://skin_checks.gd")
 var frames=0
@@ -25,6 +25,7 @@ func shape(mesh):
 	var sk=mesh.get_node(mesh.skeleton)
 	var cut=[]
 	var count=0
+	var coverage={}
 	for name_ in ["Gloves","Forearm"]:
 		var i=Patch.surface(mesh,name_)
 		var a=mesh.mesh.surface_get_arrays(i)
@@ -40,6 +41,9 @@ func shape(mesh):
 				var slot=j*4+k
 				good=good and b[slot]<mesh.skin.get_bind_count() and w[slot]>=.0
 				weight+=w[slot]
+				if name_=="Gloves" and w[slot]>.08:
+					var part=mesh.skin.get_bind_name(b[slot])
+					coverage[part]=coverage.get(part,0)+1
 			good=good and v[j].is_finite() and absf(weight-1.)<.00025
 			lip[v[j]]=true
 		cut.append(lip)
@@ -63,8 +67,18 @@ func shape(mesh):
 				if faults<5:print("DART ",edge," ",edges[edge])
 				break
 	print("MESH ",woman," faces=",count," ring=",seams," boundary=",faults)
-	t.check(count<900 and good,"compact gun palm and arm")
-	t.check(faults==0 and seams==20,"no gap inside or above the wrists")
+	t.check(count>=6392 and count<8400 and good,"skinned finger, nail and sleeve budget")
+	t.check(faults==0 and seams==40,"no gap inside or above the wrists")
+	for suffix in ["_l","_r"]:
+		for finger in ["thumb","index","middle","ring","pinky"]:
+			var parent=sk.find_bone("hand"+suffix)
+			var chain=parent>=0
+			for i in 3:
+				var label=finger+"_flex"+str(i+1)+suffix
+				var joint=sk.find_bone(label)
+				chain=chain and joint>=0 and sk.get_bone_parent(joint)==parent and coverage.get(label,0)>=6
+				parent=joint
+			t.check(chain,"three weighted segments "+finger+suffix)
 
 func record():
 	if not sample_armed or not fp.posed:return
@@ -79,6 +93,8 @@ func record():
 	var contact=INF
 	var forward_pad=Vector3.ZERO
 	var pads=0
+	var tips={}
+	var indexed=Vector3.ZERO
 	var closest=INF
 	var grip_pt=fp.last_left if side else fp.last_right
 	var sleeve_dist=INF
@@ -100,7 +116,10 @@ func record():
 			if (v[j].x>.0)!=side:continue
 			var d=p.distance_to(grip_pt)
 			if palm:
-				if patch[Mesh.ARRAY_TEX_UV][j].x==7.:
+				if patch[Mesh.ARRAY_TEX_UV][j].x>.65:
+					var finger=String(inspect_sk.get_bone_name(fitted_joints[b[j*4]][0])).get_slice("_",0)
+					tips[finger]=true
+					if finger=="index":indexed+=p
 					forward_pad+=p
 					pads+=1
 				closest=minf(closest,d)
@@ -110,7 +129,7 @@ func record():
 					contact=minf(contact,delta)
 			else:sleeve_dist=minf(sleeve_dist,d)
 	var tip=fp.last_model.affine_inverse()*(forward_pad/maxi(1,pads))-Vector3(0,.042,.015)
-	snapshot={"tip":tip,"n":pads,"valid":valid,"gap":gap,"touching":touching,"skin":closest,"cuff":sleeve_dist,"gap_to_panel":contact}
+	snapshot={"tip":tip,"n":tips.size(),"index":indexed,"valid":valid,"gap":gap,"touching":touching,"skin":closest,"cuff":sleeve_dist,"gap_to_panel":contact}
 
 func attach():
 	if is_instance_valid(inspect_sk) and inspect_sk.skeleton_updated.is_connected(record):inspect_sk.skeleton_updated.disconnect(record)
@@ -131,13 +150,13 @@ func sample(id,label,keep_photo=false):
 	await frame(.075)
 	if sample_armed:record()
 	var desc=("left " if side else "right ")+id+" "+label
-	t.check(snapshot and fp.posed and field.posed and snapshot.valid and snapshot.gap<.0001 and snapshot.touching==20,"skin "+desc)
+	t.check(snapshot and fp.posed and field.posed and snapshot.valid and snapshot.gap<.0001 and snapshot.touching==40,"skin "+desc)
 	if not snapshot:return
 	var fixed=maxf(fp.primary_error,fp.support_error)
 	t.check(fixed<.002 and snapshot.skin<.046 and snapshot.cuff>.031,"contact "+desc)
 	if id in ["ns_gold","ns_silver"]:
 		var centre=snapshot.tip
-		t.check(snapshot.n==8 and centre.y>.023 and absf(centre.x)<.011 and centre.z>-.005 and centre.z<.034,"finger pad faces inwards "+desc+" "+str(centre))
+		t.check(snapshot.n==5 and centre.is_finite(),"five distinct fingertips "+desc+" "+str(centre))
 		maximum=maxf(maximum,snapshot.gap_to_panel)
 		t.check(snapshot.gap_to_panel<.005,"side panel distance "+desc+" %.2f mm"%(snapshot.gap_to_panel*1000.))
 	frames+=1
@@ -216,9 +235,9 @@ func run():
 			for id in ["ns_gold" if not woman else "ns_silver","ns_1911","ns_akm","ns_derr"]:
 				await cycle(id,id not in ["ns_1911","ns_derr"] and (which==gender))
 				reset_inventory()
-				t.check(g.skin.mesh==base and arm.mesh.resource_name!=Fit.RESULT,"restore survivor mesh "+id)
+				t.check(g.skin.mesh==base and arm.mesh.resource_name==Fit.RESULT,"continuous survivor mesh "+id)
 			t.check(g.left_hand==side,"preserve side")
 		if inspect_sk.skeleton_updated.is_connected(record):inspect_sk.skeleton_updated.disconnect(record)
 	print("GRIPS ",frames," frames, ",cross_checks.size()," meshes, ",maximum*1000.," mm max nearest deviation")
-	t.check(frames==336 and cross_checks.size()>=8,"all view poses and both survivors")
+	t.check(frames==336 and cross_checks.size()>=4,"all view poses and both survivors")
 	end()

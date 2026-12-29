@@ -60,7 +60,7 @@ func road(g,car):
 	var ice=clampf(g.region.wet_road(g),0.,1.)
 	depth=smoothstep(.035,.28,g.region.powder(g))
 	var wet=clampf(shift.wetness,0.,1.)
-	var rough=not (g.terrain.road(p) or g.region.works.paved(p) or g.region.west.layout.paved(p) or ROAD.PORT.side_road(p) or g.region.airport.paved(p) or g.region.railway.terminal.paved(p) or g.region.port.square.PAVED.has_point(Vector2(p.x,p.z)) or ROAD.road_gap(p.x,p.z)<ROAD.HALF_ROAD+.58 or g.region.covered(p))
+	var rough=not (g.terrain.road(p) or g.region.works.paved(p) or g.region.west.layout.paved(p) or g.region.boroughs.paved(p) or ROAD.PORT.side_road(p) or g.region.airport.paved(p) or g.region.railway.terminal.paved(p) or g.region.port.square.PAVED.has_point(Vector2(p.x,p.z)) or ROAD.road_gap(p.x,p.z)<ROAD.HALF_ROAD+.58 or g.region.covered(p))
 	surface=SNOW if ice>.105 or depth>.16 else GRAVEL if rough else WET if wet>.15 else DRY
 	grip=clampf(1.-ice*.53-depth*.27-maxf(0.,wet-ice)*.22-(.146-axles.dirt if rough else 0.),.295,1.)
 	previous=car.speed

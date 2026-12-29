@@ -39,6 +39,8 @@ static func source(file:String,shader_text:String)->String:
 	if file=="coast_sea":shader_text=sky_pass(shader_text)
 	if not ROOTS.has(file):return shader_text
 	var declarations=FileAccess.get_file_as_string("res://field_blend.gdshader").trim_prefix("shader_type spatial;")
+	if file in ["port_court","coast_ground"]:
+		declarations+="\n"+FileAccess.get_file_as_string("res://city_passage.gdshader").trim_prefix("shader_type spatial;")
 	var defs=""
 	if "powder" in ROOTS[file]:defs+="#define FIELD_STONE\n"
 	if "sod" in ROOTS[file]:defs+="#define FIELD_SOIL\n"

@@ -1,0 +1,4 @@
+TISHINA | Night-shift runners
+fever.outstep0.ogg through fever.outstep3.ogg are four brief contacts edited
+from an original OpenAI Sound effect made for this project. Each plays as
+one diagonal plants. The files contain no music or third-party game audio.

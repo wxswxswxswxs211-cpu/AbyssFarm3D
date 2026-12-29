@@ -158,9 +158,9 @@ func collect(v,lot):
 
 func import_save():
 	var old=record.duplicate(true)
-	old.wayside-=1
+	old.wayside-=2
 	old.town_stage=3
-	for id in Wayside.POSTS[-1]:
+	for id in Wayside.POSTS[-2].keys()+Wayside.POSTS[-1].keys():
 		old.items.erase(id);old.scene.drops.erase(id);old.opened.erase(id);old.loads.erase(id)
 		old.wild.ages.erase(id);old.wild.clocks.erase(id)
 	var v=Wards.fetch(23)
@@ -174,7 +174,8 @@ func import_save():
 	t.check(g.pawn.position.distance_to(v.spot(v.stores[0].at))<47. and not v.box_at(v.here(g.pawn.position),.48),"old player clears bakery")
 	var missing=[]
 	var source=Fitting.loads()
-	for id in Wayside.POSTS[-1]:
+	source.merge(Fitting.loads(true))
+	for id in source:
 		if g.slots[id]!="world" or g.drops[id].position.distance_to(source[id][1])>.002:missing.append(id)
 	t.check(missing.is_empty(),"retail goods migrate once at original surfaces "+str(missing.slice(0,3)))
 	var tamper=old.duplicate(true)
@@ -210,7 +211,7 @@ func run():
 	g.restore(SNAP)
 	t.check(not kept.is_empty() and g.owns(kept) and g.hp!=9,"stock persists across unload and restore")
 	var live=[]
-	for id in Wayside.POSTS[-1]:
+	for id in Wayside.POSTS[-2]:
 		if g.slots[id]=="world" or g.drops[id].visible:live.append(id)
 	t.check(live.is_empty(),"no respawn after full loop "+str(live.slice(0,3)))
 	import_save()

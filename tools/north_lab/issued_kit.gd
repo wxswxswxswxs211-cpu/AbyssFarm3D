@@ -23,8 +23,8 @@ var pressure=0.
 var wearer:Node3D
 var socks:MeshInstance3D
 
-static func shapes(cache,female):
-	var key="issued_f" if female else "issued_m"
+static func shapes(cache,female,collection="issued"):
+	var key=collection+("_f" if female else "_m")
 	if key in cache:return cache[key]
 	var doc=GLTFDocument.new()
 	var context=GLTFState.new()
@@ -131,11 +131,11 @@ func apply(fit,mask):
 	taken=mask
 	var mat=fit.materials[0]
 	mat.set_shader_parameter("stripped",mask)
-	var suit="summer" if mask&COAT else fit.suit
+	var suit=("cityrib" if fit.avenue>=0 and fit.female else "summer") if mask&COAT else fit.suit
 	if fit.sections[0]!=suit:
 		fit.sections[0]=suit
-		var panel="cotton" if suit=="summer" else "outer"
-		mat.set_shader_parameter("long_coat",suit!="summer")
+		var panel="cotton" if suit in ["summer","cityrib"] else "outer"
+		mat.set_shader_parameter("long_coat",suit not in ["summer","cityrib"])
 		mat.set_shader_parameter("textile",fit.Rig.cloth(panel))
 		mat.set_shader_parameter("textile_na",fit.Rig.cloth(panel+"_na"))
 	fit.show_level(fit.tier)

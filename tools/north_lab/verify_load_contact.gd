@@ -150,9 +150,12 @@ func fabrics():
 				t.check(f is ShaderMaterial and f.get_shader_parameter("limb_kind")== (2 if coat else 1) and f.get_shader_parameter("tone")== (Color.WHITE if coat else tone),"sleeve dye "+label)
 				t.check(h is ShaderMaterial and h.get_shader_parameter("limb_kind")==ink and h.get_shader_parameter("tone")== (Color.WHITE if mitt else tone),"hand dye "+label)
 			var arms=g.guns.arms_palette.materials
-			var ok=arms.size()==2 and g.guns.views[1]==g.hand_view and g.guns.views[3]==g.hand_view
+			var cuffs=g.guns.arms_palette.sleeves
+			var ok=arms.size()==2 and cuffs.size()==2 and g.guns.views.all(func(node):return node==g.hand_view)
 			for m in arms:
-				ok=ok and m.get_shader_parameter("tone")==tone and m.get_shader_parameter("long_sleeve")==coat and m.get_shader_parameter("covered")== (mitt!="") and m.get_shader_parameter("linen")== (mitt=="mitt0")
+				ok=ok and m.get_shader_parameter("tone")== (Color.WHITE if mitt else tone) and m.get_shader_parameter("limb_kind")==ink and m.get_shader_parameter("wrapped_palm")
+			for m in cuffs:
+				ok=ok and m.get_shader_parameter("limb_kind")== (2 if coat else 1)
 			t.check(ok,"camera gun sleeves "+label)
 	g.slots=saved
 	g.refresh()

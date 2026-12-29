@@ -66,6 +66,8 @@ static func build(g,parent:Node3D):
 	if blocks.facade:blocks.courts(g)
 	return blocks
 
+const SERVICE_N=-73.
+const SERVICE_S=76.5
 const YARD=Rect2(-215,-145,605,290)
 const GROVE=preload("res://coast_grove.gd")
 const LAWNS=[Rect2(-215,-145,94,125),Rect2(-215,20,94,125),
@@ -98,23 +100,26 @@ func courts(g):
 	# into the mask so none of the entrance paths and slabs are coplanar.
 	var mask=Image.create(int(YARD.size.x*2),int(YARD.size.y*2),false,Image.FORMAT_R8)
 	for slab in footprints():stamp(mask,slab.grow(2.),.77)
+	if g.get("region") and g.region:
+		for r in g.region.boroughs.plan_for(20).paths:stamp(mask,r,.77)
 	for row in WINGS:
 		var facing=row[3]
 		var side=-1. if row[2]<0 else 1.
 		var entrance=3. if row[0]<4 else 0.
 		var center=Vector2(row[1],row[2])
+		var access=SERVICE_S if side>0. else SERVICE_N
 		var x=center.x-side*entrance
 		if absf(center.y)<60.:
 			stamp(mask,Rect2(x-1.,minf(center.y,side*20.),2.,absf(center.y)-20.),1.)
 		elif facing==0 or facing==2:
 			var end=center.x+(-16. if facing==0 else 16.)
 			stamp(mask,Rect2(minf(center.x,end),center.y-1.+(entrance if facing==0 else -entrance),16.,2.),1.)
-			stamp(mask,Rect2(end-1.,minf(center.y,side*73.)-4.,2.,absf(center.y)-65.),1.)
+			stamp(mask,Rect2(end-1.,minf(center.y,access)-4.,2.,absf(center.y-access)+8.),1.)
 		else:
-			stamp(mask,Rect2(center.x-1.,minf(center.y,side*73.),2.,absf(center.y)-73.),1.)
+			stamp(mask,Rect2(center.x-1.,minf(center.y,access),2.,absf(center.y-access)),1.)
 	for plot in LAWNS:
 		var sign_z=signf(plot.get_center().y)
-		stamp(mask,Rect2(plot.position.x,sign_z*73.-2.,plot.size.x,4.),.53)
+		stamp(mask,Rect2(plot.position.x,(SERVICE_S if sign_z>0. else SERVICE_N)-2.,plot.size.x,4.),.53)
 	stamp(mask,Rect2(361.5,-73.,3.,22.),1.)
 	# Clip the yard pass to the independent lots. This leaves the
 	# clinic forecourt, bus station and through streets entirely untouched.
@@ -206,6 +211,9 @@ func court_material(g,mask):
 	paving.shader=Shader.new()
 	paving.shader.code=ground.source(file,FileAccess.get_file_as_string("res://"+file+".gdshader"))
 	ground.bind(g.zone.materials,paving,file)
+	if g.get("region") and g.region:
+		preload("res://city_passage.gd").bind(paving,g.region.boroughs.plan_for(20))
+	paving.set_shader_parameter("back_streets",Vector2(SERVICE_N,SERVICE_S))
 	paving.set_shader_parameter("plan",ImageTexture.create_from_image(mask))
 	for key in ["slab","slab_nr"]:paving.set_shader_parameter(key,facade.get_shader_parameter(key))
 

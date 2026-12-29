@@ -5,6 +5,9 @@ const Rig=preload("res://field_apparel.gd")
 const Face=preload("res://visage.gd")
 const Locks=preload("res://hair_styles.gd")
 const Tissue=preload("res://skin_fields.gd")
+const Street=preload("res://city_thread.gd")
+var avenue=-1
+var over:MeshInstance3D
 const NAMES=["Clothes","Expression","Locks"]
 const LEVELS=[12.5,30.]
 const MARGIN=[1.45,3.1]
@@ -149,7 +152,62 @@ func portrait():
 	book.patterns[key]=shape
 	return shape
 
+func refit(body,as_female:bool):
+	if female==as_female:return
+	# The locomotion type needn't determine the actor's build. Replace both
+	# sides of the bind before posing, including the local jaw rest.
+	female=as_female
+	book=library(gear.memo,female)
+	var sk=body.sk
+	assert(book.bones.size()==sk.get_bone_count())
+	for i in sk.get_bone_count():
+		assert(sk.get_bone_name(i)==book.bones[i][0])
+		sk.set_bone_rest(i,book.bones[i][2])
+	sk.reset_bone_poses()
+	for i in sk.get_bone_count():body.gait.rest[sk.get_bone_name(i)]=sk.get_bone_global_rest(i)
+	jaw_rest=sk.get_bone_rest(mandible).basis.get_rotation_quaternion()
+	for layer in sk.get_children():
+		if layer is MeshInstance3D:layer.skin=book.skin
+
+func set_city(body,id:String,origin:int):
+	if avenue==Street.Mirth.BANDLEADER:
+		profile=1 if id.ends_with("assembly") else 2
+		shade=Color("723a25" if id.ends_with("matinee") else "291a1c")
+		haircut="hair5" if hash(id)%2==0 else "hair1"
+		suit=Street.LOOKS[avenue][2]
+		return
+	if not book.has("city"):
+		var bank=gear.shapes(gear.memo,true,"city")
+		book.patterns.merge(bank.parts)
+		book.city=true
+	var palette=Street.LOOKS[avenue]
+	var roll=hash("station/"+id)
+	# Distinct silhouettes even on two residents in similar knitwear.
+	profile=2 if roll%5==0 else 3 if roll%3==0 else 0
+	face_key=Face.HEADS[origin][1]
+	var cut=palette[7] if (roll>>2)%3!=0 or id in Street.LANDMARKS else 2+(roll>>18)%8
+	haircut="hair"+str(cut)
+	shade=Color(Street.SALON[(roll>>7)%Street.SALON.size()])
+	suit=palette[2]
+	if avenue==Street.Mirth.SOLOIST:
+		shade=Color("972e26" if hash(id)%2==0 else "af8554")
+		haircut="hair3" if hash(id)%3==0 else "hair2"
+
+func hem():
+	if avenue>=0 and not gear.taken&gear.LEGS:
+		var cut=Street.LOOKS[avenue][3]
+		if cut!=3:
+			frames[0].mesh=Street.lining(book,frames[0].mesh)
+			if not is_instance_valid(over):
+				over=gear.piece(gear.wearer.sk,book.skin,gear.memo.tailoring[0],"DressHem")
+				over.material_override=materials[0]
+			over.mesh=book.patterns["panel"+str(cut)+str(tier)]
+			return
+	if is_instance_valid(over):over.mesh=null
+
 static func cut_for(id,k,job):
+	var style=Street.style(id,k,job)
+	if style>=0:return "summer" if Street.LOOKS[style][2]=="cityrib" else "outer"
 	if id in ["watch_queue","watch_outlet"]:return "outer"
 	var roll=hash("saltmarsh/"+id+str(k))
 	var light=job in [1,5,7,10] or (job==0 and k!=2 and roll%3==1)
@@ -158,6 +216,8 @@ static func cut_for(id,k,job):
 func dress(body,id):
 	var k=body.kind
 	var job=body.occupation
+	avenue=Street.style(id,k,job)
+	refit(body,k in [1,3] or (avenue>=0 and avenue!=Street.Mirth.BANDLEADER))
 	var roll=hash("saltmarsh/"+id+str(k))
 	profile=(roll>>21)&3
 	var origin=(roll>>7)&1
@@ -167,10 +227,13 @@ func dress(body,id):
 	haircut="hair"+str(pick)
 	hue=float((roll>>10)%1024)/1024.
 	shade=Color(["372c27","493830","241f1f","554d42","292421","706958"][(roll>>8)%6])
-	var panel="cotton" if suit=="summer" else "outer"
+	if avenue>=0:set_city(body,id,origin)
+	Street.bind(materials[0],avenue)
+	materials[1].set_shader_parameter("avenue",avenue)
+	var panel="cotton" if suit in ["summer","cityrib"] else "outer"
 	materials[0].set_shader_parameter("textile",Rig.cloth(panel))
 	materials[0].set_shader_parameter("textile_na",Rig.cloth(panel+"_na"))
-	materials[0].set_shader_parameter("long_coat",suit!="summer")
+	materials[0].set_shader_parameter("long_coat",suit not in ["summer","cityrib"])
 	materials[1].set_shader_parameter("atlas",Face.fetch(female,origin).atlas)
 	for mat in materials:
 		mat.set_shader_parameter("female",female)
@@ -204,6 +267,7 @@ func show_level(which):
 		frames[i].mesh=portrait() if i==1 else book.patterns[sections[i]+str(tier)]
 		materials[i].set_shader_parameter("level",tier)
 	gear.level(self)
+	hem()
 
 func distance_tick(body,dt):
 	distance_clock-=dt
@@ -217,6 +281,10 @@ func expression(body,state,p):
 	if state=="strike":
 		var peak=1.-smoothstep(.011,.27,absf(p-.57))
 		gape+=(16. if body.attack in ["撕咬","扑咬","咬踝","腾扑"] else 10.)*peak
+	elif state=="rasp":gape+=smoothstep(.028,.29,p)*(15.5+4.8*sin(p*TAU*2.4))
+	elif state=="leap":gape+=12.*(1.-smoothstep(.68,1.,p))
+	elif state=="howl" and body.combat and body.combat.laughing():
+		gape+=5.3*Street.Mirth.hold(body.kind,p)+17.*Street.Mirth.beat(body.kind,p)
 	elif state=="howl":gape+=17.5*smoothstep(.11,.36,p)*(1.-smoothstep(.7,.99,p))
 	elif state=="stagger":gape+=10.*sin(p*PI)
 	elif state=="chase":gape+=4.

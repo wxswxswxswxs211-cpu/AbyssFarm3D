@@ -10,10 +10,15 @@ uniform sampler2D cutis_finish : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D sunmarks : filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float freckle_gain=1.;
 uniform float whiskers=0.;
+uniform vec3 iris_tone : source_color=vec3(0.);
+uniform sampler2D groom_map:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float hair_shadow=0.;
 uniform sampler2D hair_line : filter_linear,repeat_enable;
 uniform vec3 sideburn : source_color=vec3(.214,.135,.076);
 #endif
+uniform float fever=0.;
+uniform float strain=0.;
+uniform float perspiration=0.;
 uniform bool mira;
 uniform bool east=false;
 uniform bool under_hood=false;
@@ -21,6 +26,10 @@ uniform float opening=0.;
 uniform vec3 complexion : source_color=vec3(1.);
 uniform bool breathe=true;
 uniform float close_lids=0.;
+// Conjugate offset in mm, pupil radius and sky exposure. Negative exposure
+// delegates timing to the fitting-room portrait, independent of game time.
+uniform vec4 optics=vec4(0.,0.,2.421,-1.);
+uniform vec2 eyelife=vec2(0.);
 varying float lid;
 varying flat vec2 look;
 
@@ -30,12 +39,20 @@ float shut(float t){
 void vertex(){
 	float t=mod(TIME+(mira?1.5:0.),11.86);
 	float blink=max(shut(t),max(shut(t-4.46),max(shut(t-4.805),shut(t-8.364))));
+	if(optics.w>=.0)blink=eyelife.x;
 	lid=max(close_lids,breathe?blink:0.);
+	// In bind space, keep the upper lip and bridge stationary while
+	// the jaw and lower lip flex down together during a cough.
+	float jaw=(1.-smoothstep(1.568,1.583,UV2.y))*smoothstep(1.506,1.538,UV2.y);
+	jaw*=1.-smoothstep(.024,.063,abs(UV2.x));
+	VERTEX.y-=.0043*jaw*strain;
+	VERTEX.z-=.0017*jaw*strain;
 	// Short conjugate fixations. Keep the same focus on both eyes.
 	float a=smoothstep(1.01,1.157,t)-smoothstep(2.329,2.468,t);
 	float b=smoothstep(4.528,4.674,t)-smoothstep(6.84,6.95,t);
 	float c=smoothstep(8.429,8.61,t)-smoothstep(9.521,9.628,t);
 	look=breathe?(vec2(.743,-.321)*a+vec2(-.93,-.146)*b+vec2(.236,.504)*c):vec2(.0);
+	if(breathe && optics.w>=.0)look=optics.xy;
 	// Morph offsets are measured on the actual eyelids and lashes.
 	vec2 travel=COLOR.rg*vec2(.025,.01)-vec2(.02,.005);
 	if(length(travel)>.00017){
@@ -129,18 +146,22 @@ vec3 gaze(float x,float y,float side,vec3 base,vec3 axis,vec3 ray){
 	float rad=length(p);
 	float aa=clamp(fwidth(rad),.089,1.5);
 	float iris=1.-smoothstep(5.84-aa*.61,6.12+aa*.61,rad);
-	float pupil=1.-smoothstep(2.282-aa*.435,2.56+aa*.435,rad);
+	float aperture=clamp(optics.z,1.4,3.5);
+	float pupil=1.-smoothstep(aperture-.139-aa*.435,aperture+.139+aa*.435,rad);
+	// Compress only the annulus. Hold the limbus fixed on the globe.
+	float band=2.421+(rad-aperture)*3.55/(5.971-aperture);
 	float limbus=smoothstep(4.8-aa*.35,5.943+aa*.23,rad);
 	float shade=1.-.76*smoothstep(-1.72,3.89,y+.0124*p.x*p.x);
 	float angle=atan(p.y,p.x+.001);
 	angle+=.017*sin(5.*angle+rad*2.28)+.011*sin(13.*angle+cos(rad*1.26));
-	float middle=1.-smoothstep(.028,.479,abs(rad-3.754-.264*sin(angle*19.)));
+	float middle=1.-smoothstep(.028,.479,abs(band-3.754-.264*sin(angle*19.)));
 	float fibres=sin(angle*57.+.76*rad+1.9*side)*.109+cos(angle*94.-1.24*rad+sin(angle*31.))*.134;
 	fibres*=1.-smoothstep(.108,.367,aa);
 	fibres+=.068*sin(angle*21.+.763*rad)+.081*sin(angle*11.+rad*.641);
 	vec3 body=east?(mira?vec3(.082,.037,.018):vec3(.065,.043,.024)):(mira?vec3(.053,.093,.073):vec3(.048,.079,.094));
+	if(iris_tone.r>.0005)body=iris_tone;
 	vec3 colour=body*(.658+.392*smoothstep(-.47,5.,-p.y)+fibres);
-	colour=mix(colour,body*vec3(1.17,.95,.84)+vec3(.018,.006,.003),.69*(1.-smoothstep(2.63,4.243+.261*sin(angle*17.),rad)));
+	colour=mix(colour,body*vec3(1.17,.95,.84)+vec3(.018,.006,.003),.69*(1.-smoothstep(2.63,4.243+.261*sin(angle*17.),band)));
 	colour*=1.-.772*limbus-.17*middle;
 	colour+=vec3(.014,.006,.002)*middle;
 	colour=mix(colour,vec3(.003,.0027,.004),pupil);
@@ -183,7 +204,8 @@ vec3 gaze(float x,float y,float side,vec3 base,vec3 axis,vec3 ray){
 	float wet=brush(vec2(socket.x-3.2,socket.y-bottom-.291),vec2(7.94,.173+aa*.235));
 	eye*=1.-.267*smoothstep(1.2,4.8,p.y+.0122*p.x*p.x);
 	eye*=1.-.291*smoothstep(2.8,6.34,-p.y-.011*p.x*p.x);
-	return eye+vec3(.84,.923,1.)*(1.-lid)*(.014*cloud+glint+.037*wet);
+	float reflectance=optics.w<.0?1.:.39+.65*sqrt(max(optics.w,.0));
+	return eye+vec3(.84,.923,1.)*(1.-lid)*(.014*cloud+glint+.037*wet)*reflectance;
 }
 void fragment(){
 	if(under_hood && UV2.y>1.582)discard;
@@ -255,15 +277,29 @@ void fragment(){
 		float ear=smoothstep(65.,76.,x)*(1.-smoothstep(18.,49.,abs(y+6.)));
 		BACKLIGHT=albedo*vec3(.19,.083,.069)*(.062+ear+.34*edge*edge)*complexion;
 		if(!mira){
-			float mouth=1.-smoothstep(6.,14.,length(vec2(x*.39,y+66.)));
-			float line=mix(-57.,-30.,smoothstep(27.,69.,x));
-			float bed=1.-smoothstep(line-17.,line+12.,y);
-			float side=1.-smoothstep(68.,81.,x);
-			float stache=brush(vec2(x-11.,y+55.),vec2(13.,5.));
-			float grain=clamp(.41+1.233*pit+.159*patch,.0,1.);
-			float k=max(stache*.74,bed*side)*(1.-mouth)*mix(.316,.85,whiskers)*(1.-neck)*smoothstep(-.089,-.012,depth);
-			albedo=mix(albedo,vec3(.029,.017,.016),k*(.49+.56*grain));
-			rough+= .11*k;
+			// Cylindrical registration around the cheeks keeps the roots
+			// attached when turning the head or moving the jaw.
+			float azimuth=atan(UV2.x,depth+.068);
+			vec2 field=texture(groom_map,vec2(.5+.34*azimuth,(1640.-UV2.y*1000.)/135.)).rg;
+			float fleck=patch*4.+2.*macro;
+			float jaw=smoothstep(-124.,-101.,y+.34*min(.0,depth*1000.-10.));
+			float rim=-70.+34.*smoothstep(25.,67.,x)+15.*(1.-smoothstep(-.047,-.016,depth))+fleck;
+			float cheek=smoothstep(12.,28.,x+fleck*.34)*(1.-smoothstep(rim-14.,rim+6.,y));
+			float chin=(1.-smoothstep(-88.,-75.,y))*(1.-smoothstep(12.,37.,x));
+			float bed=max(cheek,chin)*smoothstep(.79,1.22,length(vec2(x/23.,(y+67.)/13.)))*jaw*smoothstep(-.06,-.016,depth);
+			float line_at=y+.008*x*x;
+			float upper_lip=smoothstep(-65.,-60.5,line_at)*(1.-smoothstep(-55.,-50.,line_at));
+			float mustache=upper_lip*(.51+.49*smoothstep(.0,4.,x))*(1.-smoothstep(16.,26.,x))*smoothstep(.017,.035,depth);
+			float outside=1.-smoothstep(63.,76.,x);
+			float side_root=smoothstep(46.,59.,x)*(1.-smoothstep(64.,74.,x))*(1.-smoothstep(-.034,-.005,depth))*smoothstep(-.059,-.041,depth);
+			side_root*=1.-smoothstep(-29.,-8.,y+fleck);
+			float roots=max(max(bed,mustache),side_root)*outside*(1.-lip)*(1.-neck);
+			float comb=smoothstep(.33,.96,whiskers);
+			float shadow=clamp((.076+.357*whiskers+.25*comb)+(.52*field.r+.91*field.g*comb)*whiskers-.075*patch+mustache*comb*.213,.0,1.);
+			vec3 bristle=mix(vec3(.014,.0075,.0065),sideburn,.48);
+			albedo=mix(albedo,bristle*(.9+.24*field.g),roots*shadow);
+			rough+=roots*whiskers*.141;
+			shine*=1.-roots*whiskers*.26;
 		}
 		// Pigment uses signed, unmorphed facial landmarks. The left and
 		// right cheek have different constellations. With mipmapping a
@@ -297,6 +333,38 @@ void fragment(){
 		float grain=clamp(.713+2.1*pit+.91*patch-.084*striae,.38,1.08);
 		albedo=mix(albedo,sideburn*(.703+.22*grain),min(nap*grain,.963));
 		rough=mix(rough,.729,nap);
+		if(perspiration>.001 || fever>.001){
+			float temple=brush(point-vec2(54.,4.),vec2(14.,32.));
+			float coat=clamp(.916*forehead+.739*temple+.37*cheek+.726*nose,.0,1.);
+			coat*=perspiration*front*(1.-lid_margin)*(1.-lip);
+			// Sparse beads, glued to signed skin coordinates. The broader
+			// oil lobe survives subpixel filtering in the third person.
+			vec2 cell=axis*vec2(.185,.16)+vec2(.812,.383);
+			vec2 base=floor(cell);
+			vec3 rand=fract(vec3(base.xyx)*vec3(.103,.221,.347));
+			rand+=dot(rand,rand.yxz+31.32);
+			rand=fract((rand.zyx+rand.yxx)*rand.xzy);
+			vec2 drop=(fract(cell)-.17-rand.xy*.66)*vec2(1.,.857);
+			float diameter=.067+.092*rand.z;
+			float bead=(1.-smoothstep(.0,diameter,length(drop)))*smoothstep(.36,.92,rand.z)*gentle*coat;
+			if(length(TANGENT)>.4 && length(BINORMAL)>.4){
+				NORMAL=normalize(NORMAL+bead*5.4*(drop.x*TANGENT+drop.y*BINORMAL));
+			}
+			albedo*=1.-.108*coat-.195*bead;
+			albedo*=vec3(1.077,.839,.817)*fever*cheek+vec3(1.-fever*cheek);
+			rough=clamp(rough-.258*coat-.514*bead,.157,.819);
+			shine+=.196*coat+.25*bead;
+		}
+		if(eyelife.y>.0){
+			// Local winter tint, keeping the neck, hair, freckles and
+			// eyelid shading intact when the face is already flushed.
+			float tip=brush(point-vec2(4.,-37.),vec2(12.,10.))*front;
+			float wind=eyelife.y*(1.-.64*fever);
+			float malar=clamp(cheek*.82+tip+.263*nose*front,.0,1.);
+			albedo*=mix(vec3(1.),vec3(1.135,.799,.836),wind*malar);
+			albedo*=mix(vec3(1.),vec3(.912,.983,1.178),wind*lip);
+			rough=min(.901,rough+.043*wind*malar);
+		}
 		albedo*=complexion;
 	}else if(part<1.5){
 		albedo=gaze(x,y,sign(UV2.x),albedo,NORMAL,VIEW);

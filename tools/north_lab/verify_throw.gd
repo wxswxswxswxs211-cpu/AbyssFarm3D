@@ -177,9 +177,9 @@ func visual():
 			await ready_at(id,g.START)
 			var label=id+("_L" if left else "_R")
 			var mod=grip(g.hand_view)
-			var pos=mod.last_model.origin if id!="sling1" else g.guns.views[0].position
+			var pos=mod.last_model.origin
 			key(true);f.tick(g,.93);await frame(.1)
-			t.check(f.bearing() and g.active==id and (mod.last_model.origin.distance_to(pos)>.025 or (id=="sling1" and g.guns.views[0].position.distance_to(pos)>.024)),"draw back "+label)
+			t.check(f.bearing() and g.active==id and mod.last_model.origin.distance_to(pos)>.025,"draw back "+label)
 			if photos:
 				g.prompts="松开 G 投掷    ·    右键取消"
 				g.ui.status();g.ui.show();g.ui.help.hide()

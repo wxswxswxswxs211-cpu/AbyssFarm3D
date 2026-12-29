@@ -24,7 +24,8 @@ func bake():
 	if not folder or DisplayServer.get_name()=="headless":quit(2);return
 	var z=preload("res://district.gd").new()
 	root.add_child(z)
-	var kit=Tailor if OS.get_cmdline_user_args().has("--sewn") else Set
+	var starter=OS.get_cmdline_user_args().has("--starter")
+	var kit=Tailor if starter or OS.get_cmdline_user_args().has("--sewn") else Set
 	kit.new().build(z)
 	var view=SubViewport.new()
 	view.size=Vector2i(416,416)
@@ -49,8 +50,26 @@ func bake():
 	view.add_child(stage)
 	var n=0
 	var items=Tailor.GOODS if kit==Tailor else Set.STOCK
+	var plate=Image.create_empty(432,576,false,Image.FORMAT_RGBA8) if starter else null
+	var who=preload("res://survivor.gd").new() if starter else null
+	if starter:
+		items=[]
+		who.fitted=true
+		for i in 48:items.append("fold_tee" if i<36 else "fold_pants" if i<42 else "sneakers")
 	for id in items:
 		var mesh=z.make_asset(id)
+		if starter:
+			var column=n%6
+			if n>=42:
+				Tailor.Palette.stock(z.materials,mesh.get_node("Body"))
+				Tailor.Palette.dye_canvas(z.materials.get_meta(Tailor.Palette.ORIGINAL),column)
+			else:
+				var dye=z.materials.get_meta(id)
+				who.style.outfit=column
+				who.style.coat=n/6 if n<36 else 0
+				var top=preload("res://looks.gd").TOP[[0,0,1,2,0,2][who.style.coat]]
+				dye.set_shader_parameter("stock_colour",who.cloth_tint(Color(top)))
+				dye.set_shader_parameter("outfit",column)
 		stage.add_child(mesh)
 		mesh.rotation_order=EULER_ORDER_ZXY
 		mesh.rotation=pose(id)
@@ -62,14 +81,21 @@ func bake():
 		await RenderingServer.frame_post_draw
 		var im=view.get_texture().get_image()
 		var path=folder+"/"
-		if im.save_png(path+"study_"+id+".png")!=OK:break
+		var label="starter_%02d"%n if starter else id
+		if im.save_png(path+"study_"+label+".png")!=OK:break
 		im.resize(72,72,Image.INTERPOLATE_LANCZOS)
 		im.fix_alpha_edges()
 		var region=im.get_used_rect()
-		if region.size.x<24 or region.size.y<19 or im.save_png(path+"item_"+id+".png")!=OK:break
+		if region.size.x<24 or region.size.y<19:break
+		if starter:
+			im.convert(Image.FORMAT_RGBA8)
+			plate.blit_rect(im,Rect2i(0,0,72,72),Vector2i(72*(n%6),72*(n/6)))
+		elif im.save_png(path+"item_"+id+".png")!=OK:break
 		print("PASS  in-engine item ",id," ",region)
 		n+=1
 		mesh.free()
+	if starter and n==items.size():
+		if plate.save_png(folder+"/starter_sheet.png")!=OK:quit(2);return
 	view.queue_free()
 	z.queue_free()
 	await process_frame

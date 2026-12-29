@@ -25,6 +25,9 @@ uniform bool long_coat;
 uniform bool detached;
 uniform int stripped=0;
 // DUTY_PATCH
+uniform bool laid_out=false;
+uniform vec2 street_age=vec2(0.);
+// STREET_SURFACE
 
 void fragment(){
 	vec3 p=vec3(UV2,COLOR.a-.5);
@@ -71,18 +74,28 @@ void fragment(){
 			inset=max(inset,inner);
 			c=mix(c,vec3(.036,.032,.028)*(.76+1.18*l),inset);
 		}
-		if((stripped&8)==0)c=issued_colors(c,p,aa,rough,metal);
+		if((stripped&8)==0){
+			c=issued_colors(c,p,aa,rough,metal);
+			if(avenue>=0)c=city_coat(c,coat,p,aa,rough,metal);
+		}
 		else c=vec3(.218,.206,.179)*value*(.59+fibre.r);
-		float throat=brush(p.xy-vec2(offset*.61,1.422),vec2(.134,.157));
-		float drip=brush(p.xy-vec2(offset*.71,1.278),vec2(.044,.193));
+		float tear=avenue>=0?(fract(hue*18.3)-.5)*.176:0.;
+		float throat=brush(p.xy-vec2(offset*.61+tear,1.422-abs(tear)),vec2(.134,.157));
+		float drip=brush(p.xy-vec2(offset*.71+tear*.858,1.278-abs(tear)*.74),vec2(.044,.193));
 		float bleed=mottling*.516+.17*speck+(.39*throat+.25*drip)*smoothstep(-.08,.045,p.z);
 		float blood=smoothstep(.561,.749,bleed+.146*(noise3(v*157.)-.5));
 		float grime=strip(mottling-.37,.043,.078);
 		c*=.77+.42*mottling-.21*grime;
 		if(duty>0)c=mix(c,vec3(dot(c,vec3(.324,.513,.163))),.236);
 		if(arm)blood=max(blood,smoothstep(.52,.707,bleed+.2*(1.-smoothstep(1.02,1.19,h))));
+		if(laid_out)blood=0.;
+		else if(avenue>=0)blood*=.468+.48*fract(hue*7.56);
 		c=mix(c,vec3(.066,.012,.007)*(.277+speck*.66),blood*.91);
 		rough-=.192*blood;
+	}else if(avenue>=0 && (stripped&16)==0 && (section==12||section==18)){
+		c=city_bottom(p,aa,fibre.r,section==18,rough);
+		gloss=section==12?.32:.258;
+		normal_map=vec3(.5+folds*.537,1.);
 	}else if(section==12){
 		vec3 swatch=texture(denim,UV).rgb;
 		vec3 thread=texture(denim_na,UV).rgb;
@@ -116,6 +129,11 @@ void fragment(){
 			c*=.44+.56*smoothstep(.019,.033,h);
 		}
 		rough=clamp(last.b,.46,.878);
+		if(avenue>=0){
+			vec3 leather=avenue==1||avenue==7?vec3(.322,.157,.089):vec3(.068,.061,.058);
+			c=leather*(grain+.048);
+			rough=clamp(rough*.78,.36,.761);
+		}
 		normal_map=vec3(last.rg,1.);
 		gloss=.37;
 	}else if(section==14){
@@ -126,9 +144,9 @@ void fragment(){
 		normal_map=vec3(folds*.64+.5,1.);
 		gloss=.14; rough=.92;
 	}else{
-		vec3 skin=vec3(.218,.176,.151);
+		vec3 skin=avenue>=0?vec3(.383,.249,.199):vec3(.218,.176,.151);
 		float stain=1.-smoothstep(.99,1.18,h+mottling*.039);
-		c=mix(skin,vec3(.126,.092,.068),mottling);
+		c=mix(skin,vec3(.126,.092,.068),mottling*(avenue>=0?.537:1.));
 		c=mix(c,vec3(.107,.024,.018),smoothstep(.434,.86,stain*mottling*1.42));
 		float elbow=brush(vec2(x,h)-vec2(.319,1.164),vec2(.096,.084));
 		float abrasion=brush(vec2(x,h)-vec2(.354,1.086+offset),vec2(.085,.067));
@@ -148,9 +166,19 @@ void fragment(){
 	}
 	float ground=(1.-smoothstep(.02,.439,h))*(.24+mottling*.58);
 	if(section==13 && (duty==2||duty==8||duty==10))ground*=.358;
+	if(avenue>=0)ground*=.42;
 	vec3 dust=vec3(.087,.064,.041)*(.492+.679*speck);
 	c=mix(c,dust,ground*.584);
 	c*=clamp(1.+.34*(mottling-.47),.7,1.146);
+	if(laid_out && street_age.x>.001){
+		// Loose civilian garments are already individual materials.
+		// Bind to rest-space sections to keep the nap on each fold.
+		float nap=noise3(v*47.+street_age.y*4.);
+		float worn_patch=smoothstep(.34,.691,.47*nap+.26*speck+.27*mottling)*street_age.x;
+		c=mix(c,c*1.41+vec3(.071,.057,.047),worn_patch*.62);
+		c=mix(c,dust,worn_patch*worn_patch*.42);
+		rough=clamp(rough+.12*worn_patch,.218,.971);
+	}
 	ALBEDO=c*mix(.524,1.,ao);
 	if(section==10||section==11||section==12)normal_map.xy+=folds*(level==0?.749:.413);
 	NORMAL_MAP=normal_map;
@@ -161,6 +189,7 @@ void fragment(){
 
 #endif
 #ifdef FEVER_FACE
+uniform int avenue=-1;
 uniform sampler2D ciliary:filter_linear_mipmap,repeat_disable;
 uniform sampler2D atlas:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D cutis:filter_linear_mipmap_anisotropic,repeat_enable;
@@ -201,12 +230,17 @@ void fragment(){
 		c=mix(raw,vec3(flesh),.57)*vec3(.564,.528,.432);
 		c=mix(c,vec3(.158,.123,.09),1.-smoothstep(1.496,1.578,p.y));
 		c*=mix(vec3(.873,.825,.809),vec3(1.072,1.061,1.083),irregular);
+		if(avenue>=0){
+			c=mix(c,raw*vec3(.77,.666,.61),.578);
+			float high=brush(vec2(x-39.,y+23.),vec2(13.,14.))*front;
+			c*=1.+.127*high;
+		}
 		float socket=brush(eye,vec2(20.3,14.7))*front;
 		float bag=brush(eye-vec2(-.12,-8.),vec2(13.9,7.2))*front;
 		float nostril=brush(vec2(x,y)-vec2(8.,-35.),vec2(5.,4.3))*front;
 		float hollow=brush(vec2(x,y)-vec2(47.,-42.),vec2(17.,29.))*front;
 		float temple=brush(vec2(x,y)-vec2(57.,18.),vec2(15.,27.))*front;
-		c*=max(.17,1.-.732*socket-.296*bag-.54*nostril-.223*hollow-.172*temple);
+		c*=max(.17,1.-(avenue>=0?.583:.732)*socket-.296*bag-.54*nostril-.223*hollow-.172*temple);
 		c=mix(c,vec3(.045,.026,.029),bag*.346+socket*.33);
 		vec2 bruise=trail+vec2(37.,21.)+8.*(irregular-.5);
 		float sick=brush(bruise,vec2(18.,26.))*front*(.41+.49*noise);
@@ -235,6 +269,13 @@ void fragment(){
 		float drip=seam(s+vec2(5.*(irregular-.5),0.),vec2(16.,-65.),vec2(12.,-105.));
 		float dried=smoothstep(.646,.84,.765*irregular+(.244+.22*fract(hue*5.))*wet+(.197+.34*fract(hue*3.2))*chin+.39*neck+.29*strip(drip,3.,aa)*front);
 		c=mix(c,vec3(.053,.018,.018),lip*.85);
+		if(avenue>=0){
+			float pigment=brush(vec2(x,y+65.6),vec2(21.6,6.6))*front;
+			float kohl=strip(y-3.96+.018*pow(abs(eye.x),2.)-eye.x*.133,1.055,aa)*strip(eye.x-1.,15.6,aa)*front;
+			c=mix(c,avenue%3==0?vec3(.148,.019,.029):vec3(.148,.048,.045),pigment*.74);
+			c*=1.-.59*kohl;
+			rough-=.197*pigment;
+		}
 		float folds=strip(abs(y+66.+.01*x*x)-4.,1.,aa)*lip;
 		c*=1.-.55*folds;
 		c=mix(c,vec3(.034,.012,.01),strip(y+65.5+.005*x*x,1.5,aa)*front*(1.-smoothstep(16.,27.,x)));

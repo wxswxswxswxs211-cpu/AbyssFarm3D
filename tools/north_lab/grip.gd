@@ -3,8 +3,11 @@ const BowLine=preload("res://bow_line.gd")
 const Tools=preload("res://hand_tools.gd")
 const AXE_FORM=preload("res://axe_form.gd")
 const KNIFE_FORM=preload("res://knife_form.gd")
-# The imported viewmodel has its own hand rig. World weapons and melee use
-# two wrist targets in character space, applied after the locomotion clip.
+# Both cameras and the inventory figure share the same arm and finger solve.
+var digits=preload("res://finger_pose.gd").new()
+var open_hand=.0
+const Fit=preload("res://hand_contacts.gd")
+const Shapes=preload("res://grasp_shapes.gd")
 var game
 var cargo=preload("res://pack_grip.gd").new()
 var first_person=false
@@ -77,7 +80,7 @@ func point(sk,bone,next,direction):
 	pose.basis=Basis(Quaternion(previous.normalized(),direction.normalized()))*pose.basis
 	sk.set_bone_global_pose(bone,pose)
 
-func wrist(sk,side,goal):
+func wrist(sk,side,goal,palm_line=Vector3.ZERO):
 	posed=true
 	var suffix="_r" if side<0 else "_l"
 	var u=sk.find_bone("upperarm"+suffix)
@@ -94,6 +97,15 @@ func wrist(sk,side,goal):
 	var bend=Vector3((.37 if first_person else .69)*side,-.94,-.19).slide(forward)
 	if bend.length_squared()<.00001:bend=perpendicular(forward)
 	else:bend=bend.normalized()
+	# Swivel around the shoulder-to-wrist ray. The hand stays on the
+	# prop and the elbow chooses the closest reachable palm direction.
+	var guided=palm_line.length_squared()>.9
+	if guided and not first_person:
+		var best=-palm_line.slide(forward)
+		if best.length_squared()>.002:
+			var swivel=bend.signed_angle_to(best.normalized(),forward)
+			var load=smoothstep(.07,.51,best.length())*(1.-smoothstep(1.9,2.94,absf(swivel)))
+			bend=bend.rotated(forward,clampf(swivel,-.99,.99)*load*.89)
 	var along=(a*a-b*b+reach*reach)/(2.*reach)
 	var elbow=origin+forward*along+bend*sqrt(maxf(0.,a*a-along*along))
 	var reached=origin+forward*reach
@@ -105,11 +117,20 @@ func wrist(sk,side,goal):
 		var surround=game.hand_view.get_child(0).transform.affine_inverse()
 		var width=.56 if cargo.in_use(game) else .396
 		var guide=surround*Vector3(-side*width,-.711,-.035)
-		if side<0 and game.guns.equipped in [1,3] and game.guns.break_action():
+		if side<0 and game.guns.equipped in [1,3]:
 			# Hold the wrist on the camera side of the wooden stock while
 			# the hinge rises. A fixed elbow guide swept through the stock.
 			guide=reached-last_model.basis.x*.344-Vector3.UP*.393-last_model.basis.y*.21
-		elbow=reached+reached.direction_to(guide)*b
+		var path=guide.direction_to(reached)
+		if guided:
+			# A fixed pole forced a right-angle bend at the wrist on short
+			# stocks. Let the elbow follow the palm through aim and recoil.
+			var angle=path.angle_to(palm_line)
+			var soft=.39 if side<0 else .55
+			if angle>soft:
+				var weight=clampf(1.-soft/angle,0.,.72)
+				path=path.slerp(palm_line,weight*(1.-smoothstep(2.18,3.07,angle))).normalized()
+		elbow=reached-path*b
 		var shoulder=sk.get_bone_global_pose(u)
 		shoulder.origin=elbow+elbow.direction_to(guide+Vector3(side*.1,-.082,-.15))*a
 		sk.set_bone_global_pose(u,shoulder)
@@ -150,75 +171,12 @@ func reach_shift(sk,side,goal):
 	var c=sk.get_bone_global_pose(sk.find_bone("hand"+suffix)).origin
 	return goal.direction_to(a)*maxf(0.,goal.distance_to(a)-a.distance_to(b)-b.distance_to(c)+.006)
 
-# Align the available finger chains and thumb to a cylinder. The hand keeps a
-# consistent side of the handle even as the blade crosses the horizon.
-func close_palm(sk,side,goal,axis,across,object_grip:=false,wide:=false):
-	var suffix="_r" if side<0 else "_l"
-	var hand=sk.find_bone("hand"+suffix)
-	var refs=palm_reference(sk,suffix)
-	if refs.size()!=2 or axis.length_squared()<.000001:return
-	var ring=refs[0]
-	var pinky=refs[1]
-	var rest=sk.get_bone_global_rest(hand)
-	var a=sk.get_bone_global_rest(ring).origin
-	var b=sk.get_bone_global_rest(pinky).origin
-	var pose=sk.get_bone_global_pose(hand)
-	var rod=axis.normalized()*side
-	var forward=across.slide(rod).normalized()
-	if forward.is_zero_approx():forward=perpendicular(rod)
-	if a.distance_squared_to(b)<.00000001:return
-	var inward=forward.cross(rod).normalized()
-	# Across a box the palms face each other, but both thumbs point up.
-	if object_grip:rod=-axis.normalized()
-	var flat=object_grip and cargo.pair and cargo.side<0
-	var target=goal+forward*.009-inward*(.031 if flat else .021)-pose.origin
-	if target.slide(rod).length()<.01:target=forward
-	var basis=axes(target.normalized(),rod)
-	pose.basis=basis*axes((a+b)*.5-rest.origin,b-a).inverse()*rest.basis
-	sk.set_bone_global_pose(hand,pose)
-	var digits=["index","middle","ring","pinky"] if object_grip or game.guns.equipped in [1,3] or game.play.short_grip() or game.play.fire_axe() or game.play.club() else ["middle","ring","pinky"]
-	var compact=not wide and (object_grip or game.play.short_grip() or game.guns.equipped==2)
-	for finger in digits:
-		if missing_chains.has(finger+suffix):continue
-		var joint=sk.find_bone(finger+"_01"+suffix)
-		var tip=sk.find_bone(finger+"_02"+suffix)
-		var spread=.44 if finger=="index" else .38 if finger=="middle" else (.29 if finger=="ring" else .22)
-		if flat:
-			point(sk,joint,tip,forward)
-			var last=sk.find_bone(finger+"_03"+suffix)
-			point(sk,tip,last,inward*.046+forward)
-			continue
-		if wide:
-			var bucket=cargo.large_round
-			point(sk,joint,tip,inward*(.29 if bucket else .39)+forward)
-			var distal=sk.find_bone(finger+"_03"+suffix)
-			point(sk,tip,distal,inward*.9+forward*(.96 if bucket else .66))
-			continue
-		if object_grip:spread+=.29
-		point(sk,joint,tip,inward+spread*forward)
-		var end=sk.find_bone(finger+"_03"+suffix)
-		point(sk,tip,end,-forward+((.0 if object_grip else -.39) if compact else .16+spread)*inward)
-		if compact:
-			var curl=sk.get_bone_global_pose(end)
-			curl.basis=Basis(rod,-.45 if object_grip else -.81)*curl.basis
-			sk.set_bone_global_pose(end,curl)
-	if missing_chains.has("thumb"+suffix):return
-	var thumb=sk.find_bone("thumb_01"+suffix)
-	var knuckle=sk.find_bone("thumb_02"+suffix)
-	if flat:
-		point(sk,thumb,knuckle,inward*.32+.61*forward-.72*rod)
-		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.37*inward-.24*rod)
-	elif wide:
-		point(sk,thumb,knuckle,inward*.343+.50*forward-.81*rod)
-		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.61*inward-.16*rod)
-	elif compact and side<0:
-		point(sk,thumb,knuckle,inward*(.80 if object_grip else 1.)+.97*forward-.93*rod)
-		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.65*inward-.23*rod)
-	else:
-		point(sk,thumb,knuckle,inward+.25*forward-.34*rod)
-		point(sk,knuckle,sk.find_bone("thumb_03"+suffix),forward+.27*rod)
+# Both wrists follow the same cylindrical frame, including during
+# a swing. The digit solver closes each chain after arm placement.
+func close_palm(sk,side,_goal,axis,across,_object_grip:=false,_wide:=false):
+	if axis.length_squared()<.000001:return
+	PistolFit.orient(sk,side,PistolFit.aim_axes(axis,across))
 
-# One rig for the field character and the independently rotating inventory copy.
 var display=false
 var display_prop:Node3D
 var last_right=Vector3.ZERO
@@ -235,8 +193,11 @@ var mirrored=preload("res://handed_pose.gd").new()
 var posed=false
 
 func _process_modification():
-	posed=false
+	posed=false;open_hand=0.
+	digits.reset()
 	place_hands()
+	if is_instance_valid(game) and (display or not first_person or game.hand_view.visible):
+		digits.drive(self,get_skeleton())
 	if not posed or not game.left_hand or (not game.active and not game.held):return
 	var transient=is_instance_valid(game.held) and not display
 	var item=display_prop if display else game.pov_prop if first_person else game.hand_prop
@@ -301,7 +262,7 @@ func place_hands():
 	var inspect=g.lock=="present" and not g.held
 	var knife=g.play.blade() or empty
 	if gun:
-		if (first_person and not g.guns.break_action()) or g.lock!="":return
+		if g.lock!="":return
 	elif knife:
 		if g.lock not in ["","punch"] and not inspect:return
 	elif not g.play.long_item() or (g.lock not in ["","swing"] and not inspect):return
@@ -409,7 +370,7 @@ func place_hands():
 				var sight=Basis(Vector3.RIGHT,PI*.5-.02)
 				right=right.lerp(lens+Vector3(0.,-.002,bead.y+.223)-sight*(bead-hold),aim)
 				right.z-=recoil*.65
-			if fx.custom():
+			if fx.custom() or fx.equipped==0:
 				# Stock moves under the eye instead of through it. Inspect
 				# around the grip with a momentary roll towards the light.
 				var cycle=fx.bolt_phase(t)
@@ -420,13 +381,13 @@ func place_hands():
 				rise=lerpf(.057+fx.kick+.035*angle-.085*check-.39*draw,-1.04,tuck)
 				yaw=lerpf(.137+.776*angle+.702*check+.063*cycle,.67,tuck)
 				roll=-.336*angle+.54*check*cos((t-.29)*TAU)-.125*cycle
-				if fx.weapon_id in fx.Book.GUNS:
+				if fx.weapon_id in fx.Book.GUNS or fx.weapon_id=="sling1":
 					var align=fx.sight_weight*(1.-tuck)
 					var stride=g.gait.carry*(1.-maxf(align,maxf(check,angle)))
 					yaw=lerpf(yaw+.16*stride,.0,align)
 					rise=lerpf(rise-.2*stride,fx.kick,align)
 					roll*=1.-align
-					var sight_y=1.517-.056-fx.Book.sight_mm(fx.weapon_id)*.001-.002
+					var sight_y=1.517-.056-(.084 if fx.weapon_id=="sling1" else fx.Book.sight_mm(fx.weapon_id)*.001)-.002
 					right=right.lerp(Vector3(.003,sight_y,.268)-Vector3(0.,.003,.024)*cycle,align)
 				rot=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,PI*.5-rise)*Basis(Vector3.UP,roll)
 			muzzle=rot.y;up=-rot.z
@@ -436,15 +397,21 @@ func place_hands():
 			var seat=shoulder+Vector3(.034,-.046,.112)-muzzle*fx.kick*.36
 			var heel=Vector3(0.,.016,-.026)
 			right=right.lerp(seat+rot*(handle-heel),1.-maxf(maxf(draw,angle),check))
-		if not look:right=right.lerp(shift+Vector3(-.176,1.214,.161 if first_person and shotgun else .074),tuck)
+		if not look:
+			var retreat=.074
+			if first_person:retreat=.161 if shotgun else .229
+			right=right.lerp(shift+Vector3(-.176,1.214,retreat),tuck)
 		if not look and fx.mode=="bash":
 			var check_pose=fx.bash.pose(fx,rot,right,shoulders,first_person)
 			right=check_pose.origin;rot=check_pose.basis
 			muzzle=rot.y;up=-rot.z
 		var front=Vector3(0.,.376,-.034) if shotgun else Vector3(0.,.526,-.009)
+		if fx.weapon_id=="sling1":front=Vector3(.001,.542,-.068)
 		if fx.weapon_id in fx.Book.GUNS:
 			front.y=minf(.545,fx.Book.span(fx.weapon_id)-.089)
 			var shape=fx.Book.action(fx.weapon_id)
+			front.z=Shapes.fore_height(fx.weapon_id,shape)
+			if shape=="bull":front.y=.465
 			if shape=="pump":front.y-=.104*fx.bolt_phase(t)
 			if shape in ["single","twin"]:joint_open=.52*angle
 		model=Transform3D(rot,right-rot*handle)
@@ -456,18 +423,23 @@ func place_hands():
 		forward_r=muzzle
 		r_axis=up
 		var release=0.
+		var lift_grip=.0
+		var rake=Shapes.rake(fx.weapon_id)
+		if not shotgun and rake!=0.:
+			r_axis=muzzle*sin(rake)+up*cos(rake)
+			forward_r=muzzle*cos(rake)-up*sin(rake)
+			right=model*Shapes.trigger_hold(fx.weapon_id)
 		if shotgun:
-			var rake=.90
+			rake=.90
 			# Open the thumb first. Reach around the hinge with a flat
 			# pad, cup the cartridge, then wrap the wood after seating.
 			var away=smoothstep(.078,.128,u)-smoothstep(.168,.268,u)
 			var back=smoothstep(.516,.664,u)-smoothstep(.731,.789,u)
-			var wide=.418 if fx.equipped==3 else .0
 			r_axis=muzzle*sin(rake)+up*cos(rake)
 			forward_r=muzzle*cos(rake)-up*sin(rake)
 			joint_open=.87*(smoothstep(.096,.247,u)-smoothstep(.568,.68,u))
 			release=smoothstep(.125,.26,u)-smoothstep(.54,.736,u)
-			relax=lerpf(wide*(1.-release),1.,maxf(away,back))
+			relax=maxf(away,back)
 			pull=smoothstep(.21,.316,u)-smoothstep(.322,.452,u)
 			var chamber=model*hinge(Vector3(.032,.216,-.060))
 			var guide=model*hinge(Vector3(-.002,.456,-.054))
@@ -503,9 +475,14 @@ func place_hands():
 					rack=smoothstep(.54,.605,u)-smoothstep(.736,.85,u)
 					cycle=smoothstep(.615,.672,u)-smoothstep(.675,.734,u)
 				var knob=Vector3(-.054,.326-.093*cycle,-.011-.024*lift)
+				lift_grip=rack
 				right=right.lerp(model*knob,rack)-rot.x*.043*sin(PI*rack)
 				forward_r=forward_r.slerp(rot.x,rack)
-		grip_axis=PistolFit.aim_axes(r_axis,forward_r)
+		var shooting=Fit.section(Fit.TRIGGER,fx.weapon_id,Shapes.shooting(fx.weapon_id))
+		# A wrist can roll under a raised knob. The shooting grip is
+		# measured in receiver space, independently of the shoulder pose.
+		grip_axis=Fit.settle(Basis(rot.x,up,muzzle),shooting,-1)
+		if lift_grip>0.:grip_axis=grip_axis.slerp(PistolFit.aim_axes(r_axis,forward_r),lift_grip)
 		# Wrap the forestock with the supporting palm facing up. As the
 		# magazine clears, roll the wrist to present the opposite pad.
 		var stock_axis=muzzle.rotated(rot.x,joint_open)
@@ -513,9 +490,12 @@ func place_hands():
 		var bed=PistolFit.aim_axes(stock_axis,(-rot.x+stock_axis.cross(rot.x)*wrap).normalized())
 		var hold=PistolFit.aim_axes(up,Vector3.BACK-rot.x*.163)
 		if shotgun:hold=PistolFit.aim_axes(stock_axis,-rot.x)
-		carrier_axis=bed.slerp(hold,release)
-		roff=grip_axis*PistolFit.WRIST
-		loff=carrier_axis*(PistolFit.WRIST*PistolFit.MIRROR)
+		var carry=Fit.section(Fit.BRACE,fx.weapon_id,Shapes.support(fx.weapon_id))
+		carrier_axis=Fit.settle(bed,carry,1).slerp(hold,release)
+		var forms=Shapes.SHAPES
+		var lever=forms.thin if shotgun else forms.mag
+		roff=-(grip_axis*digits.select(-1,shooting))
+		loff=-(carrier_axis*digits.select(1,Shapes.tween(carry,lever,release)))
 		if not shotgun:moving_parts(prop,fx,model,shift,u)
 	else:
 		var fp=first_person
@@ -558,8 +538,9 @@ func place_hands():
 		var turn=high-settle if g.lock=="swing" else 0.
 		forward_r=Vector3.BACK.slerp(-blade,turn)
 		forward_l=forward_r
-		roff=-forward_r*.059-dir.cross(forward_r).normalized()*.034
-		loff=-forward_l*.059+dir.cross(forward_l).normalized()*.034
+		var tool_section=Shapes.SHAPES.rod if g.play.club() else Shapes.SHAPES.blade
+		roff=-(PistolFit.aim_axes(dir,forward_r)*digits.select(-1,tool_section))
+		loff=-(PistolFit.aim_axes(dir,forward_l)*digits.select(1,tool_section))
 		if (not fp or g.play.fire_axe() or g.play.club()) and turn>0.:
 			var follow=turn*smoothstep(.36,.54,t)
 			roff=roff.lerp(-dir*.047-forward_r*.04-dir.cross(forward_r).normalized()*.021,follow)
@@ -584,19 +565,17 @@ func place_hands():
 		nudge+=reach_shift(sk,-1,right+roff+nudge)
 		right+=nudge;left+=nudge;model.origin+=nudge
 	last_right=right;last_left=left;last_model=model
-	var rpose=wrist(sk,-1,right+roff)
-	var lpose=wrist(sk,1,left+loff)
+	var rpose=wrist(sk,-1,right+roff,grip_axis.z if gun else Vector3.ZERO)
+	var lpose=wrist(sk,1,left+loff,carrier_axis.z if gun else Vector3.ZERO)
 	primary_error=rpose.origin.distance_to(right+roff)
 	support_error=lpose.origin.distance_to(left+loff)
 	if gun:
 		PistolFit.orient(sk,-1,grip_axis)
-		PistolFit.orient(sk,1,carrier_axis,relax)
+		PistolFit.orient(sk,1,carrier_axis)
+		open_hand=relax
 	else:
 		close_palm(sk,-1,right,r_axis,forward_r)
 		close_palm(sk,1,left,l_axis,forward_l)
-		if not first_person or game.play.fire_axe() or game.play.club():
-			sleeve_roll(sk,-1)
-			sleeve_roll(sk,1)
 	rpose=sk.get_bone_global_pose(sk.find_bone("hand_r"))
 	prop.transform=model if first_person else rpose.affine_inverse()*model
 
@@ -610,15 +589,13 @@ func short_grip(sk,prop,shoulders,empty,inspect):
 	var axis:Vector3=form[1]
 	var edge:Vector3=form[2]
 	var across:Vector3=edge.rotated(axis,-.165) if sword else Vector3.BACK.slide(axis).normalized().slerp(edge,.36)
-	var normal=across.cross(axis)
 	var right:Vector3=shoulders+form[0]
 	if not display and g.toss.bearing():right+=g.toss.gesture()*.83
-	var roff=-across*.065+normal*.027
+	var roff=-(PistolFit.aim_axes(axis,across)*digits.select(-1,Shapes.SHAPES.blade))
 	right+=reach_shift(sk,-1,right+roff)
 	var palm=wrist(sk,-1,right+roff)
 	primary_error=palm.origin.distance_to(right+roff)
 	close_palm(sk,-1,right,axis,across)
-	sleeve_roll(sk,-1)
 	last_right=right
 	var rotation=Basis(edge,axis,edge.cross(axis))
 	var key=Tools.model(g,g.active)
@@ -637,7 +614,6 @@ func short_grip(sk,prop,shoulders,empty,inspect):
 	left+=reach_shift(sk,1,left+loff)
 	support_error=wrist(sk,1,left+loff).origin.distance_to(left+loff)
 	close_palm(sk,1,left,Vector3.UP,Vector3.BACK)
-	sleeve_roll(sk,1)
 	last_left=left
 
 const PistolFit=preload("res://sidearm_fit.gd")
@@ -660,14 +636,16 @@ func pistol_grip(sk,prop,shoulders,look):
 	var muzzle=rot.y
 	var up=-rot.z
 	var handle=Vector3(0.,.042,.015)
-	var right=shoulders+Vector3(-.135,-.103,.378)+Vector3(-.017,.085,-.038)*angle
+	# Let both elbows extend as the pistol comes up. The support hand
+	# wraps around the first three knuckles rather than crossing the guard.
+	var right=shoulders+Vector3(-.078,-.110,.513)+Vector3(-.063,.092,-.163)*angle
 	if first_person:
 		var line_y=1.54-handle.z-fx.Book.sight_mm(fx.weapon_id)*.001-.0018
 		var run=game.gait.carry*(1.-maxf(inspect,angle))
 		right=Vector3(-.142,1.284,.235)+Vector3(-.022,.082,-.026)*angle+Vector3(-.025,-.09,-.062)*run
 		right=right.lerp(Vector3(0.,line_y,.239),aim)
 	else:
-		right=right.lerp(shoulders+Vector3(-.058,.067,.398).rotated(Vector3.RIGHT,-rise),aim)
+		right=right.lerp(shoulders+Vector3(-.028,.072,.636).rotated(Vector3.RIGHT,-rise),aim)
 	if look:right=shoulders+Vector3(-.101,-.173,.34)
 	right+=Vector3(.051,.144,-.107)*inspect+Vector3(-.053,-.129,-.088)*draw-muzzle*fx.kick*.44
 	right=right.lerp(shoulders+Vector3(-.16,-.139,.233),tuck)
@@ -686,16 +664,20 @@ func pistol_grip(sk,prop,shoulders,look):
 	left=left.lerp(shoulders+Vector3(.169,-.305 if first_person else -.191,.276),inspect)
 	var palm_frame=Basis(rot.x,up,muzzle)
 	var support=(palm_frame*Basis(Vector3.UP,-.116*(1.-release))).slerp(Basis(Vector3.RIGHT,.644)*Basis(Vector3.UP,-.57),inspect)
-	var roff=palm_frame*PistolFit.WRIST
-	var loff=support*(PistolFit.WRIST*PistolFit.MIRROR)
+	var shape=Fit.section(Fit.TRIGGER,fx.weapon_id,Shapes.shooting(fx.weapon_id))
+	var cup=Fit.section(Fit.BRACE,fx.weapon_id,Shapes.SHAPES.square)
+	palm_frame=Fit.settle(palm_frame,shape,-1)
+	support=Fit.settle(support,cup,1).slerp(support,release)
+	var roff=-(palm_frame*digits.select(-1,shape))
+	var loff=-(support*digits.select(1,Shapes.tween(cup,Shapes.SHAPES.slim,release)))
 	if not first_person:
 		var delta=reach_shift(sk,1,left+loff)
 		delta+=reach_shift(sk,-1,right+roff+delta)
 		right+=delta;left+=delta
 	last_right=right;last_left=left
 	last_model=Transform3D(rot,right-rot*handle)
-	primary_error=wrist(sk,-1,right+roff).origin.distance_to(right+roff)
-	support_error=wrist(sk,1,left+loff).origin.distance_to(left+loff)
+	primary_error=wrist(sk,-1,right+roff,palm_frame.z).origin.distance_to(right+roff)
+	support_error=wrist(sk,1,left+loff,support.z).origin.distance_to(left+loff)
 	PistolFit.orient(sk,-1,palm_frame)
 	PistolFit.orient(sk,1,support)
 	var hand=sk.get_bone_global_pose(sk.find_bone("hand_r"))

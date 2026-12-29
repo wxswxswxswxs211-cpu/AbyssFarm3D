@@ -1,0 +1,3 @@
+TISHINA | Ceiling alarm
+fever.rafter.ogg is a non-verbal vocal warning generated with OpenAI Sound
+for this project and edited for mono 3D playback. No music or sampled game audio.

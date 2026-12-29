@@ -98,6 +98,8 @@ var gait=preload("res://stride.gd").new()
 var foot_step=preload("res://foot_step.gd").new()
 var burden=preload("res://burden.gd").new()
 var breath=preload("res://exertion.gd").new()
+var signs=preload("res://survival_signs.gd").new()
+var upkeep=preload("res://upkeep.gd").new()
 var encounter=preload("res://encounter.gd").new()
 var legs
 var orbit=preload("res://shoulder.gd").new()
@@ -213,10 +215,12 @@ func _ready():
 	region.cedar.setup(self)
 	preload("res://kitchen_stock.gd").setup(self)
 	preload("res://wayside.gd").setup(self)
+	signs.setup(self)
 	supplies.setup(self)
 	outfitter.setup(self)
 	motor.setup(self)
 	encounter.remains.stock(self)
+	upkeep.setup(self)
 	if cover:await cover.stage(4)
 	for id in WORLD:
 		var entry=WORLD[id]
@@ -250,10 +254,18 @@ func _ready():
 		elif fixture:call_deferred("bag_preview")
 		else:call_deferred("start_life")
 	else:call_deferred("verify")
+const FinishAge=preload("res://wear_marks.gd")
+
 func item(id,parent,p,h):
+	var prop=item_body(id,parent,p,h)
+	FinishAge.mark(self,id,prop)
+	return prop
+
+func item_body(id,parent,p,h):
 	var closet=encounter.remains.wardrobe
-	if id in closet.catalog and closet.catalog[id].unit:return closet.object(id,parent,p,h)
+	if id in closet.catalog and (closet.catalog[id].unit or closet.catalog[id].avenue>=0):return closet.object(id,parent,p,h)
 	if id in outfitter.stock:return outfitter.model(self,id,parent,p,h)
+	if id in upkeep.kits.items:return upkeep.kits.model(self,id,parent,p,h)
 	if id in supplies.stock:return supplies.model(self,id,parent,p,h)
 	if parent==zone and (guns.is_gun(id) or guns.supply.is_clip(WORLD[id][1]) or id in guns.quiet.MODELS or WORLD[id][1]=="carton_quarrel"):
 		return guns.ground(id,WORLD[id][1],p,h)
@@ -284,7 +296,12 @@ func item(id,parent,p,h):
 		cooler.water(bottle,loads[id])
 		return bottle
 	var key=preload("res://tailor_mesh.gd").artwork(id,WORLD[id][1])
-	return zone.fit(key,parent,p,h*(.063/.095) if WORLD[id][1]=="mitts" else h)
+	var prop=zone.fit(key,parent,p,h*(.063/.095) if WORLD[id][1]=="mitts" else h)
+	if id=="shoes":
+		var palette=preload("res://starter_palette.gd")
+		palette.stock(zone.materials,prop.get_child(0).get_node("Body"))
+		palette.dye_canvas(zone.materials.get_meta(palette.ORIGINAL),palette.shoe_id(identity.style) if identity.fitted else 0)
+	return prop
 func actor_change():
 	lower_view.reset()
 	if actor:
@@ -307,7 +324,7 @@ func actor_change():
 		var body_length=preload("res://stature.gd").new()
 		body_length.name="Stature"
 		rig.add_child(body_length)
-	preload("res://grip.gd").new().bind(self,rig,false)
+	signs.install(preload("res://grip.gd").new(),rig,false)
 	legs=preload("res://leg_turn.gd").new()
 	rig.add_child(legs)
 	sock=BoneAttachment3D.new();sock.name="RightHandProp"
@@ -329,7 +346,7 @@ func actor_change():
 	for part in hand_view.get_children():part.free()
 	var hands=zone.make_asset("mira" if female else "ilya")
 	hand_view.add_child(hands)
-	preload("res://grip.gd").new().bind(self,hands.find_children("*","Skeleton3D",true,false)[0],true)
+	signs.install(preload("res://grip.gd").new(),hands.find_children("*","Skeleton3D",true,false)[0],true)
 	var hs=hands.find_children("*","MeshInstance3D",true,false)[0]
 	var invisible=StandardMaterial3D.new()
 	invisible.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -489,11 +506,13 @@ func focused():
 func bag_slot():
 	return kit.space()
 func fits(id,to):
+	if upkeep.dead(id) and (to in kit.WORN or to=="grip" or to.begins_with("q")):return false
 	if motor.storage.is_bin(slots.get(id)) or motor.storage.is_bin(to):return motor.storage.permits(self,id,to)
 	if motor.seat>=0 and not (motor.storage.pocket(slots.get(id,"")) and motor.storage.pocket(to)):return false
 	return to=="grip" or kit.allowed(id,to)
 func move_item(id,to):
 	if not slots.has(id) or slots[id] in ["used","rack","cargo","air"] or lock!="":return false
+	if (to in kit.WORN or to=="grip" or to.begins_with("q")) and upkeep.refused(id):return false
 	var old=slots[id]
 	if motor.storage.is_bin(old) or motor.storage.is_bin(to):return motor.storage.move(self,id,to)
 	if motor.seat>=0 and not fits(id,to):return false
@@ -522,13 +541,15 @@ func move_item(id,to):
 		wild.long_wood=kit.count("pole")
 		goals[1]=true
 		notify("收起了 "+WORLD[id][0])
-		if (id.begins_with("can") or id in WATER or id in cooler.CANS or guns.is_gun(id)) and "" in quick:quick[quick.find("")]=id
+		if (id.begins_with("can") or id in WATER or id in cooler.CANS or guns.is_gun(id)) and not upkeep.dead(id) and "" in quick:quick[quick.find("")]=id
 	if to=="hands":goals[2]=true
 	if slots["torch"]!="belt" and active!="torch":flash.visible=false;lit=false
 	refresh();return true
 func label(id):
 	if id in encounter.remains.wardrobe.catalog:return encounter.remains.wardrobe.label(id)
 	if id in outfitter.stock:return outfitter.label(self,id)
+	if id in upkeep.kits.items:return "%s · %d/%d"%[WORLD[id][0],upkeep.kits.charges[id],upkeep.kits.capacity[id]]
+	if upkeep.dead(id):return WORLD[id][0]+" · 损毁"
 	if id in wild.ages:return wild.fruit_name(id)
 	if id in supplies.stock or id in supplies.raw:return supplies.label(self,id)
 	var caption=WORLD[id][0]+guns.quiet.label(id)
@@ -546,6 +567,11 @@ func owns(id):
 func take(id):
 	if id=="bark_hut" and slots.get(id)=="world":return move_item(id,"grip")
 	var free=bag_slot()
+	if free=="" and id in upkeep.fabric and not upkeep.dead(id):
+		# A lost shirt and trousers must not strand the player with no way
+		# to pick up a replacement garment.
+		var part=upkeep.fabric[id]
+		if not kit.equipped(part):free=part
 	if free=="" or not near(id):return false
 	return move_item(id,free)
 func sequence(kind,arg=""):
@@ -646,6 +672,7 @@ func use(id):
 	if motor.seat>=0 or motor.storage.is_bin(slots.get(id)):return
 	if id==null or id=="" or lock!="" or slots.get(id,"used") in ["used","cargo","rack"]:return
 	if slots[id]=="world":take(id)
+	elif upkeep.refused(id) or upkeep.use_case(id):return
 	elif supplies.begin(self,id):return
 	elif guns.quiet.use(self,id):return
 	elif id==region.port.MAP.DISPATCH:kit.select(id)
@@ -704,7 +731,7 @@ func use(id):
 		if id=="torch" and slots[id]=="belt":flash.visible=true;lit=true
 	else:kit.select(id)
 func preview(id):
-	if motor.seat>=0:return
+	if motor.seat>=0 or upkeep.refused(id):return
 	if not owns(id) or lock!="":return
 	if inspection:toggle_bag()
 	if guns.is_gun(id):
@@ -1104,12 +1131,14 @@ func _physics_process(dt):
 	zone.steps.space.tick(dt)
 	region.works.incident.pause(studio_active() or inspection or frozen or play.atlas)
 	if studio_active():
+		signs.hold(true)
 		breath.tick(dt,energy,false,0.,true)
 		return
 	note_time-=dt
 	anim.speed_scale=0 if (inspection or frozen or play.atlas) else 1
 	if inspection or frozen or play.atlas:
 		region.tide.stop();region.fauna.stop();region.railway.patrol.hush();motor.engine.hush();motor.ride.sound.hush()
+		signs.hold(true)
 		breath.tick(dt,energy,false,burden.factor,true)
 		ui.status();return
 	if rest_seat.sitting:
@@ -1198,6 +1227,7 @@ func update_street(dt):
 	supplies.tick(self,dt)
 	outfitter.tick(self,dt)
 	zone.life(dt,pawn.position);wild.update(dt);looks.grow(dt);life.tick(dt);kit.tick(dt)
+	signs.tick(dt)
 	encounter.tick(dt)
 	stockroom.tick(self,dt)
 	terrain.trail.tick(self,dt)
@@ -1205,6 +1235,7 @@ func update_street(dt):
 	if not zone.slide(dt,pawn.position):notify("门被挡住了，后退一步",.35)
 	if inside():goals[0]=true
 	camera_tick(dt)
+	signs.show(dt)
 	prompts=action_hint(focused())
 	if play.holding:prompts="按住左键"+play.use_label()+"   "+str(int(100.*play.hold/play.HOLD_TIME))+" %"
 	if life.roast_id:prompts="烤制中    "+str(ceili(6.-life.cooking))+" 秒"
@@ -1324,6 +1355,7 @@ func _exit_tree():
 	region.close_surveys()
 
 func silence_for_exit():
+	signs.hold(true)
 	region.ash.hush()
 	region.works.hush()
 	region.falls.hush()
@@ -1377,6 +1409,8 @@ func store_game(file_path=""):
 	d.pantry=1
 	d.polar=supplies.record()
 	d.guard=outfitter.record()
+	d.symptoms=signs.illness.record()
+	d.upkeep=upkeep.record()
 	d.wayside=preload("res://wayside.gd").POSTS.size()
 	d.quiet=guns.quiet.record()
 	d.cooler=cooler.states.duplicate()
@@ -1394,7 +1428,7 @@ func store_game(file_path=""):
 	d.arcade=region.port.arcade.record()
 	d.motor=motor.record()
 	d.motor.storage=motor.storage.record(slots)
-	d.pockets=2
+	d.pockets=encounter.remains.EDITION
 	encounter.save_into(d)
 	if file_path=="":file_path=path_save()
 	if demo_route==Demo.SURVIVAL or (not running_tests and file_path==auto_path()):
@@ -1442,7 +1476,7 @@ func restore(file_path=""):
 	left_hand=d.get("left_hand",false)
 	portrait=false;yaw=d.yaw;pitch=d.pitch;first=d.first;female=d.female;slots=d.items;quick=d.quick;goals=d.goals
 	placing.cancel()
-	active=d.active;play.exhausted=false;kit.restore(d.clothes);life.restore(d.scene);street.restore(d)
+	active=d.active;play.exhausted=false;kit.restore(d.clothes);upkeep.restore(d);life.restore(d.scene);street.restore(d)
 	play.clear()
 	wild.restore(d.wild);wild.long_wood=kit.count("pole");looks.restore(d.looks);identity.restore(d);guns.restore(d);play.posture(int(d.stance),true);hp=int(d.hp)
 	loads=d.loads;opened=d.opened;hydration=int(d.hydration);zone.cabinet_open=d.cup
@@ -1472,7 +1506,7 @@ func restore(file_path=""):
 	region.fauna.herd.restore(d)
 	pocket.snuff();pocket.active=d.get("pocket","")
 	lit=d.light;flash.visible=lit
-	pawn.rotation.y=yaw;actor_change();camera_tick(.1)
+	pawn.rotation.y=yaw;actor_change();signs.restore(d.get("symptoms",{}));camera_tick(.1)
 	region.coastal_horizon(self,pawn.position)
 	region.works.dust.restore(self,region.works,d)
 	notify("已读取旧审核存档，原文件未改" if play.restored_legacy_stoves else "已恢复审核进度")

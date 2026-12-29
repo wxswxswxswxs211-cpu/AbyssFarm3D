@@ -3,6 +3,7 @@ render_mode diffuse_burley,specular_schlick_ggx;
 // Stamped enamel, uncoated paper and patrol textiles in the same daylight.
 uniform int catalogue=0;
 uniform int wet_stage=0;
+instance uniform vec2 field_age=vec2(0.);
 uniform sampler2D dies : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D atlas : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D field : filter_linear_mipmap_anisotropic,repeat_enable;
@@ -264,6 +265,15 @@ void fragment(){
 		rough=.481+.149*corner;
 		col+=sky*(.031*glint+.018*rim);
 		bump*=.64;
+	}
+	if(field_age.x>.001){
+		vec4 fray=texture(field,pos*.00934+field_age.yy);
+		float abrasion_map=smoothstep(.342,.628,.48*fray.b+.28*chips.g+.24*grain.b);
+		float wear=field_age.x*abrasion_map;
+		float polished=smoothstep(.28,.87,occ)*(.33+.367*rim+.229*scratch);
+		col=mix(col,col*1.325+vec3(.089,.061,.043),wear*polished);
+		col=mix(col,vec3(.053,.032,.019),wear*wear*(.52-.344*polished));
+		rough=clamp(rough+.139*wear-.12*wear*polished,.29,.98);
 	}
 	ALBEDO=clamp(col*clamp(.143+.924*pow(occ,1.16),.117,1.),vec3(.001),vec3(.942));
 	SPECULAR=sheen;

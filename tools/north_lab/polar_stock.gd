@@ -98,7 +98,7 @@ func heading(g):
 func reading(g,id):
 	match stock.get(id,""):
 		"nw_compass":return -g.yaw
-		"nw_meter":return g.kit.temperature
+		"nw_meter":return g.signs.reading()
 		"nw_pad":return minf(1.,warmth[id]*.06)
 		"nw_filter":return units[id]/6.
 		"nw_char":return float(units[id])
@@ -273,7 +273,7 @@ func complete(g,id):
 			g.notify("当前朝向   "+heading(g))
 			return true
 		"nw_meter":
-			g.notify("体温 %.1f °C    周围 %.1f °C"%[g.kit.temperature,g.kit.ambient(g.inside())])
+			g.notify("体温 %.1f °C    周围 %.1f °C    %s"%[g.signs.reading(),g.kit.ambient(g.inside() or g.life.enclosed() or g.motor.seat>=0),g.signs.caption()])
 			return true
 		"nw_pad":
 			if not units[id]:

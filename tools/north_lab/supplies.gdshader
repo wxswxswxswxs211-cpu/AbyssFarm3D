@@ -5,6 +5,7 @@ uniform sampler2D detail : hint_normal, filter_linear_mipmap_anisotropic;
 uniform sampler2D response : filter_linear_mipmap_anisotropic;
 uniform int finish=0;
 uniform bool worn=false;
+instance uniform vec2 field_age=vec2(0.);
 uniform bool under_cap=false;
 varying vec3 local;
 void vertex(){
@@ -71,6 +72,14 @@ void fragment(){
 		arm.b=mix(arm.b*.42,.773,max(filter_cap*.62,coupling));
 	}
 	if(finish==2 && !FRONT_FACING){dye*=.094;arm.g=1.;arm.b=0.;}
+	if(field_age.x>.001){
+		float patch=smoothstep(.255,.887,micro.g*.42+arm.r*.281+opening*.33);
+		float grain=sin(local.z*481.+3.*sin(local.y*152.+field_age.y*6.283))*.5+.5;
+		float fade=1.-smoothstep(.0024,.01,length(fwidth(local)));
+		float rub=field_age.x*patch*(.73+.27*fade*grain);
+		dye=mix(dye,dye*1.241+vec3(.127,.087,.056),rub*.472);
+		arm.g=mix(arm.g,.584,rub);
+	}
 	ALBEDO=dye*(.596+.404*opening);
 	AO=arm.r;
 	AO_LIGHT_AFFECT=.61;

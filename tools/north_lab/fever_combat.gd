@@ -1,8 +1,11 @@
 extends RefCounted
 # Physical condition (kind, cuts) overrides behaviour. The role only
 # changes the choices an otherwise capable body can make.
-enum Role {ORDINARY, CALLER, BREAKER, RUSHER, ANGLER, LEAPER}
-const NAMES=["","引群者","破门者","掠袭者","攫足者","伏扑者"]
+const Mirth=preload("res://fever_mirth.gd")
+const Bridge=preload("res://fever_bridge.gd")
+const Span=preload("res://fever_span.gd")
+enum Role {ORDINARY, CALLER, BREAKER, RUSHER, ANGLER, LEAPER, MIRTH, BRIDGE, RAFTER}
+const NAMES=["","引群者","破门者","掠袭者","攫足者","伏扑者","狂笑者","仰行者","攀顶者"]
 const TARGETS={
 	"watch_pharmacy":Role.CALLER,"watch_queue":Role.CALLER,
 	"port_ward":Role.CALLER,"watch_bay":Role.BREAKER,
@@ -18,6 +21,9 @@ var hand=-1.
 var span=1.
 var trail=Vector3.INF
 var silence=.0
+var answer=.0
+var scuff=0
+var skid:AudioStreamPlayer3D
 var shoulder=preload("res://fever_door.gd").new()
 var forward=.0
 var haste=false
@@ -28,6 +34,9 @@ var impact=.0
 
 static func job(id:String,k:int):
 	if not id or id in ["0","1","estate","works","gantry","yard"]:return Role.ORDINARY
+	if k==5 and id in Span.POSTS:return Role.RAFTER
+	if k==5 and id in Bridge.SITES:return Role.BRIDGE
+	if id in Mirth.COSTUMES and k==Mirth.COSTUMES[id]-Mirth.BANDLEADER:return Role.MIRTH
 	if id in TARGETS:return TARGETS[id]
 	var roll=hash("quay/instinct/"+id)%100
 	match k:
@@ -42,9 +51,11 @@ static func job(id:String,k:int):
 
 static func caption(id:String,k:int,basic:String):
 	var n=NAMES[job(id,k)]
+	if job(id,k)==Role.MIRTH:return Mirth.STYLE[k]
 	return n if n else basic
 
 func base(z):
+	if bridging() and (z.cuts&12)!=12:return Bridge.ATTACK
 	return "咬踝" if z.low else "撕咬" if (z.cuts&3)==3 else z.ATTACK[z.kind]
 
 func restore(z):
@@ -67,7 +78,15 @@ func prepare(z,sprinted):
 	var standing=z.g.play.stance==0
 	var tired=z.arm or z.leg
 	# Neither a lost arm nor a fall can be repaired by queuing an attack.
-	if z.low:
+	if bridging() and (z.cuts&12)!=12:
+		# Foot forward. A lost arm compromises propulsion, but the
+		# remaining boot, not an invisible severed one, stays dangerous.
+		hand=1. if z.cuts&4 else -1. if z.cuts&8 else -1. if turn%2==0 else 1.
+		var sweep=not standing or turn%2==1
+		z.attack=Bridge.SWEEP if sweep else Bridge.ATTACK
+		span=(1.074 if sweep else .841)+(.224 if z.low else .0)
+		haste=sprinted and not z.low
+	elif z.low:
 		span=z.SWING[4]
 		if (z.cuts&3)!=3 and (role==Role.ANGLER or turn%2==1):
 			z.attack="攫踝"
@@ -100,19 +119,42 @@ func prepare(z,sprinted):
 
 func tick(z,dt):
 	silence=maxf(.0,silence-dt)
+	if answer>.0:
+		answer=maxf(.0,answer-dt) if z.state=="chase" else .0
+		if answer==.0 and z.state=="chase" and z.memory>0.:z.call_out("alert")
 	if role==Role.BREAKER:shoulder.advance(dt)
 	if impact>0.:impact=maxf(.0,impact-dt)
 
+func bridging():
+	return role==Role.BRIDGE
+
+func laughing():
+	return role==Role.MIRTH
+
+func call_time(z):
+	return Mirth.DURATION[z.kind] if laughing() else HOWL
+
+func calls():
+	return role==Role.CALLER or laughing()
+
 func opportunity(z,dist,dir):
-	return role==Role.CALLER and z.tracking and not z.low and z.cooldown<=0. and silence<=0. and dist>2.1 and dist<10. and (-z.basis.z).dot(dir)>.57 and z.g.motor.seat<0
+	return calls() and z.tracking and not z.low and z.cooldown<=0. and silence<=0. and dist>2.1 and dist<(14.5 if laughing() else 10.) and (-z.basis.z).dot(dir)>.57 and z.g.motor.seat<0
 
 func warning(z,dt):
 	var before=z.phase
-	z.phase=minf(1.,z.phase+dt/HOWL)
-	if before<.36 and z.phase>=.36:
-		z.call_out("howl")
-		summon(z,z.position,28.,"howl")
-		silence=23.
+	var duration=call_time(z)
+	z.phase=minf(1.,z.phase+dt/duration)
+	var onset=Mirth.PRELUDE[z.kind]/duration if laughing() else .36
+	if before<onset and z.phase>=onset:
+		# Do not call a crowd to an empty silhouette behind a closed door.
+		# Once a sound is emitted, turning a corner can't recall that sound.
+		if laughing() and (not z.tracking or z.g.motor.seat>=0 or z.low):
+			z.enter("chase")
+			return
+		var cue=Mirth.CUE[z.kind] if laughing() else "howl"
+		z.call_out(cue)
+		summon(z,z.position,Mirth.RADIUS[z.kind] if laughing() else 28.,cue)
+		silence=29. if laughing() else 23.
 	if z.phase>=1.:z.enter("chase")
 
 func summon(z,source:Vector3,radius:float,event:String):
@@ -120,6 +162,8 @@ func summon(z,source:Vector3,radius:float,event:String):
 	var e=z.arena
 	var centre=source if event=="batter" else source+Vector3.UP*z.voice.position.y
 	var scale=radius*e.hearing()
+	var cast=event in Mirth.CUE
+	var answers=[]
 	for other in e.mob:
 		if other==z or other.hp<=0 or other.tracking or other.state not in ["idle","chase"]:continue
 		var range2=source.distance_squared_to(other.position)
@@ -127,10 +171,22 @@ func summon(z,source:Vector3,radius:float,event:String):
 		var ear=other.position+Vector3.UP*other.voice.position.y
 		if range2>(scale*.48)**2 and not z.g.cast(centre,ear).is_empty():continue
 		# Pass on a reachable noise source, never a hidden player's position.
+		# Do not start a dozen identical alert samples in the same frame.
+		# Movement is immediate. Only the closest two voices reply.
+		var listen=cast and other.state=="idle"
+		if listen:other.combat.answer=-1.
 		other.investigate(z.position)
+		if listen:
+			other.combat.answer=.0
+			var d2=other.position.distance_squared_to(z.g.pawn.position)
+			if other.memory>0. and d2<24.*24.:answers.append([d2,other])
 		if other.memory>0.:
-			if other.combat.role==Role.CALLER:other.combat.silence=maxf(other.combat.silence,10.)
+			if other.combat.calls():other.combat.silence=maxf(other.combat.silence,10.)
 			reached+=1
+	if answers:
+		answers.sort_custom(func(a,b):return a[0]<b[0])
+		for i in mini(2,answers.size()):
+			answers[i][1].combat.answer=.39+.66*i+sqrt(answers[i][0])*.018
 	e.noise.mark(event,source,reached)
 
 func batter(z,dt):
@@ -145,6 +201,10 @@ func contact(z,dir:Vector3,second:bool):
 	if height>0. and z.g.play.stance==2:return
 	var dot=dir.dot(z.strike_dir)
 	var threshold=.8 if z.attack in ["撕咬","咬踝","扑咬","腾扑","冲抓"] else .45 if z.attack in ["侧抡","横挠"] else .54
+	if bridging() and z.attack in [Bridge.ATTACK,Bridge.SWEEP]:
+		threshold=.47 if z.attack==Bridge.SWEEP else .773
+		var aim=z.position+Vector3.UP*(.22 if z.attack==Bridge.SWEEP else .38)
+		if not z.g.cast(aim,aim+dir*z.position.distance_to(z.g.pawn.position)).is_empty():return
 	if dot<threshold:return
 	var k=4 if z.low else z.kind
 	var mult=1.
@@ -152,17 +212,19 @@ func contact(z,dir:Vector3,second:bool):
 	if haste and role in [Role.LEAPER,Role.RUSHER]:mult=1.22
 	if z.attack=="推撞":mult=.73
 	if z.attack=="攫踝":mult=.86
-	if z.arm and z.attack not in ["咬踝","撕咬","腾扑","扑咬"]:mult*=.56
+	if z.attack==Bridge.ATTACK:mult=1.21 if haste else 1.
+	if z.attack==Bridge.SWEEP:mult=.84
+	if z.arm and z.attack not in [Bridge.ATTACK,Bridge.SWEEP,"咬踝","撕咬","腾扑","扑咬"]:mult*=.56
 	if k==2 and z.cuts&3:mult*=.76
 	var cost=z.GUARD_COST[k]*(.72 if combination else 1.17 if z.attack=="推撞" else 1.)
 	var count=z.arena.incoming
 	var title=caption(z.resident_id,z.kind,z.LABEL[z.kind])
 	var zone="chest"
-	if z.attack in ["攫踝","咬踝"] or (z.low and z.g.play.stance!=2):zone="leg"
+	if z.attack in [Bridge.ATTACK,Bridge.SWEEP,"攫踝","咬踝"] or (z.low and z.g.play.stance!=2):zone="leg"
 	elif z.attack in ["下砸","重砸","重击","俯抓","腾扑"]:zone="head"
 	elif z.attack in ["撕咬","扑咬"] or z.attack=="连挠" and second:zone="face"
 	elif z.attack in ["侧抡","横挠"] and z.g.play.stance==1:zone="head"
-	z.arena.hurt(z.position,maxi(1,roundi(z.DAMAGE[k]*mult)),cost,title+" · "+z.attack,zone)
+	z.arena.hurt(z.position,maxi(1,roundi(z.DAMAGE[k]*mult)),cost,title+" · "+z.attack,zone,z.attack)
 	if count!=z.arena.incoming:impact=.09
 
 func strike(z,dt,dist,dir,in_reach):

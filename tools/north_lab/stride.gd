@@ -390,7 +390,7 @@ func surface(g,p):
 		return "Gravel" if p.z>=169. or absf(p.x)<=5. else "Grass"
 	var plan=g.region.plan
 	var gap=plan.road_gap(p.x,p.z)
-	if g.region.works.paved(p) or g.region.west.layout.paved(p) or g.region.railway.terminal.paved(p) or g.region.port.square.PAVED.has_point(Vector2(p.x,p.z)) or plan.PORT.side_road(p) or gap<=plan.HALF_ROAD:return "Concrete"
+	if g.region.works.paved(p) or g.region.west.layout.paved(p) or g.region.boroughs.paved(p) or g.region.railway.terminal.paved(p) or g.region.port.square.PAVED.has_point(Vector2(p.x,p.z)) or plan.PORT.side_road(p) or gap<=plan.HALF_ROAD:return "Concrete"
 	if g.region.airport.paved(p):return "Concrete"
 	var paint=port_step(Vector2(p.x,p.z)-plan.PORT.CENTER,gap)
 	if paint:return paint

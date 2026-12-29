@@ -1,29 +1,24 @@
 extends RefCounted
-# The two survivor meshes use a single curved finger pad. The pistol cannot
-# borrow the axe's cylindrical fist: the web has to tuck under the slide.
-# Build once in the GLB's bind space. Both cameras, inventory and world use
-# this same skin. No camera-only nodes or additional per-frame draw calls.
+# Shared wrist space for arm IK, independent finger joints and both cameras.
+const Hand=preload("res://hand_surface.gd")
 const U=Vector3.UP
 const X=Vector3.RIGHT
 const Z=Vector3.BACK
 const MIRROR=Vector3(-1.,1.,1.)
-const WRIST=Vector3(-.022,-.009,-.062)
-const RESULT="SidearmFit"
+const WRIST=Vector3(-.032,-.006,-.064)
+const RESULT="ArticulatedHand"
 var bind={}
 var sk
 var arm
 var source
 var hand
 var elbow
-var thumb_base
-var pad_base
 var origin
 var frame
 var current
 var morph
 var prev=[]
 var mirror=false
-var fit=1.
 var slim=1.
 var mark=0.
 var ring_uv=Vector2.ZERO
@@ -45,11 +40,7 @@ static func aim_axes(axis,across):
 	z=z.normalized()
 	return Basis(y.cross(z).normalized(),y,z)
 
-static func size_for(id):
-	if id in ["eagle","ns_gold","ns_silver"]:return 1.
-	return .899 if id in ["ns_derr","ns_rose"] else .938
-
-static func orient(skel,side,ax,opening=.0):
+static func orient(skel,side,ax):
 	var suffix="_r" if side<0 else "_l"
 	var h=skel.find_bone("hand"+suffix)
 	var l=skel.find_bone("lowerarm"+suffix)
@@ -81,28 +72,15 @@ static func orient(skel,side,ax,opening=.0):
 		fore.basis=basis*reference.inverse()*base
 		skel.set_bone_global_pose(l,fore)
 	skel.set_bone_global_pose(h,palm)
-	# Existing thumb and ring chains move the two arcs of the mitten.
-	# Resolve them in the new palm frame instead of inheriting a gesture
-	# from the base locomotion clip. No extra bones in either skeleton.
-	var hand_delta=palm*skel.get_bone_global_rest(h).affine_inverse()
-	for digit in ["thumb_01","ring_01"]:
-		var j=skel.find_bone(digit+suffix)
-		if j<0:continue
-		var end=hand_delta*skel.get_bone_global_rest(j)
-		if opening>0.:
-			var thumb_part=digit=="thumb_01"
-			var root=Vector3(0,.006,.015) if thumb_part else Vector3(.013*side,.0,.082)
-			var pivot=palm.origin+ax*root
-			var roll=Basis(ax.y,opening*side*(-.83 if thumb_part else 1.91))
-			end.origin=pivot+roll*(end.origin-pivot)
-			end.basis=roll*end.basis
-		skel.set_bone_global_pose(j,end)
 
-func fit_mesh(node,basic,scale_,female):
+func prepare(node,female):
+	var rig=node.get_node(node.skeleton)
+	Hand.install(node,female,[rest_frame(rig,-1),rest_frame(rig,1)])
+
+func fit_mesh(node,basic,female):
 	arm=node
 	sk=node.get_node(node.skeleton)
 	source=basic
-	fit=scale_
 	slim=.945 if female else 1.
 	for j in arm.skin.get_bind_count():
 		var key=String(arm.skin.get_bind_name(j))
@@ -143,8 +121,7 @@ func fit_mesh(node,basic,scale_,female):
 					shaped_lower(upper)
 					continue
 				cuff()
-				palm()
-				thumb()
+				Hand.append(self,female)
 		var lod={}
 		if role=="Face" and source.has_meta("face_lods"):
 			lod=source.get_meta("face_lods")
@@ -157,8 +134,6 @@ func begin(s):
 	mirror=s>0
 	var suffix="_l" if mirror else "_r"
 	hand=bind["hand"+suffix]
-	thumb_base=bind.get("thumb_01"+suffix,hand)
-	pad_base=bind.get("ring_01"+suffix,hand)
 	elbow=bind.get("lowerarm_twist_01"+suffix,bind["lowerarm"+suffix])
 	origin=sk.get_bone_global_rest(sk.find_bone("hand"+suffix)).origin
 	frame=rest_frame(sk,s)
@@ -254,10 +229,8 @@ func put(raw,normal,arm_weight):
 		if data[Mesh.ARRAY_TANGENT]!=null:
 			var tan=n.cross(U if absf(n.y)<.9 else X).normalized()
 			data[Mesh.ARRAY_TANGENT].append_array(PackedFloat32Array([tan.x,tan.y,tan.z,1.]))
-	var digit=thumb_base if mark>=20. else pad_base
-	var flex=smoothstep(20.,23.,mark) if mark>=20. else smoothstep(3.,7.,mark)
-	current[Mesh.ARRAY_BONES].append_array(PackedInt32Array([hand,elbow,digit,0]))
-	current[Mesh.ARRAY_WEIGHTS].append_array(PackedFloat32Array([1.-arm_weight-flex,arm_weight,flex,0.]))
+	current[Mesh.ARRAY_BONES].append_array(PackedInt32Array([hand,elbow,0,0]))
+	current[Mesh.ARRAY_WEIGHTS].append_array(PackedFloat32Array([1.-arm_weight,arm_weight,0.,0.]))
 	current[Mesh.ARRAY_COLOR].append(Color(absf(v.x),v.y*.5,v.z+.5))
 	current[Mesh.ARRAY_TEX_UV2].append(Vector2(v.x,v.y))
 	if current[Mesh.ARRAY_TEX_UV]!=null:current[Mesh.ARRAY_TEX_UV].append(ring_uv)
@@ -286,16 +259,17 @@ func bridge(b,cap=false):
 
 func oval(centre,u,v,w,h,arm_weight=.0,block=.0,cap=false):
 	var band=[]
-	var sides=10 if mark==0. else 6 if mark>=20. else 8
+	var sides=20
 	for i in sides:
 		var a=TAU*i/sides
 		var dx=cos(a);var dy=sin(a)
 		var x=lerpf(dx,signf(dx)*pow(absf(dx),.58),block)
 		var y=lerpf(dy,signf(dy)*pow(absf(dy),.58),block)
 		var p=centre+(u*x*w+v*y*h)*slim
-		var n=(u*dx+v*dy).normalized()
+		var slope=.11 if centre.z<-.5 else 0.
+		var n=(u*(dx*h/w)+v*dy+u.cross(v)*slope).normalized()
 		if cap:n=(n+u.cross(v)*.58).normalized()
-		ring_uv=Vector2(mark,dy)
+		ring_uv=Vector2.ZERO if mark==0. else Vector2(mark,dy)
 		band.append(put(p,n,arm_weight))
 	bridge(band,cap)
 	mark+=1.
@@ -327,47 +301,12 @@ func lower():
 	mark=-4.
 	oval(Vector3(1,1,-76),X,U,38.3,42.,.954)
 	oval(Vector3(0,1,-51),X,U,32.,37.9,.8)
-	oval(Vector3(-1,1,-28),X,U,27.2,34.7,.64)
-	oval(Vector3(-.7,0,-13),X,U,24.1,33.8,.46)
-	cuff()
+	joint_band(26.9,34.7)
 
 func cuff():
 	mark=0.
-	oval(Vector3.ZERO,X,U,23.5,32.6,.255,.07)
+	oval(Vector3.ZERO,X,U,20.5,28.5,.255)
 
-func palm():
-	# One wrapped pad and a separate thenar arc. Narrow toward the heel
-	# and slope the front strap in the same direction as the magazine well.
-	var along=(U+Z*.199).normalized()
-	var f=Vector3(0,-.199,1).normalized()
-	oval(Vector3(-2,1,14),X,U,23.3,35.1,.10,.18)
-	oval(Vector3(-9,2,31),X,along,20.1,38.4,0.,.42)
-	oval(Vector3(-13,3,48),X,along,17.,39.7,0.,.73)
-	oval(Vector3(-14,1,68)*fit,X,along,15.3,35.3,0.,.59)
-	oval(Vector3(-10,-2,84)*fit,(X*.843-f*.538).normalized(),along,14.,29.,0.,.72)
-	oval(Vector3(0,-7,95)*fit,-f,along,11.7,28.7,0.,.72)
-	oval(Vector3(20,-10,96)*fit,-f,along,10.7,27.8,0.,.78)
-	oval(Vector3(40,-10,91)*fit,(-f*.89-X*.46).normalized(),along,9.8,24.8,0.,.74)
-	oval(Vector3(50,-9,81)*fit,(-X*.94-f*.342).normalized(),along,8.5,22.4,0.,.61)
-	oval(Vector3(52,-11,72)*fit,-X,along,8.1,21.4,0.,.63)
-	oval(Vector3(52,-10,59)*fit,-X,along,6.4,18.,0.,.51,true)
-
-func thumb():
-	mark=20.
-	prev=[]
-	oval(Vector3(-1,6,13),X,U,17.,23.,.05,.1,true)
-	oval(Vector3(14,10,16),-Z,U,19.,23.4)
-	oval(Vector3(29,13,21),(X*.28-Z).normalized(),U,14.,16.7)
-	oval(Vector3(44,17,29),(X*.78-Z*.62).normalized(),U,12.8,14.7)
-	oval(Vector3(51,23,44),X,U,11.8,12.2)
-	oval(Vector3(52,25,58)*fit,X,U,10.4,11.3)
-	oval(Vector3(52,27,73)*fit,X,U,8.8,10.1,0.,.28)
-	oval(Vector3(51,28,81)*fit,X,U,5.9,7.4,0.,.18,true)
-
-# A portable item's grip and the gun finger pad have different topology.
-# Both meet the exact same pair of rings on the anatomical upper arm.
-# Copy normals, skin and every blend target too, so the joint stays closed
-# when the forearm turns or the player changes sleeve size.
 func outer_ring(upper):
 	var arrays=upper[0]
 	var verts=arrays[Mesh.ARRAY_VERTEX]
@@ -439,6 +378,12 @@ func shaped_lower(upper):
 	mark=-4.
 	oval(Vector3(1,1,-76),X,U,29.8,34.,.954)
 	oval(Vector3(0,1,-51),X,U,27.2,32.6,.8)
-	oval(Vector3(-1,1,-28),X,U,25.,32.4,.64)
-	oval(Vector3(-.7,0,-13),X,U,24.1,32.5,.46)
+	joint_band(25.,32.4)
+
+func joint_band(width,height):
+	# Graduate the twist and extensor ridge toward the two wrist bones.
+	oval(Vector3(-1,1,-28),X,U,width,height,.668)
+	oval(Vector3(-.92,.65,-20),X,U,24.56,32.73,.579)
+	oval(Vector3(-.64,.28,-13),X,U,23.34,32.11,.454)
+	oval(Vector3(-.37,.24,-6),X,U,21.81,30.24,.324)
 	cuff()

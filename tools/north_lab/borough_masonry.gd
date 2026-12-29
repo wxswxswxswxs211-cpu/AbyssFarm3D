@@ -128,6 +128,11 @@ func assemble(lot):
 		if lot.type in ["quarry","workshop","market","hardware","aid"]:parapet=true
 		if lot.type in ["tackle","ranger","farm","fruit"]:wall=BOARDS
 		elif wall==BRICK:wall=PLASTER
+	if lot.has("storeys"):
+		storeys=lot.storeys
+		if lot.use=="brick":wall=BRICK;finish=CLAY[(salt/31)%CLAY.size()]
+		if lot.use=="depot":wall=BRICK;finish=CLAY[(salt/31)%CLAY.size()]
+		if lot.use in ["tenement","corner"]:parapet=salt%4!=1
 	wall_y=2.56 if annex else 4.47 if utility else MARKET_HEIGHT+(storeys-1)*3.16 if open else .165+3.16*storeys
 	fall=.21 if parapet else minf(w,d)*random.randf_range(.325,.604) if not street else minf(w,d)*.305
 	tone(PLINTH,"77746c")

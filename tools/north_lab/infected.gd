@@ -93,18 +93,24 @@ func set_cuts(mask:int):
 	model.pose(state,phase,0.,0.)
 
 func call_out(cue:String):
-	if not g.frozen and position.distance_squared_to(g.pawn.position)<=26.*26.:
+	var audible_range=39. if cue in voice.SPECIFIC else 26.
+	if not g.frozen and position.distance_squared_to(g.pawn.position)<=audible_range*audible_range:
 		var mix=arena.voice_level(self,cue)
 		if mix>-60.:
 			voice.update_mix(g.motor.seat>=0,1.)
 			voice.play(kind,cue,mix)
 	next_call=5.+fposmod(position.x+position.z*1.4,4.)
 
+func remains_at():
+	return position
+
 func pace_limit()->float:
 	if low:return (.42 if (cuts&3)==3 else .7 if cuts&3 else .86)
+	if combat.bridging():return combat.Bridge.CRUISE*(.48 if leg else .78 if arm else 1.)
 	return SPEED[kind]*(.46 if leg else 1.)
 
 func reach()->float:
+	if combat.bridging() and not low:return 1.18
 	return REACH[4] if low else REACH[0] if attack=="撕咬" else REACH[kind]
 
 func visual_range()->float:
@@ -127,7 +133,7 @@ func notice(point):
 	combat.trail=point
 	if state=="idle":
 		state="chase"
-		call_out("alert")
+		if combat.answer==.0:call_out("alert")
 
 func investigate(point:Vector3):
 	if hp<=0:return
@@ -141,6 +147,7 @@ func enter(next):
 	var down=state=="down"
 	var sprinted=dash.length_squared()>.01 and windup<.0
 	if state=="strike":combat.restore(self)
+	if next!="chase":combat.answer=.0
 	var previous=phase
 	if down and next not in ["down","dead"]:traffic.interrupt(self)
 	state=next;phase=0.;pace=0.;dash=Vector3.ZERO
@@ -161,7 +168,7 @@ func enter(next):
 		call_out("strike")
 	if next=="howl":
 		combat.silence=6.
-		cooldown=combat.HOWL+.29
+		cooldown=combat.call_time(self)+.29
 	if next=="batter":
 		strike_dir=-basis.z
 		memory=maxf(memory,2.74)
@@ -181,6 +188,7 @@ func damage(zone:String,power:int,bullet:bool,cut:int=0,thrown:=false,point:=Vec
 	if not bullet and not thrown:notice(g.pawn.position)
 	cut&=~cuts
 	if cut:
+		if combat.bridging() and (cuts&12)!=12 and ((cuts|cut)&12)==12:model.fold=combat.Bridge.Curl.new(model)
 		model.shed(cut,g)
 		set_cuts(cuts|cut)
 	if bullet and zone=="head" and (not stopped or not stopped.blocked):
@@ -189,6 +197,7 @@ func damage(zone:String,power:int,bullet:bool,cut:int=0,thrown:=false,point:=Vec
 		if zone=="leg":leg=true
 		if zone=="arm":arm=true
 		hp-=maxi(1,roundi(power*float({"head":2.,"leg":.62,"arm":.68}.get(zone,1.))))
+	if state=="howl" and combat.laughing():voice.stop()
 	if hp<=0:
 		call_out("dead")
 		enter("dead")
@@ -311,7 +320,7 @@ func tick(dt:float):
 			if dash.length_squared()>0.:
 				windup-=dt
 				dir=dash
-				if windup<0.:move=dash*4.65
+				if windup<0.:move=dash*(5.3 if combat.bridging() else 4.65)
 				if windup<-.54 or leg:
 					dash=Vector3.ZERO;cooldown=.8;move=Vector3.ZERO
 			if in_reach and dist<range_m-.15 and cooldown<=0. and (-basis.z).dot(d.normalized())>.82:
@@ -350,5 +359,7 @@ func tick(dt:float):
 	# skeleton can advance at 20 Hz, accumulating the same elapsed time.
 	pose_time+=dt
 	if state=="idle" and dist>19. and pose_time<.049:return
+	var previous_cycle=model.cycle
 	model.pose("chase" if state=="idle" and pace>.1 else state,phase,pace,pose_time)
+	if combat.bridging():combat.Bridge.ground_sound(self,previous_cycle,model.cycle)
 	pose_time=0.

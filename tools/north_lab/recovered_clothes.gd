@@ -6,6 +6,7 @@ const Fit=preload("res://fever_fit.gd")
 const Body=preload("res://fever_body.gd")
 const Kind=preload("res://infected.gd")
 const W=Gear.W
+const Street=preload("res://city_thread.gd")
 const HATS={W.PATROL:"警用大檐帽",W.SOLDIER:"军用头盔",W.CHEF:"厨师高帽",W.TOURIST:"徒步遮阳帽"}
 const TOPS=["市民外套","诊所上衣","巡警夹克","消防服","检修外套","餐厅制服","急救夹克","病号服","林地作战服","徒步夹克","厨师服与围裙"]
 const BOTTOMS=["旧牛仔裤","医护长裤","警用长裤","消防长裤","工装长裤","餐厅长裤","急救长裤","病号裤","林地作战裤","徒步长裤","厨师长裤"]
@@ -25,7 +26,7 @@ func register(id,bit,name_,slot,form,h,mass,unit="",shell=-1):
 	row.keys_by_bit[bit]=token
 	row.available|=bit
 	catalog[token]={"id":id,"bit":bit,"name":name_,"slot":slot,"form":form,"height":h,"weight":mass,
-		"job":row.job,"hue":row.hue,"dye":row.dye,"unit":unit,"shell":shell}
+		"job":row.job,"avenue":row.avenue,"hue":row.hue,"dye":row.dye,"unit":unit,"shell":shell}
 	return token
 
 func build(g,places):
@@ -38,7 +39,8 @@ func build(g,places):
 		var uniform=job in [W.PATROL,W.SOLDIER]
 		var military=job==W.SOLDIER
 		var hue=float((hash("saltmarsh/"+id+str(k))>>10)%1024)/1024.
-		sets[id]={"job":job,"hue":hue,"dye":Body.tint(id,k,job),"available":0,"keys_by_bit":{}}
+		var avenue=Street.style(id,k,job)
+		sets[id]={"job":job,"avenue":avenue,"hue":hue,"dye":Body.tint(id,k,job),"available":0,"keys_by_bit":{}}
 		if uniform:
 			register(id,Gear.PLATE,"军用防弹衣" if military else "警用防弹衣","vest","ruck",.423,7.8 if military else 3.6,Gear.LOAD[job],0)
 		if job in HATS:
@@ -46,10 +48,14 @@ func build(g,places):
 		if job==W.TOURIST:
 			register(id,Gear.PACK,"徒步背包","pack","ruck",.492,.94,"daypack")
 		var top="棉布短衫" if job==W.STREET and not outer else TOPS[job]
+		var bottom=BOTTOMS[job]
+		if avenue>=0:
+			top=Street.LOOKS[avenue][0]
+			bottom=Street.LOOKS[avenue][1]
 		register(id,Gear.COAT,top,"top","fold_green" if outer else "fold_blue",.108,.96 if outer else .32,"bib" if job==W.CHEF else "")
-		register(id,Gear.LEGS,BOTTOMS[job],"legs","fold_pants",.112,.68)
-		var boots=uniform or job in [W.RESCUE,W.SHOP,W.CHEF]
-		register(id,Gear.SHOES,"作战靴" if military else "巡警皮靴" if uniform else "工作靴" if boots else "运动鞋","feet","boots" if boots else "sneakers",.171 if boots else .126,1.5 if boots else .68)
+		register(id,Gear.LEGS,bottom,"legs","fold_pants",.112,.42 if avenue>=0 else .68)
+		var boots=avenue>=0 or uniform or job in [W.RESCUE,W.SHOP,W.CHEF]
+		register(id,Gear.SHOES,"作战靴" if military else "巡警皮靴" if uniform else "系带短靴" if avenue>=0 else "工作靴" if boots else "运动鞋","feet","boots" if boots else "sneakers",.171 if boots else .126,1.5 if boots else .68)
 		if outer and (uniform or job in [W.RESCUE,W.SHOP]):
 			register(id,Gear.HANDS,"战术手套" if military else "防护手套","hands","mitts",.095,.16)
 
@@ -76,7 +82,7 @@ func condition(row):
 func label(key):
 	var row=catalog[key]
 	var n=condition(row)
-	if n<0:return row.name
+	if n<0:return row.name+(" · 损毁" if game.upkeep.dead(key) else "")
 	return row.name+"  "+(str(n)+"%" if n else "已损坏")
 
 func accepts(key,destination):
@@ -92,6 +98,7 @@ func materialize(key):
 	var row=catalog[key]
 	var g=game
 	g.kit.add(key,row.name,row.form,row.height,"used",Vector3.ZERO,row.slot)
+	g.upkeep.acquire(key,row)
 	if row.slot in ["top","legs"]:g.kit.cloths.append(key)
 	var prop=g.item(key,g.zone,Vector3.ZERO,row.height)
 	prop.hide()
@@ -163,6 +170,7 @@ func sync_items(items):
 		g.drops[key].free()
 		g.drops.erase(key);g.WORLD.erase(key);g.kit.storage.erase(key)
 		g.kit.home.erase(key);g.kit.cloths.erase(key);g.kit.wet.erase(key);g.kit.soles.erase(key)
+		g.upkeep.retire(key)
 		issued.erase(key);shells.erase(key)
 	for key in items:
 		if key in catalog:materialize(key)
@@ -184,9 +192,19 @@ func scuff(key,remaining:float):
 	for item in [game.drops.get(key),game.rig.get_node_or_null("Salvage_"+row.slot) if game.slots[key]==row.slot else null]:
 		if is_instance_valid(item):update_finish(item,row)
 
+func rethread(key):
+	var row=catalog[key]
+	if row.shell>=0 or not row.unit:return
+	var g=game
+	for item in [g.drops.get(key),g.rig.get_node_or_null("Salvage_"+row.slot) if g.slots.get(key)==row.slot else null,g.pov_prop if g.active==key else null,g.hand_prop if g.active==key else null]:
+		if is_instance_valid(item):update_finish(item,row)
+
 func update_finish(item,row):
 	var mat=item.material_override if item is MeshInstance3D else item.get_child(0).material_override
-	mat.set_shader_parameter("integrity",clampf(condition(row)*.01,.0,1.) if row.shell>=0 else 1.)
+	var n=1.
+	if row.shell>=0:n=clampf(condition(row)*.01,.0,1.)
+	else:n=1.-game.FinishAge.state(game,sets[row.id].keys_by_bit[row.bit]).x
+	mat.set_shader_parameter("integrity",n)
 
 func fit_layer(piece,row):
 	Gear.tune(piece.material_override,row.job,row.dye,row.hue,game.female)
@@ -196,6 +214,9 @@ func fit_layer(piece,row):
 
 func dress():
 	var g=game
+	if is_instance_valid(g.legs):
+		var item=catalog.get(g.kit.equipped("legs"))
+		g.legs.skirt=item.avenue if item else -1
 	for slot in ["head","vest","pack","top"]:
 		var key=g.kit.equipped(slot)
 		var layer=g.rig.get_node_or_null("Salvage_"+slot)
@@ -217,6 +238,11 @@ func object(key,parent,p,h):
 	var row=catalog[key]
 	var cache=game.encounter.fabrics
 	Fit.library(cache,false)
+	if row.avenue>=0:
+		var street=preload("res://street_rack.gd").make(cache,row,parent,p,h)
+		# Siblings sharing the same slot get engine-generated names.
+		street.set_meta(&"laid_out_civilian",true)
+		return street
 	var unit=row.unit
 	var name_="prop_"+unit
 	if not cache.has(name_):

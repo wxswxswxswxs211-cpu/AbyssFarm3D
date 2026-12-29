@@ -85,6 +85,9 @@ func run(suite):
 	old.erase("guard")
 	for id in g.outfitter.stock:
 		old.items.erase(id);old.scene.drops.erase(id);old.clothes.wet.erase(id)
+	old.erase("upkeep")
+	for id in g.upkeep.kits.items:
+		old.items.erase(id);old.scene.drops.erase(id)
 	old.erase("polar")
 	for id in g.supplies.stock:
 		old.items.erase(id);old.scene.drops.erase(id);old.loads.erase(id)

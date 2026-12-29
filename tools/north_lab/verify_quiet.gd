@@ -95,7 +95,7 @@ func saves():
 	g.hp=62;g.restore(FILE)
 	t.check(g.hp==int(d.hp) and q.mounts.is_empty() and g.slots[M]=="world" and g.slots[C]=="used" and g.drops[K].position.distance_to(q.places[K])<.005 and raw==FileAccess.get_file_as_string(FILE),"pre-accessory save gains unclaimed stock without disk changes")
 	write(d);g.hp=69;g.restore(FILE)
-	t.check(g.hp==int(d.hp) and q.record()==before and on_model(f.views[0],M),"restore fitted model and wear")
+	t.check(g.hp==int(d.hp) and q.record()==before and on_model(g.pov_prop,M),"restore fitted model and wear")
 	f.tick(1.)
 	var m=g.motor
 	t.head(m.position+Vector3.RIGHT*1.9,PI*.5,-.08)
@@ -121,7 +121,7 @@ func fill_pack():
 	t.check(not g.bag_slot() and M in q.mounts.values() and not g.owns(M),"no empty cell, no loss")
 	g.slots=before;g.refresh()
 	t.press_key(KEY_U)
-	t.check(g.owns(M) and not "sling1" in q.mounts and q.left[M]==35 and on_model(f.views[0],"") and not f.trigger_held,"U returns the same worn item")
+	t.check(g.owns(M) and not "sling1" in q.mounts and q.left[M]==35 and on_model(g.pov_prop,"") and not f.trigger_held,"U returns the same worn item")
 
 func blocked_test():
 	var n=q.left[M]
@@ -178,7 +178,7 @@ func rifle():
 	await still("pack")
 	t.press_key(KEY_TAB)
 	if not ok:g.use(M)
-	t.check(on_model(g.hand_prop,M) and on_model(f.views[0],M) and on_model(g.drops.sling1,M),"FP TP and world versions all use Main")
+	t.check(on_model(g.hand_prop,M) and on_model(g.pov_prop,M) and on_model(g.drops.sling1,M),"FP TP and world versions all use Main")
 	g.use(C)
 	t.check(g.owns(C) and q.mounts.get("sling1")==M,"occupied mount blocks replacement")
 	t.head(source,0.,.01);f.view()
@@ -208,7 +208,7 @@ func sidearm():
 	t.check(f.ammo[2].duty.rounds==15,"duty pistol uses found magazine and ammo")
 	var loud=spend("pistol_duty")
 	g.use(K);f.view()
-	t.check(on_model(g.hand_prop,K) and on_model(g.pov_prop,K) and on_model(f.views[0],M),"K9 slide uses independent part")
+	t.check(on_model(g.hand_prop,K) and on_model(g.pov_prop,K) and on_model(g.drops.sling1,M),"K9 slide uses independent part")
 	t.head(source,0.,0.);g.camera_tick(.1)
 	await still("pistol")
 	var soft=spend("pistol_duty")

@@ -70,11 +70,14 @@ func check_one(id,z):
 				matched=matched and (pose*pin).distance_to(pin)<.000002 and (pose*Bow.NOCK).distance_to(Bow.nock_at(id,u))<.000002
 			t.check(matched,"fixed and travelling ends "+id+" "+label)
 	if id=="sling1":
+		var was_active=g.active
+		g.active=id;g.refresh()
 		for m in actual.get_children():
-			var active=g.guns.views[0].find_child(m.name,true,false)
+			var active=g.pov_prop.find_child(m.name,true,false)
 			t.check(active and m.mesh==active.mesh and m.material_override==active.material_override,"rest and animation "+str(m.name))
-		var swap=g.guns.views[0].find_child("Mag2",true,false)
-		t.check(swap and swap.mesh==actual.get_node("Mag1").mesh,"matching incoming magazine")
+		var swap=g.hand_prop.find_child("Mag1",true,false)
+		t.check(swap and swap!=g.pov_prop.find_child("Mag1",true,false) and swap.mesh==actual.get_node("Mag1").mesh,"shared magazine mesh with independent poses")
+		g.active=was_active;g.refresh()
 	example.free()
 	actual.free()
 

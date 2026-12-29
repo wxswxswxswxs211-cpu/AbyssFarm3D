@@ -10,8 +10,7 @@ var patches=[]
 var stamp=""
 
 func attach(id):
-	var i=g.guns.equipped
-	var m=g.guns.views[i].find_child("Hand_Mesh",true,false) if i==0 else g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
+	var m=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
 	if owner_sk and not source:owner_sk.skeleton_updated.disconnect(trace)
 	arms=m
 	owner_sk=m.get_node(m.skeleton)
@@ -21,7 +20,7 @@ func attach(id):
 		var label=m.skin.get_bind_name(j)
 		bind.append([owner_sk.find_bone(label) if label!="" else m.skin.get_bind_bone(j),m.skin.get_bind_pose(j)])
 	for j in m.mesh.get_surface_count():
-		if i!=0 and m.mesh.surface_get_material(j).resource_name not in ["Forearm","Gloves"]:continue
+		if m.mesh.surface_get_material(j).resource_name not in ["Forearm","Gloves"]:continue
 		var ar=m.mesh.surface_get_arrays(j)
 		var indices=ar[Mesh.ARRAY_INDEX]
 		faces+=indices.size()/3
@@ -39,7 +38,7 @@ func attach(id):
 		patches.append(ar)
 	print("RIG ",id," faces ",faces)
 	if not source:
-		t.check(faces<900 and faces>=200,"compact joined hands "+id)
+		t.check(faces>=6392 and faces<8400,"articulated joined hands "+id)
 		owner_sk.skeleton_updated.connect(trace)
 
 func trace():
@@ -77,7 +76,7 @@ func trace():
 				var a=tri[i+k];var h=tri[i+(k+1)%3]
 				var stretch=xs[a].distance_to(xs[h])*scale_x
 				largest=maxf(largest,stretch)
-				if (arms.name=="Hand_Mesh" and minf(c[a].g,c[h].g)>.72) or (arms.name!="Hand_Mesh" and absf(v[a].x)>.605):tip=maxf(tip,stretch)
+				if absf(v[a].x)>.605:tip=maxf(tip,stretch)
 	if stamp.ends_with("idle") or tip>.113:print("PIECE ",stamp," mesh ",largest," palm ",tip," ties ",tied)
 	t.check(valid and largest<.25 and tip<.113 and (patches.size()==1 or tied>=12),"no pulled knuckles or open cuff "+stamp)
 
@@ -180,23 +179,20 @@ func hand_shell(body):
 		for edge in edge_count:
 			var p=Vector3(edge[0]+edge[1])*.00005
 			if absf(p.x)>.605 and edge_count[edge]!=2:closed=false
-		# World hands keep the continuous anatomical wrist. Every boundary
-		# edge belongs to the forearm. First person has a separate compact mesh.
-		var anatomical=body==g.skin and preload("res://field_apparel.gd").relaxed(g)
-		var expected=(1144 if g.female else 1152) if anatomical else 304
-		if anatomical:
-			var wrist={}
-			for index in m.get_surface_count():
-				if m.surface_get_material(index).resource_name!="Forearm":continue
-				for point in m.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]:
-					wrist[Vector3i((point*10000.).round())]=true
-			var boundary=0
-			for e in edge_count:
-				if edge_count[e]==2:continue
-				boundary+=1
-				if edge_count[e]!=1 or not wrist.has(e[0]) or not wrist.has(e[1]):closed=false
-			t.check(boundary==(44 if g.female else 40),"only the two wrist loops remain")
-		t.check(indices.size()/3==expected and closed,"joined pad, two hands and no open tip")
+		# Count actual wrist edges on both cameras. A fingertip or nail split
+		# anywhere else is an error even if the hand is resting by the thigh.
+		var wrist={}
+		for index in m.get_surface_count():
+			if m.surface_get_material(index).resource_name!="Forearm":continue
+			for point in m.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]:
+				wrist[Vector3i((point*10000.).round())]=true
+		var boundary=0
+		for e in edge_count:
+			if edge_count[e]==2:continue
+			boundary+=1
+			if edge_count[e]!=1 or not wrist.has(e[0]) or not wrist.has(e[1]):closed=false
+		t.check(boundary==40,"two twenty-edge wrist loops")
+		t.check(indices.size()/3==6392 and closed,"articulated fingers closed through nails and knuckles")
 		t.check(shared,"matching left and right weights along welded knuckle seams")
 		return
 	t.check(false,"missing hand surface")

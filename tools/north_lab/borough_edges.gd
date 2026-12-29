@@ -126,7 +126,7 @@ func shelter(v,p,c:Vector2):
 	p.box(m+U*2.263+z*1.171,Vector3(4.344,.032,.024),pale)
 	p.box(m+U*1.722-z*.741-x*.408,Vector3(2.409,.44,.05),pale)
 	p.sign_text(NAMES[v.index-23],m+U*1.725-z*.705-x*.408,.238,"1e2f41",yaw)
-	p.prop("busstop_bench",m-x*.326-z*.312,.876,yaw+PI*.5)
+	preload("res://seat_map.gd").row(p,m-x*.326-z*.312,yaw,"halt")
 	var ad=m+x*1.343-z*.723+U*1.523
 	p.box(ad,Vector3(.636,.962,.069),metal)
 	p.box(ad+z*.04,Vector3(.571,.886,.017),pale)

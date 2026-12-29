@@ -44,10 +44,9 @@ func conductors():
 			var a=street(row[0])+Y*6.81
 			if prev and a.x-prev.x<130.:
 				var h=(a.x-prev.x)*.0145
-				var mid=prev.lerp(a,.5)-Y*h
-				p.strut(prev,mid,.024,tar);p.strut(mid,a,.024,tar)
-				p.strut(prev-Y*.433,mid-Y*.526,.032,iron)
-				p.strut(mid-Y*.526,a-Y*.433,.032,iron)
+				const Lead=preload("res://city_lead.gd")
+				Lead.hang(p,prev,a,h)
+				Lead.hang(p,prev-Y*.433,a-Y*.433,h+.093,.016)
 			prev=a
 
 func planting(g,city,sector):

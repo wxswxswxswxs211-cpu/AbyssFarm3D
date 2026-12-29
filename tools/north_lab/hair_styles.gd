@@ -2,11 +2,15 @@ extends RefCounted
 
 const NAMES=["贴头寸发","侧分碎发","侧分齐肩","低马尾","斜分短发","中分短发","齐耳波波","高发髻","长辫","层次长发"]
 const SHADES=["302823","583f31","211d1e","322019","2d201a","26201e","261f1e","2d1d18","41281c","492d24"]
+const PIGMENTS=["","201c1d","312520","452d22","573c2d","64472f","483e33","775e47"]
 static var cuts:Dictionary={}
 static var weave:Shader
 static var silk:Shader
 const DEPTHS=[.00142,.00428]
 static var atlas:Dictionary={}
+
+static func tone(cut:int,dye:int=0)->Color:
+	return Color(PIGMENTS[dye] if dye else SHADES[cut])
 
 static func prepare():
 	if weave!=null:return

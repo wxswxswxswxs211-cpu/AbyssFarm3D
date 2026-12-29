@@ -6,6 +6,7 @@ const HairStyles=preload("res://hair_styles.gd")
 const Body=preload("res://body_form.gd")
 const CUTS=["短发","齐肩","束发"]
 const GROOM_TOOLS=["scissors","scissors_upper","knife"]
+const IRIS=["000000","402e23","553a2c","664932","504c36","405547","3e4d56"]
 const STUBBLE_AT=14400.
 const TOP=["435b65","965240","777d57"]
 const BOTTOM=["303b40","504138","373e54"]
@@ -28,6 +29,7 @@ func init(game):
 	face_mat.shader=Shader.new()
 	face_mat.shader.code=FileAccess.get_file_as_string("res://portrait.gdshader")
 	preload("res://skin_fields.gd").bind(face_mat)
+	face_mat.set_shader_parameter("groom_map",preload("res://chin.gd").atlas())
 	face_mat.set_shader_parameter("sunmarks",preload("res://skin_fields.gd").freckles())
 	fibre_mat.resource_name="Cilia"
 	fibre_mat.shader=Shader.new()
@@ -51,9 +53,13 @@ func profile():
 func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 	var lined=g.kit.long_pants()
 	var outer=g.kit.coat_worn()
-	var relaxed=world and Apparel.relaxed(g)
 	var origin=g.identity.portrait_key() if world else 0
-	var suit_id=Vector4i(int(g.female)+origin*2,int(lined),int(outer),int(world)+int(relaxed))
+	var item=g.encounter.remains.wardrobe.catalog.get(g.kit.equipped("legs"))
+	var skirt=-1
+	if world and item and item.avenue>=0 and item.avenue!=preload("res://fever_mirth.gd").BANDLEADER:skirt=preload("res://city_thread.gd").LOOKS[item.avenue][3]
+	var shirt=g.encounter.remains.wardrobe.catalog.get(g.kit.equipped("top"))
+	var design=preload("res://city_thread.gd").cut(shirt.avenue) if shirt and world else -1
+	var suit_id=Vector4i(int(g.female)+origin*2,int(lined)+2*(skirt+1),int(outer)+2*(design+1),int(world))
 	if not patterns.has(src):patterns[src]={}
 	if patterns[src].has(suit_id):return patterns[src][suit_id]
 	var copy=ArrayMesh.new()
@@ -70,8 +76,12 @@ func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 		if part=="Face":
 			Visage.mount(copy,j,mat,Apparel.panels(g.female)[2].joints,g.female,origin)
 			continue
-		if world and (part in Apparel.CUTS or (relaxed and part in ["Gloves","Forearm"])):
-			Apparel.mount(copy,j,mat,g.female,outer,lined)
+		if world and part=="Shorts" and skirt>=0:
+			var panels=preload("res://issued_kit.gd").shapes(g.encounter.fabrics,g.female,"city")
+			preload("res://city_thread.gd").mount_lower(copy,j,mat,panels.parts["citylegs"+str(skirt)+"0"])
+			continue
+		if world and part in Apparel.CUTS:
+			Apparel.mount(copy,j,mat,g.female,outer,lined,design)
 			continue
 		if part=="Forearm":
 			Body.refine(a,shapes,part)
@@ -113,7 +123,7 @@ func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 			copy.set_meta("tailored",true)
 		copy.add_surface_from_arrays(src.surface_get_primitive_type(j),a,shapes)
 		copy.surface_set_material(j,mat)
-	if copy.has_meta("face_lods"):
+	if world and copy.has_meta("face_lods"):
 		Visage.mount(copy,copy.get_surface_count(),fibre_mat,Apparel.panels(g.female)[2].joints,g.female,origin,true)
 	patterns[src][suit_id]=copy
 	return copy
@@ -150,14 +160,22 @@ func grow(dt):
 	beard.visible=not g.female and (preset>0 or p.trim>STUBBLE_AT) and not g.kit.equipped("face")
 	var sprout=clampf((p.trim-STUBBLE_AT)/117000.,0.,1.)
 	face_mat.set_shader_parameter("whiskers",maxf(.26+.66*sprout,[0.,.66,.94,1.][preset]) if beard.visible else 0.)
-	if beard.visible:beard.renew(preset,p.trim,p.face[0])
+	if beard.visible:beard.renew(preset,p.trim,p.face[0],g.identity.portrait_key(),g.identity.style.hair,g.identity.style.get("pigment",0))
 func cover():
+	var cut=g.identity.style.hair if g.identity.fitted else int(profile().hair)+1
+	var tone=HairStyles.tone(cut,g.identity.style.get("pigment",0) if g.identity.fitted else 0)
+	HairStyles.apply_to(hair.get_child(cut),"fibre",tone)
+	HairStyles.apply_to(under,"fibre",tone)
+	face_mat.set_shader_parameter("sideburn",tone)
+	face_mat.set_shader_parameter("hair_shadow",[.0,.91,.427,.13,.496,1.,.632,.22,.184,.411][cut])
+	face_mat.set_shader_parameter("iris_tone",Color(IRIS[g.identity.style.get("iris",0) if g.identity.fitted else 0]))
 	var covered=g.cap.visible or g.kit.equipped("head") in g.encounter.remains.wardrobe.catalog or g.outfitter.helmet(g)!=""
 	var hood=g.mask.visible and covered
 	expression("under_hood",g.mask.visible)
 	if g.mask.visible:
 		var shield=g.mask.get_child(0).get_child(0).get_active_material(0)
 		shield.set_shader_parameter("under_cap",covered)
+	if g.cap.visible:g.FinishAge.mark(g,g.kit.equipped("head"),g.cap)
 	var knit=g.cap.get_child(0)
 	var around=Vector3(.0,1.658,-.063 if g.female else -.069)
 	knit.scale=Vector3(1.192,1.024,1.245) if hood else Vector3.ONE
@@ -171,16 +189,14 @@ func cover():
 		var part=hair.get_child(k)
 		if not part.visible:continue
 		HairStyles.tuck(hem,part.mesh,k,g.female,g.identity.portrait_key()==1)
+		HairStyles.apply_to(hem,"fibre",tone)
 		return
 
 func dress():
 	var p=profile()
 	var cut=g.identity.style.hair if g.identity.fitted else int(p.hair)+1
 	for i in hair.get_child_count():hair.get_child(i).visible=cut==i
-	HairStyles.apply_to(under,"fibre",Color(HairStyles.SHADES[cut]))
 	face_mat.set_shader_parameter("hair_line",HairStyles.atlas.line)
-	face_mat.set_shader_parameter("sideburn",Color(HairStyles.SHADES[cut]))
-	face_mat.set_shader_parameter("hair_shadow",[.0,.91,.427,.13,.496,1.,.632,.22,.184,.411][cut])
 	cover()
 	grow(0)
 	for node in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
@@ -240,6 +256,7 @@ func groom(k):
 			return false
 		p.age=0.;p.hair=0;style.hair=1
 		for i in hair.get_child_count():hair.get_child(i).visible=i==1
+		cover()
 	elif k in ["beard","shave"]:
 		if g.kit.equipped("face"):
 			g.kit.info("请先摘下面罩")
@@ -270,7 +287,6 @@ func restore(d):
 
 
 const SideFit=preload("res://sidearm_fit.gd")
-const Cradle=preload("res://cradle_fit.gd")
 var hand_fits={}
 
 func shape_hands():
@@ -278,25 +294,16 @@ func shape_hands():
 	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
 	for body in [g.skin,hands]:
 		var basic=workwear(body.get_meta("dress_form"),body.find_blend_shape_by_name("Summer"),body==g.skin)
-		if not body.has_meta("relaxed") or body.get_meta("relaxed")!=basic:body.set_meta("relaxed",basic)
-		var wanted=basic
-		var cut=Cradle.kind(g)
-		if cut:
-			var key=str(basic.get_instance_id())+"/cargo"+str(cut)
-			if not hand_fits.has(key):
-				hand_fits[key]=Cradle.new().make(body,basic,cut,g.female)
-			wanted=hand_fits[key]
-		elif g.guns.equipped>=0:
-			var size_=SideFit.size_for(g.guns.weapon_id) if g.guns.equipped==2 else .96
-			var key=str(basic.get_instance_id())+"/"+str(size_)
-			if not hand_fits.has(key):
-				var form=SideFit.new()
-				hand_fits[key]=form.fit_mesh(body,basic,size_,g.female)
-			wanted=hand_fits[key]
+		var key=basic.get_instance_id()
+		var fitter=SideFit.new()
+		fitter.prepare(body,g.female)
+		if not hand_fits.has(key):
+			hand_fits[key]=fitter.fit_mesh(body,basic,g.female)
+		var wanted=hand_fits[key]
 		if body.mesh==wanted:continue
 		var layers=[];var values=[]
 		for i in body.mesh.get_surface_count():layers.append(body.get_surface_override_material(i))
 		for i in body.get_blend_shape_count():values.append(body.get_blend_shape_value(i))
 		body.mesh=wanted
 		for i in layers.size():body.set_surface_override_material(i,layers[i])
-		for i in values.size():body.set_blend_shape_value(i,values[i])
+		for i in mini(values.size(),body.get_blend_shape_count()):body.set_blend_shape_value(i,values[i])

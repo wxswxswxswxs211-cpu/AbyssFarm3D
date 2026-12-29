@@ -99,7 +99,7 @@ func permits(g,id,to):
 	if to.begins_with("boot") and not is_bin(to):return false
 	if to in g.slots.values():return is_bin(old) and is_bin(to)
 	if is_bin(old):
-		return is_bin(to) or g.kit.allowed(id,to)
+		return is_bin(to) or (g.kit.allowed(id,to) and not (to in g.kit.WORN and g.upkeep.dead(id)))
 	if not is_bin(to) or not g.owns(id):return false
 	if old in g.kit.GROUPS:
 		for pocket_key in g.kit.bins(g.kit.GROUPS.find(old)):

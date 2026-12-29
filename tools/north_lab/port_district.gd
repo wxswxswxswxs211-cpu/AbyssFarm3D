@@ -29,6 +29,8 @@ var road:Node3D
 var freight=preload("res://freight.gd").new()
 var shrubs=[0.,0.,0.]
 
+var apartments
+
 func setup(g):
 	dock.setup(g)
 	QUAY.Shop.setup_stock(g)
@@ -72,7 +74,7 @@ func stream(g,p:Vector2):
 	if d<890. and not root:
 		root=Node3D.new();root.name="Primorsk"
 		g.zone.add_child(root);root.position=MAP.ORIGIN
-		BLOCKS.build(g,root)
+		apartments=BLOCKS.build(g,root)
 		market.attach(g,root)
 		square.attach(g,root)
 		for i in MAP.DOORS.size():
@@ -101,7 +103,7 @@ func stream(g,p:Vector2):
 	elif d>1020. and root:
 		square.detach()
 		market.doors.clear();leaves.clear();bodies.clear();gate=null;cabinets.leaves.clear()
-		root.free();root=null
+		root.free();root=null;apartments=null
 
 # Old saves can query clearance in the same frame as this block streams in.
 func flush_bodies(branch):

@@ -135,7 +135,7 @@ func reception():
 	for pos_ in [W.A+S.M,W.A+Vector3(-61.,.01,-62.),W.A+Vector3(W.stack[0][1],W.stack[0][4],W.stack[0][2])]:
 		var safe=MOVE.safe(g,1,pos_,true,[pos_])
 		t.check(not W.blocks(W.here(safe),2.46) and pos_.distance_to(safe)<68. and W.gap(W.here(safe))<1.,"old footprint clears "+str(safe-W.A))
-		t.check(MOVE.safe(g,2,pos_,true,[pos_])==pos_,"current save stable")
+		t.check(MOVE.safe(g,MOVE.STAGE,pos_,true,[pos_])==pos_,"current save stable")
 
 func trip():
 	if not OS.get_cmdline_user_args().has("--motor") or FileAccess.file_exists("user://tishina_auto.json"):quit(2);return

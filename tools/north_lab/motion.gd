@@ -275,6 +275,7 @@ func load_state(d):
 	if count>=11:
 		if not preload("res://housing_goods.gd").adapt_hut(d):return false
 	elif saved_count!=count:return false
+	if not g.upkeep.adapt(d):return false
 	var patterns=g.encounter.remains.wardrobe.catalog
 	if not d.items.has_all(defaults.items.keys()):return false
 	if d.scene.has("warmth"):
@@ -317,4 +318,4 @@ func load_state(d):
 		canonical_fires.append([0.,false,false,false])
 		if d.scene.has("warmth"):d.scene.warmth.append(0.)
 	d.scene.fires=canonical_fires
-	return true
+	return g.upkeep.valid(d)

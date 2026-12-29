@@ -37,7 +37,7 @@ func setup(g):
 func register(g,id,at):
 	var key=id.get_slice("_",0)
 	var row=FAMILIES[key]
-	g.kit.add(id,row[0],key,row[1],"world",at,"back2" if key=="double12" else "")
+	g.kit.add(id,row[0],key,g.guns.rack.scales.get(key,row[1]),"world",at,"back2" if key=="double12" else "")
 	nodes[id]=at
 	if key in RENEW:delay[id]=0.
 

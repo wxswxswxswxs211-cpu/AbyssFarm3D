@@ -122,6 +122,10 @@ func patch_material(k:Vector2i):
 	var mat=surface.duplicate()
 	west.patch(k,mat)
 	boroughs.patch(k,mat)
+	if mat.get_shader_parameter("western"):
+		preload("res://city_passage.gd").bind(mat,boroughs.plan_for(21))
+	elif mat.get_shader_parameter("quay_front"):
+		preload("res://city_passage.gd").bind(mat,boroughs.plan_for(20))
 	var mouth=Vector2(plan.ROCK.ADIT.x,plan.ROCK.ADIT.z)
 	if Rect2(Vector2(k)*CELL,Vector2.ONE*CELL).grow(19.).has_point(mouth):
 		mat.set_shader_parameter("mine_mouth",mouth)
@@ -473,6 +477,7 @@ func weather(g):
 	var values=Vector4(s.season,s.snow_depth,s.wetness,s.ice)
 	if surface.get_shader_parameter("weather")!=values:
 		surface.set_shader_parameter("weather",values)
+		if port.apartments:port.apartments._process(.5)
 		for record in cells.values():record.paint.set_shader_parameter("weather",values)
 	grove.weather(g)
 	hollows.weather(g)
@@ -516,6 +521,7 @@ func tick(g,dt):
 	if port.dock.leaf:port.dock.tick(g,dt)
 	if cedar.root:cedar.tick(g,dt)
 	boroughs.tick(g)
+	g.motor.fleet.road.advance(g,g.motor)
 	if valley.p and below_soil!=(at.y<valley.shop.A.y-.15):shelter(g,Vector2(at.x,at.z))
 	if Vector2(at.x,at.z).distance_to(anchor)>44.:ensure(g)
 	else:

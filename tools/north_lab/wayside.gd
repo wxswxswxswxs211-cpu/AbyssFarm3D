@@ -25,6 +25,7 @@ static var installed=false
 static func setup(g):
 	if not installed:
 		POSTS.append(preload("res://borough_fittings.gd").loads())
+		POSTS.append(preload("res://borough_fittings.gd").loads(true))
 		installed=true
 	for row in POSTS:
 		for id in row:

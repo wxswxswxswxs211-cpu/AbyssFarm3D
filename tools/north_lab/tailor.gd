@@ -13,6 +13,9 @@ var cloths=[]
 var storage=[]
 var temperature=36.8
 var heat_stress=false
+var air_here=16.
+var indoors_now=false
+var hearth_close=false
 var phase=0.
 var outdoors=false
 var raining=false
@@ -175,6 +178,7 @@ func allowed(id,key):
 func relocate(id,target):
 	var old=g.slots[id]
 	var other=equipped(target)
+	if (target in WORN and g.upkeep.refused(id)) or (old in WORN and g.upkeep.refused(other)):return false
 	if old==target:return true
 	if not allowed(id,target):return false
 	if other:
@@ -205,7 +209,7 @@ func relocate(id,target):
 	if (target in WORN and g.active==id) or (old in WORN and g.active==other):g.active=""
 	return true
 func select(id):
-	if not g.owns(id) or g.lock!="":return false
+	if not g.owns(id) or g.lock!="" or g.upkeep.refused(id):return false
 	var where=g.slots[id]
 	if where in WORN and not where.begins_with("back"):
 		var dest=space(where)
@@ -241,6 +245,7 @@ func replace_one(id,result):
 		if g.quick[j]==id:g.quick[j]=result
 	return true
 func recipe(id,tool):
+	if g.upkeep.dead(id) or g.upkeep.dead(tool):return ""
 	if not g.owns(tool) or not g.owns(id) or id!=g.active or g.slots[id] in WORN:return ""
 	if (tool in g.looks.GROOM_TOOLS or g.play.Tools.model(g,tool) in g.play.Tools.BLADES) and id in cloths:return "cut"
 	if g.play.Tools.model(g,tool) in g.play.Tools.BLADES and id.begins_with("pole"):return "spear"
@@ -248,6 +253,7 @@ func recipe(id,tool):
 	if id.begins_with("meat") and tool.begins_with("spear"):return "spit"
 	return ""
 func combine(tool,id):
+	if g.upkeep.combine(tool,id):return true
 	if g.supplies.combine(g,tool,id):return true
 	if g.guns.quiet.combine(g,tool,id):return true
 	var how=recipe(id,tool)
@@ -270,7 +276,7 @@ func cut(id,kind):
 	var out=free_of(kind)
 	if not replace_one(id,out):return false
 	if wet.has(out):wet[out]=wet[id]
-	if soles.has(out):soles[out]=100.
+	g.upkeep.set_value(out,100.)
 	g.ui.cut_target=""
 	g.refresh();info("获得  "+g.label(out))
 	return true
@@ -279,6 +285,7 @@ func stage(id):
 	return 3 if n>=70. else 2 if n>=35. else 1 if n>0. else 0
 func wring():
 	var id=g.active
+	if g.upkeep.refused(id):return false
 	if not wet.has(id) or g.slots[id] in WORN:return false
 	if home[id]=="feet":info("鞋子只能靠火烘干");return false
 	if stage(id)<2:info("衣物已无法再拧干，靠火烘干");return false
@@ -300,12 +307,11 @@ func insulation()->float:
 			"hands":rating=.18 if protective_hands(id) else .09
 			"feet":
 				rating=.16 if g.WORLD[id][1]=="boots" else .06
-				rating*=lerpf(.45,1.,clampf(soles.get(id,100.)*.02,0.,1.))
 			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") or id in g.encounter.remains.wardrobe.catalog else .07
 			"legs":rating=.29 if id=="winter_pants" else .18 if id in g.encounter.remains.wardrobe.catalog else .06
 			_:continue
 		if id in g.outfitter.stock:rating=g.outfitter.GUARDS[g.outfitter.stock[id]][4]
-		score+=rating*(1.-.8*clampf(float(wet[id])*.01,0.,1.))
+		score+=rating*g.upkeep.thermal(id)*(1.-.8*clampf(float(wet[id])*.01,0.,1.))
 	return score
 
 func ambient(indoors:bool)->float:
@@ -336,6 +342,9 @@ func cooling(level:int,indoors:bool,hot:bool)->float:
 	var shift=g.zone.shift
 	var layers=insulation()
 	var air=ambient(indoors)
+	air_here=air
+	indoors_now=indoors
+	hearth_close=hot
 	var wind=0. if indoors else 2.+shift.overcast*1.5
 	if not indoors and preload("res://service_plan.gd").under_roof(g.pawn.position):wind*=.35
 	var activity=4. if g.run else 0.
@@ -420,9 +429,7 @@ func wear(metres):
 	var id=equipped("feet")
 	if not id or metres<=0:return
 	walk_total+=metres
-	soles[id]=maxf(0.,soles[id]-metres*100./(2500. if id.begins_with("wrap") else 40000. if g.WORLD[id][1]=="boots" else 25000.))
-	if soles[id]<=0.:
-		g.consume(id);info("鞋子已经磨坏")
+	g.upkeep.footfall(id,metres)
 const BACK_MODELS=["ruck","sling1","sling2","double12","awm","barrett"]
 const BACK_ITEMS=["ruck","sling1","sling2","double12","sling2_hut","double12_angling","awm","barrett"]+Book.SLING
 const WARDROBE=preload("res://tailor_mesh.gd")
@@ -466,16 +473,23 @@ func mount_shoes():
 func show_shoes(feet):
 	var key=g.WORLD[feet][1] if feet else ""
 	for pair in soles_on_rig:
-		for piece in soles_on_rig[pair]:piece.visible=key==pair
+		for piece in soles_on_rig[pair]:
+			piece.visible=key==pair
+			if piece.visible:g.FinishAge.mark(g,feet,piece)
 	if not leather.has(key):
 		upper=null
 		return
 	upper=leather[key]
+	if key=="sneakers":
+		WARDROBE.Palette.dye_canvas(upper,WARDROBE.Palette.shoe_id(g.identity.style) if feet=="shoes" and g.identity.fitted else 0)
 	var damp=stage(feet)
 	if key=="wraps":
 		for sheet in wrappings:sheet.set_shader_parameter("wet_stage",damp)
 		return
-	upper.albedo_color=Color.WHITE.darkened(.107*damp)
+	var item=g.encounter.remains.wardrobe.catalog.get(feet)
+	var hide=Color.WHITE
+	if item and item.avenue>=0:hide=Color("bba488" if item.avenue in [1,7] else "635c61")
+	upper.albedo_color=hide.darkened(.107*damp)
 	upper.metallic_specular=.328+.091*damp
 
 func attach():
@@ -548,6 +562,7 @@ func garments():
 		back[i].visible=not id.is_empty() and g.slots[id] in ["pack","back1","back2"] and g.active!=id
 		if i==0 and id in g.encounter.remains.wardrobe.catalog:back[i].visible=false
 		if i and back[i].visible:
+			g.FinishAge.mark(g,id,back[i])
 			var side=-1. if g.slots[id]=="back1" else 1.
 			var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
 			var packed=back[0].visible

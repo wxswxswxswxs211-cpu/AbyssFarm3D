@@ -23,9 +23,9 @@ func run(t):
 	t.check(baseline>s.air and k.cooling(0,true,false)<0. and k.temperature<36.8,"cold in an unheated apartment with summer gear")
 	g.slots.merge({"shirt":"p0","cloth1":"top","cap":"head","glove":"hands","shoes":"p1","boots":"feet"},true)
 	g.refresh()
-	var fabrics=g.guns.arms_palette.materials
+	var fabrics=g.guns.arms_palette.sleeves
 	var shape=g.skin.find_blend_shape_by_name("Summer")
-	t.check(not fabrics.is_empty() and fabrics.all(func(m):return m.get_shader_parameter("long_sleeve")) and is_zero_approx(g.skin.get_blend_shape_value(shape)),"coat covers full body forearms and gun rigs")
+	t.check(not fabrics.is_empty() and fabrics.all(func(m):return m.get_shader_parameter("limb_kind")==2) and is_zero_approx(g.skin.get_blend_shape_value(shape)),"coat covers full body forearms and gun rigs")
 	t.check(k.cooling(0,true,false)>0. and k.cooling(0,false,false)>0.,"dry coat and boots let the survivor warm up")
 	for id in ["cloth1","boots","cap","glove"]:k.wet[id]=100.
 	t.check(k.cooling(3,true,false)<0.,"soaked clothes lose their insulation indoors")
@@ -63,7 +63,7 @@ func run(t):
 	t.check(k.wet.cloth1>0.,"perspiration wets the outer garment")
 	g.slots=g.play.defaults.items.duplicate()
 	g.refresh()
-	t.check(fabrics.all(func(m):return not m.get_shader_parameter("long_sleeve")) and g.skin.get_blend_shape_value(shape)==1.,"short sleeves restore both rigs")
+	t.check(fabrics.all(func(m):return m.get_shader_parameter("limb_kind")==1) and g.skin.get_blend_shape_value(shape)==1.,"short sleeves restore both rigs")
 	var temp=k.temperature;k.tick(1.)
 	t.check(not k.heat_stress and k.temperature<temp,"switching to summer clothes cools the player")
 	s.set_day(24);s.set_weather(g,3,true)

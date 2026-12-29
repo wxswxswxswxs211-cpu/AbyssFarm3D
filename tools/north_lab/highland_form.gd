@@ -14,6 +14,19 @@ const VERGES={
 
 static func flank(p:Vector2,site:Array)->float:
 	var k:int=site[4]
+	# The original port and its tram approaches stay on their surveyed
+	# plateau. Above the outer boulevard two suburbs climb low spurs.
+	# Projection onto the main road and rail beds happens after this pass.
+	if k==20:
+		var bank=p-site[0]
+		var depth=absf(bank.y)
+		if depth<=151. or depth>425.:return site[2]
+		var rise=maxf(0.,depth-155.)
+		var end=smoothstep(-294.,-190.,bank.x)*(1.-smoothstep(263.,365.,bank.x))
+		var ridge=(1.-smoothstep(290.,425.,depth))*end
+		var swing=.67+.22*sin(bank.x*.017+bank.y*.008)+.22*cos(bank.x*.012)
+		var grade=.085 if bank.y<0. else .057
+		return site[2]+minf(rise,158.)*grade*ridge*swing*smoothstep(151.,184.,depth)
 	if not VERGES.has(k):return site[2]
 	var offset:Vector2=p-site[0]
 	var edge=(offset.abs()-site[1]).max(Vector2.ZERO).length()

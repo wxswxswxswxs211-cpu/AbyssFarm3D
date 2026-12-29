@@ -21,8 +21,6 @@ var attachment:Label
 var g
 var ammo=supply.restore({})
 var views=[]
-var clips=[]
-var players=[]
 var equipped=-1
 var weapon_id=""
 var ads=false
@@ -47,8 +45,6 @@ var trace_id=0
 var arms_palette=preload("res://view_skin.gd").new()
 var impacts=preload("res://impacts.gd").new()
 var clearance=preload("res://muzzle_clearance.gd").new()
-var parts=[]
-var rigs=[]
 var sight_time=0.
 var sight_weight=0.
 var kept=0
@@ -69,34 +65,26 @@ func setup(game):
 	sound.max_polyphony=5
 	quiet.setup(g,self)
 	acoustics.setup(self)
-	# Bake the source barrels at rest once. The two break-actions share
-	# the actual character's arms at every stage, including the hinge.
+	# Borrow the rest frame for the three cased receivers, then release the
+	# importer, including its separate animated first-person arms. The live
+	# pose now runs on one character skin, even through a magazine change.
 	for i in GUNS.size():
-		views.append(g.hand_view);players.append(null);clips.append({})
-		rigs.append(null);parts.append(null)
+		views.append(g.hand_view)
 		if i==2:continue
 		var ob=g.zone.make_asset(SRC[i])
 		g.cam.add_child(ob);ob.hide()
 		var ap=ob.find_children("*","AnimationPlayer",true,false)[0]
 		ap.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-		var names={}
-		var keys={"idle":"|Idle|","fire":"|Fire|","reload":"|Reload|","empty":"|Reload_Empty|","draw":"|Draw|"} if i==0 else {"idle":"2hrAim"}
 		for name in ap.get_animation_list():
-			for k in keys:
-				var pattern=keys[k]
-				if (not i and name.begins_with("Armature") and pattern in name) or (i and name.ends_with(pattern)):names[k]=name
-		ap.play(names.idle);ap.advance(.006)
+			if (not i and name.begins_with("Armature") and "|Idle|" in name) or (i and name.ends_with("2hrAim")):
+				ap.play(name);ap.advance(.006)
+				break
 		if i==3:forms.twin_barrels(ob)
 		static_gun(i,ob)
+		ob.free()
 		if i<2:
 			g.WORLD[GUNS[i]][0]=NAMES[i]
 			g.WORLD[GUNS[i]][3]=.88 if i==0 else .6
-		if i:
-			ob.free()
-			continue
-		views[i]=ob;players[i]=ap;clips[i]=names
-		rigs[i]=ob.find_children("*","Skeleton3D",true,false)[0]
-		parts[i]=ob.find_child("Mag1",true,false)
 	arms_palette.setup(g)
 	impacts.setup(g)
 
@@ -110,7 +98,6 @@ func ui_setup():
 	attachment.hide()
 	mark=g.ui.txt(g.ui.hud,"",624,370,118,28,12,"f3eee6",true);g.ui.outline(mark)
 func static_gun(i,ob):
-	# Keep the source animation, camera sleeves, sockets and loading tracks.
 	preload("res://refit_arms.gd").new().restore_source(g.zone,GUNS[i],ob)
 func _exit_tree():
 	acoustics.silence()
@@ -148,42 +135,47 @@ func ground(id,key,at_point,length):
 	root.set_meta("pickup_height",box.size.y)
 	root.set_meta("pickup_size",box.size)
 	return root
+func category(id):
+	if id in Book.GUNS:return 2 if Book.hand(id) else 0
+	return Line.RIG[id] if id in Line.RIG else 2 if id=="pistol_duty" else SUPPLY.EXTRA.get(id,GUNS.find(id))
+
 func sync():
-	var index=Line.RIG[g.active] if g.active in Line.RIG else 2 if g.active=="pistol_duty" else SUPPLY.EXTRA.get(g.active,GUNS.find(g.active))
-	if g.active in Book.GUNS:index=2 if Book.hand(g.active) else 0
+	if g.upkeep.dead(g.active):g.active=""
+	var index=category(g.active)
 	if equipped==index and (index<0 or weapon_id==g.active):return
 	reset()
 	equipped=index
 	weapon_id=g.active
 	if equipped>=0:
-		clip("draw")
 		mode="draw";duration=.65;remaining=duration
 func reset():
 	bash.cancel()
 	sight_time=0.;sight_weight=0.
 	clearance.reset()
-	for ob in views:
-		if ob!=g.hand_view:ob.hide()
 	trigger_held=false
 	equipped=-1;ads=false;r_time=-1.;remaining=0.;duration=0.;mode="";kick=0.;pulse=0.
 	g.focus=false;flash.hide()
 	response.clear();burst.clear()
 	if panel:panel.hide();mark.text="";attachment.hide();line.optic.hide()
-func clip(k):
-	if equipped<0 or not players[equipped] or custom():return
-	var p=players[equipped]
-	var name=clips[equipped].get(k,clips[equipped].idle)
-	# Idle omits static channels. Without a reset Main_j retains the
-	# state of a cancelled draw, and Mag1_j can stay below the player.
-	p.stop()
-	rigs[equipped].reset_bone_poses()
-	p.play(name,0.);p.seek(.006,true);p.advance(.001)
 func stop():
 	if mode=="bash":bash.cancel()
+	var interrupted=mode in ["reload","unload"]
 	trigger_held=false
 	clearance.held=false
 	ads=false;g.focus=false;mode="";remaining=0.;r_time=-1.
-	if equipped>=0:clip("idle")
+	if interrupted:seat_parts()
+
+# A camera hidden during a reload does not run its grip modifier. Reset
+# both copies now, including the one that still has a magazine in flight.
+func seat_parts():
+	if equipped<0 or weapon_id!=g.active:return
+	for prop in [g.hand_prop,g.pov_prop]:
+		if not is_instance_valid(prop) or not prop.get_child_count():continue
+		for part in prop.get_child(0).get_children():
+			if part.has_meta("seated"):part.transform=part.get_meta("seated")
+			if part.name=="Mag1":part.visible=part_visible()
+			elif "Shells" in part.name and equipped in [1,3]:
+				part.visible=shell_action(1 if part.name=="##Shells_1" else 0)!=Shell.ABSENT
 
 func prepare_view(dt):
 	if equipped<0 or g.lock!="" or g.portrait:
@@ -193,14 +185,13 @@ func prepare_view(dt):
 	clearance.probe(g,equipped,-g.cam.global_basis.z,dt)
 	if clearance.blocked and ads:
 		ads=false;g.focus=false
-		if not mode:clip("idle")
 	elif clearance.held and not ads and not mode and clearance.ready():
 		ads=true;g.focus=true
-		clip("idle")
 	sight_time=move_toward(sight_time,1. if ads else 0.,dt*(6.25 if ads else 7.25))
 	sight_weight=smoothstep(0.,1.,sight_time)
 
 func input(e):
+	if equipped>=0 and g.upkeep.dead(weapon_id):return false
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:trigger_held=false
 	if equipped<0 or g.lock!="" or g.play.atlas or g.frozen or g.inspection or g.portrait:return false
 	if (e is InputEventKey and e.keycode==KEY_J) or (e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_XBUTTON1):
@@ -232,7 +223,6 @@ func input(e):
 			if clearance.held:clearance.probe(g,equipped,-g.cam.global_basis.z,0.)
 			ads=clearance.held and clearance.ready()
 			g.focus=ads
-			if not mode:clip("sights" if ads else "idle")
 		elif e.pressed:
 			if mode=="draw":stop()
 			trigger_held=(weapon_id=="sling1" or Book.automatic(weapon_id)) and mode in ["","fire"]
@@ -249,7 +239,8 @@ func input(e):
 			return cancel_only
 	return false
 func inspect_weapon():
-	stop();mode="inspect";duration=1.4;remaining=duration;clip("idle")
+	if equipped<0 or g.upkeep.refused(weapon_id):return
+	stop();mode="inspect";duration=1.4;remaining=duration
 func in_use(id):
 	return supply.seated(ammo,id)!=null or id in ammo[2].packs
 func replenish(id):
@@ -262,14 +253,13 @@ func replenish(id):
 func stock(id):
 	return supply.stock(g,ammo,id)
 func reload(remove):
-	if equipped<0 or mode or g.lock!="":return
+	if equipped<0 or mode or g.lock!="" or g.upkeep.refused(weapon_id):return
 	var shell=supply.state(g,ammo,equipped)
 	var reason=supply.check(g,ammo,equipped,remove)
 	if reason:g.notify(reason);return
 	trigger_held=false
 	clearance.held=false
 	ads=false;g.focus=false;mode="unload" if remove else "reload"
-	clip("empty" if not shell.rounds else "reload")
 	duration=(1.67 if not equipped else 1.82) if remove else (2.92 if not equipped and not shell.rounds else 2.56 if not equipped else 2.85)
 	if equipped==2:duration=1.2 if remove else 1.9
 	line.step=0
@@ -344,9 +334,8 @@ func sync_shells():
 			for part in target.find_children("*Shells*","MeshInstance3D",true,false):
 				part.visible=n>(1 if part.name=="##Shells_1" else 0)
 
-func break_action():
-	return custom() or equipped in [1,2,3] or mode=="bash"
 func commit_reload():
+	if equipped<0 or g.upkeep.dead(weapon_id):return
 	if not supply.commit(g,ammo,equipped,mode=="unload"):return
 	spent.erase(weapon_id)
 	if equipped in [1,3]:sync_shells()
@@ -359,7 +348,7 @@ func commit_reload():
 func load_wav(name):
 	return AudioStreamWAV.load_from_file("res://art/"+name+".wav")
 func fire():
-	if equipped<0 or mode or g.lock!="" or g.street.free_look or g.play.atlas or g.frozen or g.inspection or g.portrait:return
+	if equipped<0 or mode or g.upkeep.refused(weapon_id) or g.lock!="" or g.street.free_look or g.play.atlas or g.frozen or g.inspection or g.portrait:return
 	var state=supply.state(g,ammo,equipped)
 	if state.rounds<=0:
 		trigger_held=false;g.notify("已空仓   /   R 装填",1.1);return
@@ -401,7 +390,6 @@ func fire():
 	var factor=quiet.PARTS[accessory][3] if accessory else 1.
 	var noise=Book.noise(weapon_id) if catalog else Line.NOISE.get(weapon_id,g.encounter.noise.SHOT[equipped])
 	g.encounter.alert(noise*factor)
-	clip("aimfire" if ads and shotgun else "fire")
 	mode="fire"
 	duration=Book.fire_rate(weapon_id) if catalog else Line.RATE.get(weapon_id,RECOVERY[equipped])
 	remaining=duration
@@ -414,7 +402,7 @@ func fire():
 	var loadout=Book.params(weapon_id) if catalog and not shotgun else SUPPLY.SHOTS[kind]
 	var profile=response.make(weapon_id,kind,loadout,not accessory.is_empty())
 	acoustics.fire(self,profile,accessory)
-	spread*=profile.scatter
+	spread*=profile.scatter*g.upkeep.spread(weapon_id)
 	for n in loadout.count:
 		var variance=spread+(loadout.cone if n>0 else 0.)
 		var v=(forward+g.cam.global_basis.x*randf_range(-variance,variance)+g.cam.global_basis.y*randf_range(-variance,variance)).normalized()
@@ -426,6 +414,7 @@ func fire():
 		response.impulse(self,profile,load_kick*2.09,load_kick)
 	else:
 		response.impulse(self,profile,Line.PUNCH.get(weapon_id,.085 if shotgun else .048)*brace,Line.ANGLE.get(weapon_id,RECOIL[equipped])*brace)
+	g.upkeep.fired(weapon_id)
 func flight(dt):
 	preload("res://shot_path.gd").volley(self,dt)
 func tick(dt):
@@ -445,18 +434,15 @@ func tick(dt):
 	if r_time>=0.:
 		r_time+=dt
 		if r_time>=.56:r_time=-1.;reload(true)
-	var p=null if custom() else players[equipped]
 	if mode:
 		remaining-=dt
 		if mode=="bash":bash.strike(self)
 		line.animate(self)
-		if p and mode in ["reload","unload"]:
-			p.seek(load_phase()*p.current_animation_length,true)
-		elif p and mode not in ["inspect","bash"]:
-			p.advance(dt*p.current_animation_length/duration if mode=="draw" else dt)
 		if remaining<=0.:
-			if mode in ["reload","unload"]:commit_reload()
-			mode="";clip("sights" if ads and equipped else "idle")
+			var handled=mode in ["reload","unload"]
+			if handled:commit_reload()
+			mode=""
+			if handled:seat_parts()
 	if trigger_held and not mode:
 		var overshoot=clampf(-remaining,0.,RECOVERY[0]*.5)
 		fire()
@@ -466,8 +452,6 @@ func view():
 	if not panel:return
 	var shown=equipped>=0 and g.lock=="" and not g.portrait and not g.placing.pending()
 	var fps=shown and (g.first or ads)
-	for i in views.size():
-		if views[i]!=g.hand_view:views[i].visible=fps and i==equipped and not custom() and mode!="bash"
 	var through=fps and ads and scope()
 	if through:line.optic.show_glass(weapon_id,kick)
 	else:line.optic.hide()
@@ -485,42 +469,18 @@ func view():
 	panel.read(prefix,a.rounds,extra)
 	mark.text=feedback if feedback_time>0 else "" if ads or mode in ["reload","unload"] else "·"
 	if clearance.blocked:mark.text="枪口受阻"
-	var t=progress()
-	var loading=mode in ["reload","unload"]
-	var u=load_phase() if loading else t
-	var phase=smoothstep(.025,.24,u)-smoothstep(.69,1.,u) if loading else 0.
-	var inspect=smoothstep(0.,.30,t)-smoothstep(.74,1.,t) if mode=="inspect" else 0.
 	if fps:
 		g.hand_view.hide();g.actor.hide()
 		if through:return
-		if break_action():
-			g.hand_view.show()
-			if is_instance_valid(g.pov_prop):g.pov_prop.show()
-			var arms=g.hand_view.get_child(0)
-			arms.position=Vector3(0,-1.54,-.30) if equipped==2 else Vector3(0,-1.517,-.164)
-			if not g.first:
-				var ap=arms.find_children("*","AnimationPlayer",true,false)[0]
-				if ap.assigned_animation!="present":
-					ap.play("present",0.);ap.seek(.45,true);ap.pause()
-			return
-		var ob=views[equipped]
-		# Inspect about the receiver. Present the side first, then roll the
-		# top toward the eye before settling back on the fore-end.
-		var turn=(smoothstep(.03,.32,t)*.43-smoothstep(.36,.70,t)*.77+smoothstep(.73,1.,t)*.34) if mode=="inspect" else 0.
-		var spin=Basis(Vector3.UP,.93*inspect+.48*phase)*Basis(Vector3.RIGHT,-.07*inspect-.13*phase)*Basis(Vector3.FORWARD,turn+.11*phase)
-		ob.basis=Basis(Vector3.RIGHT,kick)*Basis(Vector3.UP,PI)
-		ob.position=Vector3(.024,-.135,-.2).lerp(Vector3(-.057,.007,-.17),sight_weight)-ob.basis*Vector3(0,1.539,0)
-		var pivot=Vector3(.084,-.255,-.40)
-		var move=Vector3(-.091,.151,-.248)*inspect+Vector3(-.106,.16,-.203)*phase
-		ob.position=pivot+move+spin*(ob.position-pivot)
-		ob.basis=spin*ob.basis
-		if not ads and not mode:g.gait.carry_view(ob)
-		if not ads:clearance.lower(ob)
-		if g.toss.bearing():
-			var shift=g.toss.gesture()
-			ob.position+=Vector3(-shift.x,shift.y,-shift.z)*.57
-		if g.left_hand:g.MirrorPose.imported(ob)
-		if parts[equipped]:parts[equipped].visible=part_visible()
+		g.hand_view.show()
+		if is_instance_valid(g.pov_prop):g.pov_prop.show()
+		var arms=g.hand_view.get_child(0)
+		arms.position=Vector3(0,-1.54,-.30) if equipped==2 else Vector3(0,-1.517,-.164)
+		if not g.first:
+			var ap=arms.find_children("*","AnimationPlayer",true,false)[0]
+			if ap.assigned_animation!="present":
+				ap.play("present",0.);ap.seek(.45,true);ap.pause()
+
 func valid(data):
 	return supply.valid(g,data)
 func restore(d):
@@ -536,7 +496,7 @@ func photos():
 		g.kit.select(GUNS[i])
 		tick(1.)
 		for pose in ["hip","aim","inspect","loading","l2","l3","l4","l5","l6","third","side","exchange"]:
-			if pose=="aim":ads=true;g.focus=true;clip("sights" if i else "idle")
+			if pose=="aim":ads=true;g.focus=true
 			if pose=="exchange":ammo[i].rounds=0;reload(false);tick(duration*.45)
 			if pose=="inspect":inspect_weapon();tick(.51)
 			if pose=="loading":

@@ -67,7 +67,7 @@ func envelope():
 	box(0,-.061,-6.,18.,.144,12.,z.coating("b2b9b0" if medical else "b3a58a","lino"),"stone")
 	box(0,3.76,-6.,18.55,.22,12.49,z.coating("d8d7c9","perforated"),"stone")
 	box(0,3.952,-6.,18.65,.18,12.61,ink)
-	box(0,4.089,-6.,18.63,.094,12.59,snow)
+	box(0,4.089,-6.,18.63,.094,12.59,snow,"stone")
 	box(0,1.825,-11.887,17.56,3.65,.226,siding,"stone")
 	box(0,2.37,-11.75,17.56,2.56,.062,plaster)
 	box(0,.551,-11.739,17.56,1.084,.084,paint)

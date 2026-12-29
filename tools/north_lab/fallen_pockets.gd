@@ -38,6 +38,13 @@ var selected=""
 var sweep=0.
 var game
 
+const EDITION=5
+static func first_edition(id:String):
+	if id in preload("res://fever_span.gd").POSTS:return 5
+	if id in preload("res://fever_bridge.gd").SITES:return 4
+	if id in preload("res://fever_mirth.gd").COSTUMES:return 3
+	return 2 if Duty.garrison(id) else 1
+
 func stock(g):
 	game=g
 	var e=g.encounter
@@ -45,7 +52,7 @@ func stock(g):
 	places["estate"]=e.ESTATE.KIND
 	places["yard"]=e.YARD_KIND
 	places["works"]=0
-	for group in [e.OUTPOSTS,e.PORT.WATCH,e.CEDAR.POSTS,e.DOCK.BEATS,e.QUAY.BEATS,e.Blocks.CITY,e.Blocks.DEPOT,e.Blocks.West.build(),e.DETAIL.POSTS]:
+	for group in [e.OUTPOSTS,e.PORT.WATCH,e.CEDAR.POSTS,e.DOCK.BEATS,e.QUAY.BEATS,e.Blocks.CITY,e.Blocks.DEPOT,e.Blocks.West.build(),e.DETAIL.POSTS,e.Rafter.Site.POSTS]:
 		for id in group:places[id]=group[id][0]
 	wardrobe.build(g,places)
 	for id in places:
@@ -58,7 +65,7 @@ func stock(g):
 		goods[id]=list
 		# A clinic and a police station are deliberately more reliable
 		# than a random coat. No reroll on opening or region re-entry.
-		if job==Work.STREET and roll%100<31 and id not in ["0","1","2"]:continue
+		if job==Work.STREET and first_edition(id)==1 and roll%100<31 and id not in ["0","1","2"]:continue
 		var first=TABLE[job][(roll>>9)%TABLE[job].size()]
 		if id.begins_with("camp_"):first=["gauze0","ammo9","folding","pills","kit","mag9"][(roll>>9)%6]
 		register(id,first)
@@ -115,18 +122,24 @@ func valid(data):
 # Called on the parsed copy, after the legacy fixed-size inventory migration.
 func adapt(d):
 	var old=not d.has("pockets")
-	if not old and d.pockets!=1 and d.pockets!=2:return false
-	var rows=d.get("infected",{}).get("fallen",{})
+	var n=d.get("pockets",.0)
+	if typeof(n) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(n) or n!=floor(n) or (not old and n<1) or n>EDITION:return false
+	var infection=d.get("infected",{})
+	if not infection is Dictionary:return false
+	var rows=infection.get("fallen",{})
 	if not rows is Dictionary or old and not rows.is_empty():return false
-	if not old and d.pockets==1:
-		for key in rows:
-			if not key is String or Duty.garrison(key):return false
+	if not old and n<EDITION:
+		for bucket in ["fallen","roam","cuts","stripped","released"]:
+			var roster=infection.get(bucket,{})
+			if not roster is Dictionary:return false
+			for key in roster:
+				if not key is String or first_edition(key)>n:return false
 	var wet=d.get("clothes",{}).get("wet",{}) if d.get("clothes",{}) is Dictionary else null
 	var dropped=d.get("scene",{}).get("drops",{}) if d.get("scene",{}) is Dictionary else null
 	if not wet is Dictionary or not dropped is Dictionary:return false
 	if not wardrobe.consistent(d):return false
 	for key in reserved:
-		if old or (d.pockets==1 and Duty.garrison(reserved[key][0])):
+		if old or n<first_edition(reserved[key][0]):
 			if key in d.items or key in dropped or key in wet or key in d.opened:return false
 			d.items[key]="used"
 			if key in game.kit.wet:wet[key]=0.
@@ -150,7 +163,8 @@ func record(z):
 	var id=z.resident_id
 	if not marks.has(id):marks[id]=[0.,0.,0.,0.,0]
 	var row=marks[id]
-	row[0]=z.position.x;row[1]=z.position.y;row[2]=z.position.z
+	var at=z.remains_at()
+	row[0]=at.x;row[1]=at.y;row[2]=at.z
 	row[3]=wrapf(z.rotation.y,-PI,PI)
 
 func save_into(data):
@@ -179,6 +193,10 @@ func exhibit(e,id):
 	root.rotation.y=marks[id][3]
 	root.add_child(body)
 	body.kind=places[id]
+	# A streamed exhibit has no live CharacterBody or AI. Recreate the
+	# presentation role before dressing it so the same back stays down.
+	body.combat=preload("res://fever_combat.gd").new()
+	body.combat.role=body.combat.job(id,body.kind)
 	body.setup(e.g)
 	body.scale*=Kind.SIZE[body.kind]
 	body.outfit(id)

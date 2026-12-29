@@ -62,7 +62,9 @@ func run(owner):
 	var grid_ok=true
 	for t in g.ui.find_children("*","Label",true,false):
 		var sz=t.get_theme_font_size("font_size")
-		if t.get_theme_font("font")!=family.face(sz) or sz not in [family.BODY,family.TITLE]:grid_ok=false
+		if t.get_theme_font("font")!=family.face(sz) or sz not in [family.BODY,family.TITLE]:
+			print("TYPE SCALE ",t.get_path()," size ",sz," expected ",family.BODY,"/",family.TITLE)
+			grid_ok=false
 	check(grid_ok,"UI shares body and heading type scales")
 	var panel=g.ui.condition
 	var base=g.ui.atlas.plan
@@ -713,7 +715,7 @@ func firearm_checks():
 	g.active="";g.refresh()
 	g.first=true;head(Vector3(2.,.02,9.),0,-.05)
 	press_key(KEY_1);fx.tick(1.);g.camera_tick(.2)
-	check(fx.equipped==0 and fx.views[0].visible and not g.hand_view.visible,"M4 view replaces generic arms")
+	check(fx.equipped==0 and fx.views[0]==g.hand_view and g.hand_view.visible and g.pov_prop.is_visible_in_tree(),"M4 uses the same survivor hands")
 	mouse_press(MOUSE_BUTTON_RIGHT);g.camera_tick(.3)
 	check(fx.ads and g.focus,"right mouse sights")
 	mouse_press(MOUSE_BUTTON_LEFT)
@@ -734,7 +736,7 @@ func firearm_checks():
 	reload_key(true);reload_key(false);fx.tick(4.)
 	check(m.rounds==30 and m.mags==[29,30] and m.loaded,"empty reload seats full magazine")
 	press_key(KEY_2);fx.tick(1.);g.camera_tick(.3)
-	check(fx.equipped==1 and fx.views[1].visible and not fx.views[0].visible and g.pov_prop.is_visible_in_tree() and g.pov_prop.find_child("Receiver",true,false),"Romero mounted to survivor hands")
+	check(fx.equipped==1 and fx.views[1].visible and fx.views[0]==g.hand_view and g.pov_prop.is_visible_in_tree() and g.pov_prop.find_child("Receiver",true,false),"Romero mounted to survivor hands")
 	mouse_press(MOUSE_BUTTON_LEFT)
 	check(fx.ammo[1].rounds==0 and fx.live.size()==6,"single charge fires pellet group")
 	fx.tick(1.2);reload_key(true);reload_key(false);fx.tick(4.)
@@ -851,13 +853,10 @@ func movement_checks():
 	preload("res://field_test.gd").start(g)
 	press_key(KEY_V);g.camera_tick(.1)
 	check(g.first and fx.views[0].visible,"V switches to first person after starting with M4")
-	var rig=fx.rigs[0]
-	var main=rig.find_bone("Main_j")
-	var mag=rig.find_bone("Mag1_j")
-	var fit=rig.find_children("*","SkeletonModifier3D",false,false)
-	check(fit.any(func(node):return node.has_method("_align") and node.receiver==main),"M4 hand adjustment is installed in release")
-	var rest=rig.get_bone_global_rest(main)
-	check(rig.get_bone_global_pose(main).origin.distance_to(rest.origin)<.01,"M4 ready after a skipped draw")
+	var rig=g.hand_view.find_children("*","Skeleton3D",true,false)[0]
+	check(rig.find_bone("index_flex3_r")>=0 and rig.find_bone("middle_flex3_l")>=0,"M4 drives both hand chains")
+	var main=g.pov_prop.find_child("Main",true,false)
+	check(main and main.is_visible_in_tree() and not g.cam.find_child("Hand_Mesh",true,false),"only one M4 receiver with the fitted arms")
 	var world=g.rig.find_children("*","SkeletonModifier3D",false,false).filter(func(m):return m.has_method("preview"))[0]
 	var arms=g.hand_view.find_children("*","SkeletonModifier3D",true,false)[0]
 	for i in 2:
@@ -880,7 +879,8 @@ func movement_checks():
 		for frame in 3:await g.get_tree().process_frame
 		var before=fx.ammo.duplicate(true)
 		if i==0:
-			check(rig.get_bone_pose_position(mag).distance_to(rig.get_bone_rest(mag).origin)>16.,"magazine leaves receiver by more than 16 cm")
+			var mag=g.pov_prop.find_child("Mag1",true,false)
+			check(mag and mag.position.distance_to(mag.get_meta("seated").origin)>.16,"magazine leaves receiver by more than 16 cm")
 			check(world.pull>.9,"world reload follows magazine exit")
 		else:
 			check(arms.joint_open>.76 and is_equal_approx(world.joint_open,arms.joint_open) and g.hand_view.visible and fx.views[1]==g.hand_view and g.pov_prop.is_visible_in_tree(),"Romero opens the same hinge at both scales")
@@ -895,15 +895,18 @@ func movement_checks():
 		check(not fx.part_visible() and world.joint_open<.01 and fx.ammo[i].rounds>0,"unload clears model and returns before commit "+id)
 		fx.tick(1.)
 		check(fx.ammo[i].rounds==0 and not fx.part_visible(),"empty after unload "+id)
-		if not i:check(rig.get_bone_pose_position(mag).is_equal_approx(rig.get_bone_rest(mag).origin),"magazine bone returns to rest after unload")
+		if not i:
+			await wait_pose()
+			var unloaded=g.pov_prop.find_child("Mag1",true,false)
+			check(unloaded and not unloaded.visible and unloaded.transform.is_equal_approx(unloaded.get_meta("seated")),"unloaded magazine hidden at its original socket")
 	g.slots.glove="hands";g.refresh()
 	var covered=fx.arms_palette.materials.size()==2 and fx.views[1]==g.hand_view
-	for mat in fx.arms_palette.materials:covered=covered and mat.get_shader_parameter("covered")
+	for mat in fx.arms_palette.materials:covered=covered and mat.get_shader_parameter("limb_kind")==3
 	check(covered,"glove slot affects both gun rigs")
 	g.slots.glove="world";g.identity.style.skin=3;g.refresh()
 	var bare=true
 	for mat in fx.arms_palette.materials:
-		bare=bare and not mat.get_shader_parameter("covered") and mat.get_shader_parameter("tone")==Color(g.identity.SKINS[3])
+		bare=bare and mat.get_shader_parameter("limb_kind")==1 and mat.get_shader_parameter("tone")==Color(g.identity.SKINS[3])
 	check(bare,"selected skin on both bare arms after removing gloves")
 	g.kit.select("axe");g.first=true
 	g.play.click(true,true)
@@ -1105,11 +1108,13 @@ func stride_checks():
 	g.first=true
 	g.gait.carry=0.;g.gait.sway=Vector3.ZERO
 	g.camera_tick(.1)
-	var normal=g.guns.views[0].transform
+	await wait_pose()
+	var normal=g.pov_prop.transform
 	var forward=g.cam.global_basis.z
 	g.anim.play("stride/sprint",0.);g.anim.advance(.11)
 	g.gait.carry_motion(g,.24);g.camera_tick(.1)
-	check(g.gait.carry>.95 and not g.guns.views[0].transform.is_equal_approx(normal) and g.cam.global_basis.z.is_equal_approx(forward),"sprint shifts rifle without disturbing camera")
+	await wait_pose()
+	check(g.gait.carry>.95 and not g.pov_prop.transform.is_equal_approx(normal) and g.cam.global_basis.z.is_equal_approx(forward),"sprint shifts rifle without disturbing camera")
 	g.guns.ads=true;g.gait.carry_motion(g,.016);g.camera_tick(.016)
 	check(g.gait.carry==0. and g.gait.sway==Vector3.ZERO,"sights suppress movement offsets immediately")
 	g.guns.stop()

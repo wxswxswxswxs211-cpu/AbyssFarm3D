@@ -111,6 +111,7 @@ func install(v,p):
 		panel.position=Vector3(q.x,v.spot(q).y,q.y)
 		panel.rotation.y=mark_[2]*PI*.5
 		p.add_child(panel)
+		if category=="bench":preload("res://seat_map.gd").planks(p,panel.transform,parity,"garden")
 		var bounds=batch[1]
 		p.block(panel.position+U*(bounds[1]*.5-.027),Vector3(bounds[0],bounds[1]+.089,bounds[2]),bounds[3],panel.basis)
 		if category=="bins":

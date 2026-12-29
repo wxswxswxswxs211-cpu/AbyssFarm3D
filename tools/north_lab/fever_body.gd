@@ -23,6 +23,9 @@ var attack=""
 var combat
 var fit=preload("res://fever_fit.gd").new()
 var pieces=[]
+var fold
+var span_axis=Vector3.RIGHT
+var span_gaze=Vector2(18.,0.)
 var cloth=[]
 var reveal=1.
 
@@ -48,6 +51,9 @@ var occupation=Work.STREET
 var dye=Color.WHITE
 
 static func tint(id:String,kind_:int,job:int):
+	var fashion=preload("res://city_thread.gd")
+	var rack=fashion.style(id,kind_,job)
+	if rack>=0:return fashion.dye(id,rack)
 	var seed_value=id.hash()
 	var pigment:Color
 	if job!=Work.STREET:
@@ -131,8 +137,16 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	var p=clampf(phase,0.,1.)
 	fit.expression(self,state,p)
 	fit.gear.compress(smoothstep(.628,.838,p) if state=="dead" and not (low or kind==5) else .0)
+	if state in ["cling","rasp","leap"]:
+		combat.Span.pose(self,state,p,speed,dt)
+		return
+	if combat and combat.bridging() and (cuts&12)!=12:
+		combat.Bridge.pose(self,state,p,speed,dt)
+		at_rest=state=="dead" and p>=1.
+		return
 	if low or kind==5:
 		ground_gait(state,p,speed,dt)
+		if fold and fold.bend(self,dt):fold=null
 		at_rest=state=="dead" and p>=1.
 		return
 	if state=="dead":
@@ -160,6 +174,8 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	var load_b=.0
 	var follow=.0
 	var cry=.0
+	var laughter=.0
+	var giggle=state=="howl" and combat and combat.laughing()
 	var brace=.0
 	var drive=.0
 	var begin=.0
@@ -177,7 +193,12 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		if double:
 			load_b=smoothstep(.42,.627,p)*(1.-smoothstep(.684,.851,p))
 			follow=smoothstep(.66,.881,p)*(1.-smoothstep(.883,1.,p))
-	if state=="howl":
+	if giggle:
+		var score=combat.Mirth
+		begin=score.breath(kind,p)
+		cry=score.hold(kind,p)
+		laughter=score.beat(kind,p)
+	elif state=="howl":
 		begin=smoothstep(.005,.204,p)*(1.-smoothstep(.22,.43,p))
 		cry=smoothstep(.18,.36,p)*(1.-smoothstep(.74,1.,p))
 	if state=="batter":
@@ -190,6 +211,12 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	bank+=lead*(4.*wind-6.*(strike-follow))+8.*recoil+drive*8.-brace*4.
 	twist+=lead*((10. if chomp or shove or club else 29.)*wind-(10. if chomp or shove or club else 29.)*(strike-follow)-12.*load_b)
 	twist+=-23.*brace+36.*drive
+	if giggle:
+		# Let the breath catch first, with short contractions on each
+		# syllable and a lateral stagger while the rib cage releases.
+		hunch+=laughter*10.+cry*(3. if kind else -1.4)
+		bank+=sin(p*9.3)*13.*cry+lead*laughter*3.2
+		twist+=lead*(cry*19.*cos(p*8.13)+begin*11.)
 	gait.body(.916,hunch,twist,bank)
 	if attacking or state=="batter":
 		var hip=gait.pose("pelvis")
@@ -197,6 +224,7 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		sk.set_bone_global_pose(gait.bones.pelvis,hip)
 	var twitch=sin(clock*11.3)*pow(maxf(0.,cos(clock*1.88)),8.)
 	var tilt=deg_to_rad(hunch*.42+neck_bias*.7+5.*twitch+7.*breath-14.*recoil-33.*cry+12.*begin+17.*drive+(19. if down else 7.)*force)
+	if giggle:tilt+=deg_to_rad(16.*laughter+8.*cry+9.*cos(p*14.)*cry)
 	gait.place("head",Basis(Vector3.BACK,deg_to_rad(-bank-5.+neck_bias*.95+6.*twitch))*Basis(Vector3.RIGHT,tilt))
 	for s in ["_r","_l"]:
 		var side=1. if s=="_l" else -1.
@@ -206,6 +234,7 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		var knee=lerpf(12.,gait.sample(steps.knee,t)*limp,blend)
 		var foot=gait.sample(steps.shoe,t)*blend*limp
 		var bend=wind*12.+force*(23. if down else 10.)+recoil*10.+drive*16.+brace*11.+begin*9.
+		if giggle:bend+=laughter*4.+cry*1.76
 		var step=side*lead*force*8.+side*(brace*6.+drive*15.)-force*5.-drive*9.
 		gait.limb(s,thigh+bend+step,knee+2.*bend,foot,0.,0.,-.065 if kind==2 else -.018)
 		var front=side*DIRECTION[kind]<0. if not cuts&3 else side>0. if cuts&1 else side<0.
@@ -235,7 +264,15 @@ func pose(state:String,phase:float,speed:float,dt:float):
 			else:
 				reach+=18.*wind-19.*force
 		reach+=18.*begin-26.*cry-18.*recoil
-		flare+=.67*cry
+		if giggle:
+			var mask_hand=(side>0. if kind else side<0.)
+			var act=maxf(cry,begin)
+			var lift=cry*(8.7*laughter+9.*sin(p*19.))
+			reach=lerpf(reach,29. if mask_hand else -9.,act)+lift
+			elbow=lerpf(elbow,83. if mask_hand else 44.,act)-laughter*6.
+			flare=lerpf(flare,.29 if mask_hand else .84,act)
+			across=lerpf(across,.737 if mask_hand else -.467,act)
+		else:flare+=.67*cry
 		if state=="batter":
 			reach=lerpf(reach,49. if side<0. else -22.,brace)
 			reach=lerpf(reach,4. if side>0. else 52.,drive)
@@ -244,6 +281,7 @@ func pose(state:String,phase:float,speed:float,dt:float):
 		gait.point("upperarm"+s,"lowerarm"+s,gait.axis(reach,side*flare))
 		gait.point("lowerarm"+s,"hand"+s,gait.axis(reach+elbow,-side*across))
 		gait.point("hand"+s,"ring_01"+s,gait.axis(reach+elbow-22.+breath*6.,-side*.17))
+	if fit.avenue>=0 and not fit.gear.taken&fit.gear.LEGS:preload("res://city_thread.gd").clear_wrists(sk,fit.avenue)
 	gait.adjust_sole(.004)
 
 # Solve in rig space so morphology and actor scale never shear a limb.

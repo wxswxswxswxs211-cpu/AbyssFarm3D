@@ -42,8 +42,8 @@ func run():
 	for x in [2.637,-2.197]:
 		inspect(front+Vector3(x,.011,-10.68 if x>0 else -10.941),"port market "+str(x))
 	scan("port")
-	for n in Ward.DISTRICTS:
-		var v=Ward.fetch(n)
+	for n in Ward.DISTRICTS+preload("res://city_blocks.gd").IDS:
+		var v=g.region.boroughs.plan_for(n)
 		await warp(v.spot(Vector2.ZERO)+U*.09)
 		scan(str(n))
 		for lot in v.stores:
@@ -51,7 +51,7 @@ func run():
 			var hall=g.region.boroughs.places[n].rooms[lot.type]
 			t.check(hall.has_node("Hall") and not hall.find_children("prop_fridge*","",true,false),"service intact "+str(n)+" "+lot.type)
 			count+=1
-	t.check(count>=9,"food shops checked "+str(count))
+	t.check(count>=15,"food shops checked "+str(count))
 	var first=Ward.fetch(23)
 	await warp(first.spot(Vector2.ZERO)+U*.09)
 	t.check(g.store_game(SAVE),"save in first district")

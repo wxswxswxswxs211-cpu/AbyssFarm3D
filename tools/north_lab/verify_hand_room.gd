@@ -82,9 +82,8 @@ func paired(id):
 	t.check(g.hand_prop.global_basis.determinant()>.3 and field.primary_error<.012,"positive world scale and reach "+id)
 	if g.hand_view.visible:
 		t.check(fp.posed and fp.primary_error<.012 and g.pov_prop.transform.is_equal_approx(fp.last_model),"view hand and prop share a transform "+id)
-	elif g.guns.equipped>=0:
-		var basis=g.guns.views[g.guns.equipped].basis
-		t.check(g.guns.views[g.guns.equipped].visible and ((basis.determinant()<0.)==g.left_hand),"authored arms use selected side "+id)
+	if g.guns.equipped>=0:
+		t.check(g.guns.views[g.guns.equipped]==g.hand_view and g.hand_view.visible and fp.get_skeleton().find_bone("index_flex3_l")>=0 and g.hand_view.basis.determinant()>0.,"shared arms keep their scale "+id)
 
 func hand_pair(id):
 	await equip(id)
@@ -189,7 +188,7 @@ func panel_at(position_:Vector3):
 func wall(id):
 	await equip(id)
 	var ordinary=g.hand_view.visible
-	var view=g.hand_view if ordinary else g.guns.views[g.guns.equipped]
+	var view=g.hand_view
 	var world_scale=g.hand_prop.global_basis.get_scale().abs()
 	var original=g.cam.global_position
 	var ammo=g.guns.ammo.duplicate(true)

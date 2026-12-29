@@ -17,7 +17,7 @@ var shift
 func stock(h,lot):
 	var p=h.p
 	w=h.w;d=h.d;s=h.s;k=lot.seed;role=lot.type;at=h.counter(lot)
-	shift=h.layout(lot)
+	shift=h.layout(lot,true)
 	cart(h,lot)
 	if role in Tray.FOOD+Tray.GROCER+Tray.TOOLS+["pharmacy"]:
 		m.cabinet(at+Vector3(s*1.303,.003,-.091),Basis(U,PI+.076*s),Details.SAGE if k%3 else Details.STEEL)

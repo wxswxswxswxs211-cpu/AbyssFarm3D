@@ -1,7 +1,8 @@
 extends RefCounted
 # Old terrain held no masonry or traffic here. Only an older, already
 # validated save can need displacement. Work on the decoded rows in memory.
-const STAGE=4
+const STAGE=6
+const Cities=preload("res://city_blocks.gd")
 const WARDS=preload("res://borough_plan.gd")
 const PLANT=preload("res://white_tide.gd")
 const WEST=preload("res://west_layout.gd")
@@ -63,17 +64,49 @@ static func correction(at):
 
 # Before the precincts were occupied a valid camp could sit on what is
 # now a wall or a newly graded garden. Never disturb the existing Cedar row.
-static func borough(p:Vector3,car:bool,parked:Array):
+static func under_car(p:Vector3,pad:float)->bool:
+	# The painted bay is wider than the body. Preserve unobstructed kerbs,
+	# neighbouring landings and goods placed off to either side of the car.
+	var search2=(pad+5.6)*(pad+5.6)
+	for slot in SITES.Extra.STOPS:
+		if not SITES.Extra.curb(slot):continue
+		var row=SITES.Extra.STOPS[slot]
+		if p.distance_squared_to(row[1])>search2:continue
+		var rel=Basis(U,-row[2])*(p-row[1])
+		var size=SITES.Extra.layout(slot).size
+		if rel.y>size.y+.254 or rel.y< -1.126:continue
+		if absf(rel.x)<size.x*.5+pad and absf(rel.z)<size.z*.5+pad:return true
+	return false
+
+static func borough(p:Vector3,car:bool,parked:Array,cities=false,vehicle=null,curbs_only=false):
 	var world=Vector2(p.x,p.z)
 	var pad=2.56 if car else .494
-	for n in WARDS.DISTRICTS:
+	if vehicle!=null:pad=maxf(pad,vehicle.length*.5+.184)
+	for n in Cities.IDS if cities else WARDS.DISTRICTS:
 		var row=WARDS.P.SITES[n]
-		if world.distance_squared_to(Vector2(row[2],row[3]))>354.*354.:continue
-		var v=WARDS.fetch(n)
+		var reach=605. if cities else 354.
+		if world.distance_squared_to(Vector2(row[2],row[3]))>reach*reach:continue
+		var v
+		if n==Cities.WEST:
+			WEST.setup()
+			v=WEST.neighbourhood
+		elif n==Cities.COAST:v=Cities.sea()
+		else:v=WARDS.fetch(n)
 		var local=v.here(p)
 		if n==24 and WARDS.CLEAR.has_point(local):return p
-		if not v.outside.grow(68.).has_point(local):continue
-		if not v.box_at(local,pad):
+		if not v.outside.grow(145. if n==Cities.COAST else 68.).has_point(local):continue
+		var occupied=cities and under_car(p,pad)
+		if curbs_only and not occupied:return p
+		var blocked=occupied or v.box_at(local,pad)
+		if n==Cities.WEST and not blocked:
+			# The planting survey changed when the courtyards were occupied.
+			for tree in WEST.trees:
+				if local.distance_squared_to(tree[0])<(pad+.28)*(pad+.28):
+					blocked=true;break
+		if not blocked:
+			# A save on the existing hospital floor, clock hall or its steps
+			# must retain its Y. Regrade only the two sloping suburbs.
+			if cities and (n!=Cities.COAST or absf(local.y)<=150. or local.x< -304. or local.x>375.):return p
 			var y=height(world)
 			if y>WARDS.P.SEA+.21 and absf(p.y-y)>.287:
 				return Vector3(p.x,y+(.026 if car else .058),p.z)
@@ -83,26 +116,41 @@ static func borough(p:Vector3,car:bool,parked:Array):
 		# Start near the obstructed address. Clamp to the actual lane;
 		# keep previously corrected vehicles clear of every later seat.
 		var lanes=v.lanes.duplicate()
-		lanes.append(Rect2(-84. if n!=29 else 0.,-4.,(163. if n!=29 else 87.),8.))
+		if not cities:lanes.append(Rect2(-84. if n!=29 else 0.,-4.,(163. if n!=29 else 87.),8.))
 		for r in lanes:
 			var main=r.size.x>r.size.y
 			var axis=Vector2.RIGHT if main else Vector2.DOWN
-			var extent=maxf(r.size.x,r.size.y)*.5-4.
+			var extent=maxf(r.size.x,r.size.y)*.5-maxf(4.,pad+.6)
+			if extent<=.0:continue
 			var along=axis.dot(local-r.get_center())
 			for j in 11:
 				var delta=ceilf(j*.5)*5.84*(1. if j%2 else -1.)
 				var q=r.get_center()+axis*clampf(along+delta,-extent,extent)
 				var distance=local.distance_squared_to(q)
-				if distance>=best or (n==24 and WARDS.CLEAR.grow(pad).has_point(q)) or v.box_at(q,pad):continue
+				if distance>=best or (n==24 and WARDS.CLEAR.grow(pad).has_point(q)):continue
+				# Long vehicles need longitudinal clearance even on a narrow lane.
+				var width=2.56 if car else pad
+				var nose=axis*maxf(.0,pad-width)
+				if v.box_at(q,width) or (nose!=Vector2.ZERO and (v.box_at(q+nose,width) or v.box_at(q-nose,width))):continue
+				if cities and v.restricted.any(func(r):return r.grow(width).intersects(Rect2(q-nose,nose*2.).grow(.012))):continue
 				var candidate=v.spot(q)+U*(.021 if car else .055)
-				if not clear_of(candidate,parked,5.67 if car else 3.15):continue
+				if cities and in_fire(candidate,pad)>=0:continue
+				var gap=5.67 if car else 3.15
+				if vehicle!=null:gap=maxf(gap,pad+vehicle.neighbour+.43)
+				if not clear_of(candidate,parked,gap):continue
 				best=distance;result=candidate
+				if vehicle!=null:
+					var direction=v.global(q+axis)-v.global(q)
+					vehicle.yaw=atan2(direction.x,direction.y)
 		return result
 	return p
 
-static func safe(g,stage,p,car,parked):
+static func safe(g,stage,p,car,parked,vehicle=null):
+	if stage<6:
+		var moved=borough(p,car,parked,true,vehicle,stage>=5)
+		if moved!=p:return moved
 	if stage<4:
-		var ward=borough(p,car,parked)
+		var ward=borough(p,car,parked,false,vehicle)
 		if ward!=p:return ward
 	if stage<3 and p.x>5100. and p.z< -3120.:
 		var spot=PLANT.xz(p)
@@ -162,20 +210,38 @@ static func adjust(g,d):
 		var home=d.motor
 		var road=home.get("road",{"cars":[],"site":-1,"seat":-1})
 		var cars=[home]+road.cars
-		for state in cars:parked.append(point(state.xyz))
+		var widest=2.56
+		for j in cars.size():
+			var state=cars[j]
+			parked.append(point(state.xyz))
+			if j>0 and SITES.Extra.STOPS.has(int(state.n)):
+				widest=maxf(widest,SITES.Extra.layout(int(state.n)).size.z*.5+.184)
+		# Cars which have never moved do not have rows in a saved game.
+		# Reserve their spawn positions before testing any replacement lane.
+		for slot in SITES.Extra.STOPS:
+			if SITES.Extra.curb(slot):parked.append(SITES.spawn(slot))
 		for i in cars.size():
 			var r=cars[i]
 			seat=int(home.seat) if not i else int(road.seat) if r.n==road.site else -1
 			if not r.driven or r.get("water",{}).get("wreck",false):continue
-			var q=safe(g,stage,parked[i],true,parked)
+			var slot=int(r.n) if i else -1
+			var layout=SITES.Extra.layout(slot) if SITES.Extra.STOPS.has(slot) else null
+			if layout!=null and layout.category=="boat":continue
+			var body={"length":layout.size.z if layout!=null else 4.7,"neighbour":widest}
+			var q=safe(g,stage,parked[i],true,parked,body)
 			if q==parked[i]:continue
-			var start=SITES.START[int(r.n)][2] if i else g.motor.base+Vector3(14.,.008,7.)
-			r.xyz=xyz(q);r.yaw=PI*.5;r.slope=[0.,0.]
+			var start=SITES.spawn(slot) if i else g.motor.base+Vector3(14.,.008,7.)
+			r.xyz=xyz(q);r.yaw=body.get("yaw",r.yaw);r.slope=[0.,0.]
 			var travel=q-start
 			r.metres=maxf(r.metres,maxf(travel.length(),absf(travel.y)/.65))
 			parked[i]=q
-			if seat>=0:d.p=xyz(SITES.at(r)*g.motor.SEATS[seat])
+			if seat>=0:
+				var chair=g.motor.SEATS[seat] if layout==null else SITES.Extra.seat(layout,seat,g.motor.SEATS)
+				d.p=xyz(SITES.at(r)*chair)
 		seat=maxi(int(home.seat),int(road.seat))
+	else:
+		for slot in SITES.Extra.STOPS:
+			if SITES.Extra.curb(slot):parked.append(SITES.spawn(slot))
 	if seat<0:d.p=xyz(safe(g,stage,point(d.p),false,parked))
 	for drops in [d.scene.drops,d.street.get("dropped",{})]:
 		for id in drops:

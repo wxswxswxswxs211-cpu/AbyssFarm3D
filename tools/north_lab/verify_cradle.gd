@@ -61,8 +61,8 @@ func wrist_join():
 				count+=1
 			else:by_pos[v]=[role,tags,blend,j]
 		if role=="Gloves":
-			t.check(a[Mesh.ARRAY_TEX_UV]!=null and a[Mesh.ARRAY_TEX_UV].size()==a[0].size() and a[Mesh.ARRAY_TEX_UV][-1].x>26.,"thumb chart")
-			print("CUT ",arm.mesh.get_meta("held_shape")," ",a[0].size()," ",a[Mesh.ARRAY_INDEX].size()/3)
+			t.check(a[Mesh.ARRAY_TEX_UV]!=null and a[Mesh.ARRAY_TEX_UV].size()==a[0].size() and a[0].size()==3218 and sk.find_bone("thumb_flex3_l")>=0,"thumb chart")
+			print("CUT ",arm.mesh.resource_name," ",a[0].size()," ",a[Mesh.ARRAY_INDEX].size()/3)
 	t.check(count>=32 and spread<.0001 and weight<.00015,"weld "+str(count)+" "+str(spread)+" "+str(weight))
 func run():
 	if not OS.get_cmdline_user_args().has("--range") or FileAccess.file_exists("user://street_01.json"):
@@ -98,7 +98,7 @@ func run():
 				box=g.pov_prop.get_meta("hand_box")
 				var label=("M" if gender==0 else "F")+("3" if full else "1")
 				if gender==0 and not full:print("BOX ",key," ",box)
-				t.check(arm.mesh.get_meta("held_shape",0)==Fit.TYPE[key],"selected "+key+" "+label)
+				t.check(Fit.kind(g)==Fit.TYPE[key] and not carrier.digits.dominant.is_empty(),"selected "+key+" "+label)
 				wrist_join()
 				for left in [false,true]:
 					if left:await turn(KEY_Y)
@@ -117,7 +117,7 @@ func run():
 		var before=g.skin.mesh
 		g.sequence("present",GOODS[0])
 		g.show_prop(GOODS[0])
-		t.check(g.skin.mesh.get_meta("held_shape",0)==Fit.PAGE,"temporary item rebind")
+		t.check(g.skin.mesh==before and Fit.kind(g)==Fit.PAGE,"temporary item rebind")
 		g.cancel()
 		t.check(g.skin.mesh==before,"return to rest")
 	print("RESULT ",t.count," checks, ",t.errors," failures")

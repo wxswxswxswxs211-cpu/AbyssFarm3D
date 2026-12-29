@@ -37,17 +37,18 @@ static func bind_actor(body:MeshInstance3D,sk:Skeleton3D,female:bool):
 	sk.reset_bone_poses()
 	body.skin=table.skin
 
-static func mount(out,surface,mat,female,outer,long_legs):
-	var cut=pattern(out,mat.resource_name,female,outer,long_legs)
+static func mount(out,surface,mat,female,outer,long_legs,design=-1):
+	var cut=pattern(out,mat.resource_name,female,outer,long_legs,design)
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,cut[0],cut[1])
 	out.surface_set_material(surface,mat)
 
-static func pattern(out,part,female,outer,long_legs):
+static func pattern(out,part,female,outer,long_legs,design=-1):
 	var name_={"Shoes":"Ankle","Forearm":"Elbow","Gloves":"Palm","Jacket":"Yoke","Shirt":"Shell" if outer else "Cotton","Shin":"Legs","Shorts":"Denim" if long_legs else "Short"}[part]
 	var source=panels(female)
 	var m:ArrayMesh=source[0]
 	var index=source[1][name_]
 	var piece=Ease.panel(m,index) if name_ in ["Cotton","Shell","Denim","Short"] else [m.surface_get_arrays(index),m.surface_get_blend_shape_arrays(index)]
+	if part=="Shirt" and design>=0:preload("res://city_thread.gd").tailor(piece,design,female)
 	var a=piece[0]
 	if name_ in ["Cotton","Shell","Denim","Short"]:Ease.hinge(a,source[2].joints,name_ in ["Denim","Short"])
 	var coords=PackedColorArray()
@@ -72,20 +73,17 @@ static func pattern(out,part,female,outer,long_legs):
 		shapes.append(targets[channel] if channel>=0 else neutral)
 	return [a,shapes]
 
-static func relaxed(g):
-	return not g.active and not g.carry and g.guns.equipped<0
-
 static func dress(g,mesh,part,material):
 	var source=g.kit.equipped("legs" if part in ["Shorts","Shin"] else "top")
 	if part in ["Shirt","Shorts","Forearm"] and source in g.encounter.remains.wardrobe.catalog:
 		var row=g.encounter.remains.wardrobe.catalog[source]
+		preload("res://city_thread.gd").bind(material,row.avenue)
 		material.set_shader_parameter("duty",row.job)
 		material.set_shader_parameter("hue",row.hue)
 		material.set_shader_parameter("long_coat",g.kit.coat_worn())
 	if mesh!=g.skin:return
 	var outer=g.kit.coat_worn()
 	material.set_shader_parameter("outside",outer)
-	material.set_shader_parameter("loose_arm",relaxed(g))
 	if part in ["Forearm","Gloves","Jacket"]:
 		material.set_shader_parameter("wrist_socket",g.rig.get_bone_global_rest(g.rig.find_bone("hand_l")).origin)
 	if part=="Forearm":material.set_shader_parameter("anatomical",1)
@@ -102,13 +100,13 @@ static func dress(g,mesh,part,material):
 	material.set_shader_parameter("weft",g.zone.materials.pigments[weave])
 	material.set_shader_parameter("fibre_normal",g.zone.materials.grain[weave])
 	var worn=g.kit.equipped("legs" if part=="Shorts" else "top")
+	if worn in g.encounter.remains.wardrobe.catalog:material.set_shader_parameter("garment",0)
 	material.set_shader_parameter("cloth_water",g.kit.stage(worn)/3.)
 	material.set_shader_parameter("anatomical",4 if part=="Shorts" else 6 if outer else 5)
 
-const FABRIC=preload("res://issued_fabric.gd").FIT+"""
+const FABRIC=preload("res://issued_fabric.gd").FIT+preload("res://city_textile.gd").SURFACE+"""
 uniform int anatomical=0;
 uniform bool outside=false;
-uniform bool loose_arm=false;
 uniform bool under_legs=false;
 uniform vec3 skin_dye:source_color;
 uniform sampler2D mill:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
@@ -156,7 +154,7 @@ const LIGHT="""
 	if(anatomical==2 || anatomical==3){
 		// The parts tucked under a sleeve or inside a boot don't receive
 		// the garment dye and mustn't poke through during elbow flexion.
-		if(anatomical==2 && (outside || loose_arm))discard;
+		if(anatomical==2 && outside)discard;
 		if(anatomical==3 && under_legs && rest.y>.155)discard;
 		float shade=1.;
 		if(anatomical==2){
@@ -201,6 +199,10 @@ const LIGHT="""
 			vec3 indigo=mix(vec3(.012,.016,.022),vec3(.18,.244,.298),smoothstep(.016,.44,faded));
 			vec3 canvas=mix(vec3(.015,.020,.016),vec3(.17,.206,.175),smoothstep(.016,.421,faded));
 			cloth=(cut==7?canvas:indigo)*mix(vec3(1.),base.rgb*8.7,cut==7?.48:.255);
+			if(garment==2){
+				float ridge=clamp(.266+1.62*smoothstep(.016,.472,faded),.215,1.87);
+				cloth=summer_lower(local)*ridge;
+			}
 			// Indigo fades over crests while the thread at the side seam
 			// catches light. Keep the original pocket/fly print in the map.
 			float edge=abs(local.z+.059)+.009*sin(local.y*8.);
@@ -239,9 +241,20 @@ const LIGHT="""
 				if(duty==3)cloth=mix(cloth,vec3(.48,.452,.328),strip(local.y-.268,.034,aa));
 			}
 		}
+		if(avenue>=0){
+			if(top){
+				float hardware=.0;
+				cloth=city_coat(cloth,base.rgb,local,aa,rough,hardware);
+				METALLIC=max(hardware,.0);
+			}else{
+				cloth=city_bottom(local,aa,fibre.r,COLOR.a>.49,rough);
+				n.rg=vec2(.5);
+				ao=1.;
+			}
+		}
 		float tape=(anatomical==5 && garment==1 && outfit==4)?road_tape(local):0.;
 		float trim=COLOR.a*.052;
-		float turned_edge=binding(local,trim,aa,shell,top);
+		float turned_edge=!top&&avenue>=0?1.:binding(local,trim,aa,shell,top);
 		float water=clamp(cloth_water*(1.+(finish.r-.534)*2.3+.25*(1.-ao)),0.,1.);
 		ALBEDO=cloth*weave*mix(.39,1.,ao)*turned_edge*(1.-water*.092);
 		AO=ao;

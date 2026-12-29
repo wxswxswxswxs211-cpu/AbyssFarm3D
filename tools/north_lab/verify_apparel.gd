@@ -24,11 +24,11 @@ func skinning():
 	for k in table.get_bind_count():
 		var key=table.get_bind_name(k)
 		var j=sk.find_bone(key) if key!=&"" else table.get_bind_bone(k)
-		order=order and j>=0 and mapping.joints[sk.get_bone_name(j)]==k
+		order=order and j>=0 and (mapping.joints[sk.get_bone_name(j)]==k if k<59 else j==k and "_flex" in String(key))
 		var neutral=sk.get_bone_global_rest(j)*table.get_bind_pose(k)
 		positional=max(positional,neutral.origin.length())
 		rotational=max(rotational,(neutral.basis.x-Vector3.RIGHT).length(),(neutral.basis.y-Vector3.UP).length(),(neutral.basis.z-Vector3.BACK).length())
-	t.check(order and table.get_bind_count()==59 and table.get_bind_count()==sk.get_bone_count(),"joint names match skin "+tag)
+	t.check(order and table.get_bind_count()==89 and table.get_bind_count()==sk.get_bone_count(),"joint names match skin "+tag)
 	t.check(positional<.00001 and rotational<.00001,"inverse binds cancel rest pose "+tag)
 	print("REST ",tag," ",table.get_bind_count()," max offset mm ",positional*1000.," basis ",rotational)
 	for part in ["Face","Shirt","Jacket","Forearm","Gloves","Shorts","Shin","Shoes"]:
@@ -63,7 +63,8 @@ func alignment():
 	for name_ in ["clavicle","upperarm","lowerarm","hand","thigh","calf","foot"]:
 		t.check((bone(name_+"_l")*Vector3(-1.,1.,1.)).distance_to(bone(name_+"_r"))<.00025,"symmetric rest "+name_+" "+tag)
 	for side in ["_l","_r"]:
-		enclosed("Forearm","lowerarm"+side,"hand"+side,.035,.086)
+		# The tailored sleeve owns the elbow and the upper 80 mm of the forearm.
+		enclosed("Jacket","lowerarm"+side,"hand"+side,.035,.086)
 		enclosed("Shin","calf"+side,"foot"+side,.036,.093)
 
 func enclosed(surface,joint,tip,small,large):
@@ -264,7 +265,7 @@ func run():
 			skinning()
 			alignment()
 			neck()
-			stitch("Forearm","Gloves",36,"relaxed")
+			stitch("Forearm","Gloves",40,"relaxed")
 			stitch("Shin","Shoes",28,"ankle")
 			if gear==0:
 				bend_neck()
@@ -274,7 +275,7 @@ func run():
 			g.refresh()
 			await t.wait_frames(2)
 			stitch("Jacket","Forearm",40,"item")
-			stitch("Forearm","Gloves",18,"item")
+			stitch("Forearm","Gloves",40,"item")
 			for gun in ["pistol","ns_akm"]:
 				room.equip(g,racks.index[gun])
 				g.anim.play("idle",.0)
@@ -283,7 +284,7 @@ func run():
 				await t.wait_frames(2)
 				t.check(g.skin.mesh.resource_name==GripFit.RESULT,"weapon palm "+tag+" "+gun)
 				stitch("Jacket","Forearm",40,gun)
-				stitch("Forearm","Gloves",20,gun)
+				stitch("Forearm","Gloves",40,gun)
 	print("LIVE SAMPLES ",sample_count)
 	print("RESULT ",t.count," checks, ",t.errors," failures")
 	await t.finish()

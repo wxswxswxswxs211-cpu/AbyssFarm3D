@@ -132,4 +132,4 @@ const int level=0;
 
 static func source():
 	var code=FileAccess.get_file_as_string("res://fever_surface.gdshader")
-	return code.replace("// DUTY_WEAVE",WEAVE).replace("// DUTY_PATCH",PATCH)
+	return code.replace("// DUTY_WEAVE",WEAVE).replace("// DUTY_PATCH",PATCH).replace("// STREET_SURFACE",preload("res://city_textile.gd").SURFACE)

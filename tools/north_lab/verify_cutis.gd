@@ -43,7 +43,7 @@ func sample_layers(sex,origin):
 		var gun_arms=g.guns.arms_palette.materials
 		var same=gun_arms.size()==2
 		for surface in gun_arms:
-			same=same and shared(surface) and surface.get_shader_parameter("tone")==dye and not surface.get_shader_parameter("covered") and not surface.get_shader_parameter("long_sleeve")
+			same=same and shared(surface) and surface.get_shader_parameter("tone")==dye and surface.get_shader_parameter("limb_kind")==1 and surface.get_shader_parameter("wrapped_palm")
 		t.check(same,"shared first person material "+id)
 		var linked=true
 		for key in ["close_lids","opening","mira","east","breathe","under_hood","complexion"]:
@@ -70,7 +70,7 @@ func sample_layers(sex,origin):
 	g.looks.fix_lids(.0,true)
 	g.slots.glove="hands";g.refresh()
 	var hands=true
-	for surface in g.guns.arms_palette.materials:hands=hands and surface.get_shader_parameter("covered")
+	for surface in g.guns.arms_palette.materials:hands=hands and surface.get_shader_parameter("limb_kind") in [3,4] and surface.get_shader_parameter("wrapped_palm")
 	t.check(hands and not material(g.skin,"Gloves").get_shader_parameter("uniform_skin"),"gloves conceal cutis "+stamp)
 
 func run():

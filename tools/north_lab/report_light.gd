@@ -60,7 +60,6 @@ func bind(f):
 	var first=g.first or f.ads
 	var id=f.weapon_id
 	var prop=g.pov_prop if first else g.hand_prop
-	if first and id=="sling1":prop=f.views[0]
 	follow=false
 	socket=null
 	ahead=f.clearance.REACH[f.equipped]

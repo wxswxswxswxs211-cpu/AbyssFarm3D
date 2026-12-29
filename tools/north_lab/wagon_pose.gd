@@ -37,6 +37,7 @@ class RiderIK:
 	var seat=0
 	var steer=0.
 	var on_bench=false
+	var soles={}
 	var duck=0.
 	var sill=0.
 	var latch_arm=0.
@@ -104,7 +105,11 @@ class RiderIK:
 			var peg=handles.pegs[0 if side>0. else 1]
 			target=((peg-handles.seat)*Vector3(-1.,1.,-1.)+Vector3.UP*.512)*unit
 		if side*sill>0.:target=target.lerp(Vector3(side*.285,.117,.253)*unit,absf(sill))
-		if on_bench:target=Vector3(side*.153,.094,.492)*unit
+		if on_bench:
+			target=Vector3(side*.153,.094,.492)*unit
+			if soles.has(side):
+				var ankle=sk.get_bone_global_rest(w).origin.y
+				target=Vector3(side*.153,soles[side]+ankle+.002,.463)*unit
 		var axis=hip.direction_to(target)
 		var reach=clampf(hip.distance_to(target),absf(upper-lower)+.001,upper+lower-.001)
 		var along=(upper*upper-lower*lower+reach*reach)/(2.*reach)
@@ -143,6 +148,24 @@ class RiderIK:
 		var suffix="_l" if side>0. else "_r"
 		var hand=sk.find_bone("hand"+suffix)
 		var knuckle=sk.find_bone("middle_01"+suffix)
+		if on_bench and not soles.is_empty():
+			# Rest just above the thighs. The simplified hands can have no
+			# knuckle chain, so use the forearm in bind pose as a guide.
+			var u=sk.find_bone("thigh"+suffix)
+			var v=sk.find_bone("calf"+suffix)
+			var fore=sk.find_bone("lowerarm"+suffix)
+			if mini(u,mini(v,fore))>=0:
+				var pad=sk.get_bone_global_pose(u).origin.lerp(sk.get_bone_global_pose(v).origin,.712 if side>0. else .663)
+				var palm=wrist(sk,side,pad+Vector3(.043*side,.134,.0)*unit)
+				var ref=sk.get_bone_global_rest(hand)
+				var axis=sk.get_bone_global_rest(fore).origin.direction_to(ref.origin)
+				if knuckle>=0:axis=ref.origin.direction_to(sk.get_bone_global_rest(knuckle).origin)
+				var tangent=Vector3(-.29*side,-.191,1.).normalized()
+				if not axis.is_zero_approx():
+					palm.basis=Basis(Quaternion(axis,tangent))*ref.basis
+					sk.set_bone_global_pose(hand,palm)
+					sleeve_roll(sk,side)
+				return
 		wrist(sk,side,Vector3(side*.17,.773,.159)*unit)
 		if knuckle<0:return
 		point(sk,hand,knuckle,Vector3(-.21*side,-.15,1.))

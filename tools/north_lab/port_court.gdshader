@@ -6,6 +6,7 @@ uniform sampler2D slab : source_color, repeat_enable, filter_linear_mipmap_aniso
 uniform sampler2D slab_nr : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec2 weather;
 uniform int season;
+uniform vec2 back_streets=vec2(-73.,73.);
 varying vec2 metre;
 varying float street_z;
 
@@ -45,16 +46,18 @@ void fragment(){
 	curb*=1.-.115*soil-.083*joint*soil;
 	lawn*=1.-.119*lip*(1.-seam_d);
 	vec3 lane=vec3(.14,.128,.115)*(.725+.487*rocks);
-	float rut=1.-smoothstep(.071,.391,abs(abs(abs(street_z)-73.)-.89+.16*(mass.x-.5)));
+	float rut=1.-smoothstep(.071,.391,abs(min(abs(street_z-back_streets.x),abs(street_z-back_streets.y))-.89+.16*(mass.x-.5)));
 	vec3 path=kind>.65?curb:lane*(1.-.225*rut);
 	stone_n.b=clamp(stone_n.b-.204*damp+.076*joint,.378,.97);
 	vec3 base=kind>.35?path*(1.-.271*damp):lawn;
 	vec3 relief=kind>.35?stone_n:lawn_n;
+	float tread=passage(p,step(.35,kind),step(.35,kind)*(1.-step(.65,kind)),weather.x,float(season),base,relief);
 	vec3 snow=snow_bed(p,mass,snow_n);
 	// Same snow onset as the level survey immediately outside each lot.
 	float snow_depth=clamp(weather.y*6.,0.,1.);
 	float cover=snow_depth>.0?smoothstep(.029,.68,snow_depth+.275*(mass.r-.63)+.118*(grit-.5)):0.;
 	// Footpaths show the darker, trodden snow. Wheels mark the service lane.
+	cover*=1.-tread;
 	cover*=kind>.65?.673-.124*joint:kind>.35?.845-.425*rut:1.;
 	relief=mix(relief,snow_n,cover);
 	ALBEDO=mix(base,snow,cover);

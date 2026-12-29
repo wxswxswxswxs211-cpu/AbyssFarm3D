@@ -1,4 +1,5 @@
 extends RefCounted
+const Marks=preload("res://wear_marks.gd")
 const Apparel=preload("res://field_apparel.gd")
 const FaceParts=preload("res://face_parts.gd")
 const Wardrobe=preload("res://starter_clothes.gd")
@@ -11,9 +12,11 @@ const ASIAN_NAMES=["陆川","林岚"]
 const HEIGHT=179
 const BUILD={"height":HEIGHT,"weight":2,"chest":2}
 const BASE={"origin":0,"id":0,"hair":1,"beard":0,"skin":0,"coat":0,"jaw":2,"brow":2,"nose":2,"chest":2,"height":HEIGHT,"life":0,
-	"eyes":2,"ears":2,"weight":2,"tattoo":0,"outfit":0}
+	"eyes":2,"ears":2,"weight":2,"tattoo":0,"outfit":0,"iris":0,"pigment":0}
 const LIMITS={"origin":1,"id":1,"hair":9,"beard":3,"skin":4,"coat":5,"jaw":4,"brow":4,"nose":4,"chest":4,"height":195,"life":9999999,
-	"eyes":4,"ears":4,"weight":4,"tattoo":5,"outfit":5}
+	"eyes":4,"ears":4,"weight":4,"tattoo":5,"outfit":5,"iris":6,"pigment":7}
+# Zero preserves the original art direction of a pre-colour save.
+const TONES=["iris","pigment"]
 const NEW_FIELDS=["eyes","ears","weight","tattoo","outfit"]
 var style=BASE.duplicate()
 # Character draws must not reseed the weather, wildlife or loot streams.
@@ -77,7 +80,7 @@ func setup(game):
 		if(fold<.04)return .68;
 		return 1.;
 	}
-	"""+FaceParts.INK_SHADER+preload("res://arm_finish.gd").SURFACE+Wardrobe.PATTERN+Wardrobe.FINISH+Apparel.FABRIC+"""
+	"""+FaceParts.INK_SHADER+preload("res://arm_finish.gd").SURFACE+Wardrobe.PATTERN+Wardrobe.FINISH+Apparel.FABRIC+preload("res://hand_finish.gd").SURFACE+Marks.THREADS+Marks.WEAVE+"""
 	void fragment(){
 		vec4 p=base;
 		float stitching=1.;
@@ -145,9 +148,17 @@ func setup(game):
 				AO=nap.b;
 				ROUGHNESS=clamp(nap.g*.54+(limb_kind==3?.377:.55),.48,.98);
 			}
-			if(wrapped_palm)ALBEDO=close_hand(ALBEDO,UV,limb_kind);
+			if(wrapped_palm){
+				vec3 pattern=vec3((COLOR.a-.5)*160.,UV2);
+				float soften=clamp(length(fwidth(pattern))*.48,.29,4.5);
+				if(limb_kind==1){
+					dorsal_plane(pattern,UV,soften,ALBEDO,ROUGHNESS,SPECULAR,AO);
+				}else{
+					riding_glove(pattern,UV,soften,ALBEDO,ROUGHNESS,AO);
+				}
+			}
 		}
-	"""+Apparel.LIGHT+"""
+	"""+Apparel.LIGHT+Marks.FINISH+"""
 	}"""
 func display_name(index,origin=-1):
 	if origin<0:origin=style.get("origin",0) if index==style.id else int(index==1)
@@ -160,6 +171,8 @@ func female_index(index):
 static func standard(data):
 	var fitted_style=data.duplicate(true)
 	fitted_style.merge(BUILD,true)
+	for key in TONES:
+		if not fitted_style.has(key):fitted_style[key]=0
 	return fitted_style
 
 func use_style(data):
@@ -171,13 +184,14 @@ func use_style(data):
 	p.face=[style.jaw*.25,style.brow*.25,style.nose*.25]
 
 func normalized(raw):
-	if not raw is Dictionary:return {}
+	if not raw is Dictionary or raw.has("iris")!=raw.has("pigment"):return {}
 	var old=true
 	for k in NEW_FIELDS:
 		if raw.has(k):old=false
 	var result=BASE.duplicate()
 	for k in LIMITS:
 		if old and k in NEW_FIELDS:continue
+		if k in TONES and not raw.has(k):continue
 		# Before the portrait selector both saved faces used the first socket.
 		if k=="origin" and not raw.has(k):continue
 		var n=raw.get(k)
@@ -262,7 +276,7 @@ func paint(mesh,i,base,skin_only=false,winter_piece=0):
 		sh.set_shader_parameter("limb_kind",kind)
 		if kind>=3:
 			sh.set_shader_parameter("palm_fiber",g.zone.materials.pigments["field_saddle" if kind==3 else "field_linen"])
-		sh.set_shader_parameter("wrapped_palm",part=="Gloves" and mesh.mesh.resource_name=="SidearmFit")
+		sh.set_shader_parameter("wrapped_palm",part=="Gloves" and mesh.mesh.resource_name=="ArticulatedHand")
 	sh.set_shader_parameter("winter_piece",winter_piece)
 	sh.set_shader_parameter("tone",Color(SKINS[style.skin]) if fitted and skin_only else Color.WHITE)
 	sh.set_shader_parameter("tattoo",style.tattoo if fitted and skin_only and part=="Forearm" else 0)
@@ -270,7 +284,11 @@ func paint(mesh,i,base,skin_only=false,winter_piece=0):
 		if (part=="Shirt" and g.kit.equipped("top")=="shirt") or (part=="Shorts" and g.kit.equipped("legs")=="trousers"):
 			sh.set_shader_parameter("garment",1 if part=="Shirt" else 2)
 			sh.set_shader_parameter("outfit",style.outfit)
-	Apparel.dress(g,mesh,part,sh)
+	if mesh!=g.skin and part in ["Forearm","Gloves"] and mesh.find_blend_shape_by_name("CoverMouth")>=0:
+		# The empty view uses the same elbow and glove as the field suit.
+		Apparel.dress(g,g.skin,part,sh)
+	else:Apparel.dress(g,mesh,part,sh)
+	Marks.fabric(g,part,sh,skin_only)
 	mesh.set_surface_override_material(i,sh)
 func winter_cloth(mesh,i,sleeve):
 	var tone=g.kit.coat_color() if sleeve else g.kit.trouser_color()
@@ -341,6 +359,7 @@ func roll():
 	for k in ["id","origin","skin","coat","jaw","nose","brow","hair","eyes","ears","outfit","tattoo"]:
 		data[k]=casting.randi_range(0,LIMITS[k])
 	if not data.id:data.beard=casting.randi_range(0,LIMITS.beard)
+	for key in TONES:data[key]=casting.randi_range(1,LIMITS[key])
 	return data
 
 func fresh(life=0):
@@ -357,7 +376,7 @@ func fresh(life=0):
 func tick(dt):
 	if not locked:return
 	g.nutrition.advance(g,dt)
-	thirst_clock+=dt*((2. if g.run else 1.)+smoothstep(37.,38.6,g.kit.temperature)*1.6)
+	thirst_clock+=dt*((2. if g.run else 1.)+smoothstep(37.,38.6,g.signs.reading())*1.6)
 	if thirst_clock>=39.:g.hydration=maxi(g.hydration-1,0);thirst_clock-=39.
 	if g.kit.temperature<33.5 or g.kit.temperature>39.1 or not g.food or not g.hydration:
 		damage_clock+=dt
@@ -374,6 +393,7 @@ func tick(dt):
 func respawn():
 	if not locked:return
 	g.breath.reset()
+	g.signs.restore({})
 	g.zone.steps.silence()
 	g.toss.cancel()
 	g.toss.settle(g)
@@ -404,7 +424,8 @@ func respawn():
 	for id in ["shirt","trousers","shoes"]:
 		if g.motor.storage.is_bin(g.slots[id]):continue
 		g.slots[id]=g.kit.home[id];g.kit.wet[id]=0.
-		if id=="shoes":g.kit.soles.shoes=100.
+		g.upkeep.set_value(id,100.)
+	g.upkeep.tears=0
 	g.kit.temperature=36.8;g.kit.phase=0.
 	g.region.works.dust.clear_body()
 	g.active="";g.quick=["","","","",""];g.chosen="";g.goals=[false,false,false,false,false,false,false]

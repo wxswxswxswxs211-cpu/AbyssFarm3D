@@ -85,7 +85,18 @@ func valid(d,table,fitted):
 			d.items[id]="used"
 			list.append([slot,id])
 		table.racks=list
-	if not list is Array or list.size()!=racks.size():return false
+	elif list is Array and list.size()<racks.size() and not table.has("curb_racks"):
+		# Only a complete pre-street inventory may gain the new tail cases.
+		var added=[]
+		for slot in racks:
+			if not Book.curb(slot):continue
+			if d.items.has(stock(slot)) or d.scene.drops.has(stock(slot)):return false
+			added.append([slot,stock(slot)])
+		if list.size()+added.size()!=racks.size():return false
+		for row in added:
+			d.items[row[1]]="used"
+			list.append(row)
+	if not list is Array or list.size()!=racks.size() or not is_same(table.get("curb_racks",true),true):return false
 	var seen={}
 	for row in list:
 		if not row is Array or row.size()!=2 or not row[1] is String:return false
@@ -124,5 +135,6 @@ static func loose(id,parent,p,world):
 		block.position-=meshes.Case[1]
 		block.position.y+=.054
 	if world:rack.set_meta("pickup_height",.315)
-	else:rack.scale=Vector3.ONE*.79
+	# The hand solver measures this local box before the preview clone.
+	# Preserve the mounted dimensions through pickup and inspection.
 	return rack

@@ -73,7 +73,7 @@ func front():
 	box(0,-.061,-depth*.5,r*2.,.144,depth,floor_mat,"stone")
 	box(middle,4.192,-depth*.5,r+right+.28,.264,depth+.46,corner,"stone")
 	box(middle,4.369,-depth*.5,r+right+.322,.094,depth+.48,dark)
-	box(middle,4.472,-depth*.5,r+right+.346,.112,depth+.56,room.snow)
+	box(middle,4.472,-depth*.5,r+right+.346,.112,depth+.56,room.snow,"stone")
 	box(middle,2.03,.12-depth,r+right,4.06,.24,wall,"stone")
 	box(-r+.12,2.03,-depth*.5,.24,4.06,depth-.48,wall,"stone")
 	if station:box(r-.12,2.03,-depth*.5,.24,4.06,depth-.48,wall,"stone")

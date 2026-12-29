@@ -49,13 +49,21 @@ var benches={}
 var nodes={}
 var anchors=[]
 
+var scales={}
+
 func setup(g):
 	preload("res://armorer_mesh.gd").new().build(g.zone)
-	var scales={}
-	for key in Book.model_ids():
+	scales.clear()
+	# A magazine's long dimension is often Z. Using the legacy nominal
+	# length for Y enlarged the loose part compared to the seated one.
+	for key in Book.model_ids()+g.guns.Line.CLIPS:
+		if key in scales:continue
 		var sample=g.zone.make_asset(key)
 		scales[key]=g.zone.bounds(sample).size.y
 		sample.free()
+	for id in g.WORLD:
+		var key=g.WORLD[id][1]
+		if key in g.guns.Line.CLIPS:g.WORLD[id][3]=scales[key]
 	for i in PLACES.size():
 		var site=PLACES[i]
 		anchors.append(Vector3(site[1],Terrain.height(site[1],site[2]),site[2]))

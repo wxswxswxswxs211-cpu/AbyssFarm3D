@@ -25,7 +25,7 @@ func segment(offset:Vector3)->float:
 	if hit.is_empty():return 1.
 	return clampf((eye.origin.distance_to(hit.position)-SLACK)/length,.061,1.)
 
-func corridor(g,imported):
+func corridor(g):
 	var primary=-1. if g.left_hand else 1.
 	var long_item=g.play.long_item() or g.play.sword()
 	var armed=g.guns.equipped>=0 and not g.held
@@ -41,15 +41,14 @@ func corridor(g,imported):
 	var x1=.202
 	var y0=-.32
 	var y1=.008
-	if not imported:
-		var prop=g.view_item if g.held else g.pov_prop
-		if is_instance_valid(prop) and prop.has_meta("hand_box"):
-			var bounds=(prop.get_parent().transform*prop.transform)*prop.get_meta("hand_box")
-			reach=clampf(maxf(reach,.055-bounds.position.z),.51,1.83)
-			x0=clampf(minf(x0,bounds.position.x-.038),-.72,-.14)
-			x1=clampf(maxf(x1,bounds.end.x+.038),.14,.72)
-			y0=clampf(minf(y0,bounds.position.y-.025),-.55,-.25)
-			y1=clampf(maxf(y1,bounds.end.y+.025),.008,.56)
+	var prop=g.view_item if g.held else g.pov_prop
+	if is_instance_valid(prop) and prop.has_meta("hand_box"):
+		var bounds=(prop.get_parent().transform*prop.transform)*prop.get_meta("hand_box")
+		reach=clampf(maxf(reach,.055-bounds.position.z),.51,1.83)
+		x0=clampf(minf(x0,bounds.position.x-.038),-.72,-.14)
+		x1=clampf(maxf(x1,bounds.end.x+.038),.14,.72)
+		y0=clampf(minf(y0,bounds.position.y-.025),-.55,-.25)
+		y1=clampf(maxf(y1,bounds.end.y+.025),.008,.56)
 	front=segment(Vector3(0.,0.,-reach))
 	var limit=front
 	if front<.11:return limit
@@ -72,10 +71,7 @@ func clear(g):
 	tested=0
 
 func fit(g,dt):
-	var gun=g.guns.equipped
-	var model=g.guns.views[gun] if gun>=0 else null
-	var imported=model!=null and model!=g.hand_view and model.visible
-	if (not g.hand_view.visible and not imported) or g.placing.pending() or g.region.port.freight.carrying:
+	if not g.hand_view.visible or g.placing.pending() or g.region.port.freight.carrying:
 		clear(g)
 		return
 	if user!=g.pawn.get_rid():
@@ -85,19 +81,11 @@ func fit(g,dt):
 	space=g.get_world_3d().direct_space_state
 	query.from=eye.origin
 	tested=0
-	var desired=corridor(g,imported)
+	var desired=corridor(g)
 	# Close immediately. Ease out to avoid flicker at a door edge.
 	depth=minf(desired,move_toward(depth,1.,dt*4.9))
-	var down=(1.-smoothstep(.18,.86,front)) if not imported and not g.guns.ads and g.lock=="" else .0
+	var down=(1.-smoothstep(.18,.86,front)) if not g.guns.ads and g.lock=="" else .0
 	lower=move_toward(lower,down,dt*7.2)
 	g.cam.near=maxf(.0045,NEAR*depth)
-	if imported:
-		g.hand_view.transform=Transform3D.IDENTITY
-		# Muzzle clearance may have already reduced an authored view.
-		var prior=g.guns.clearance.view_depth if g.guns.clearance.tuck>.0 and not g.guns.ads else 1.
-		var ratio=minf(1.,depth/prior)
-		if ratio<1.:
-			model.transform=Transform3D(model.basis.scaled(Vector3.ONE*ratio),model.position*ratio)
-		return
 	var offset=Basis(Vector3.RIGHT,-.112*lower)
 	g.hand_view.transform=Transform3D(offset.scaled(Vector3.ONE*depth),Vector3.ZERO)

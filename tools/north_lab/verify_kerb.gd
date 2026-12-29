@@ -72,5 +72,7 @@ func run():
 	for weapon in ["sling1","awm","barrett"]:
 		await loose(weapon,g.START,0.,0.)
 	await loose("can_a",Vector3(1.5,.04,9.56),0.,0.)
+	await loose("lug_service",g.START,0.,0.)
+	await loose("lug_quay",Vector3(1.8,.04,15.11),PI,.0)
 	await direct()
 	end()

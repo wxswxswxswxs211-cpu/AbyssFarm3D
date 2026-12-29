@@ -15,6 +15,10 @@ uniform int apron_count;
 uniform bool town_paving;
 uniform sampler2D parcel_map : filter_linear_mipmap, repeat_disable;
 uniform float boulevard_extent;
+uniform bool quay_front;
+uniform vec2 service_z;
+uniform vec4 quay_streets[17];
+uniform sampler2D quay_paths : repeat_disable, filter_linear_mipmap;
 uniform bool western;
 uniform sampler2D west_walk : repeat_disable, filter_linear_mipmap;
 varying vec3 w;
@@ -424,6 +428,64 @@ void fragment(){
 	float secondary=.0;
 	float ruts=.0;
 	float gravel_lane=.0;
+	if(quay_front && q.x> -214. && q.x<334.){
+		float dist=min(abs(q.y-service_z.x),abs(q.y-service_z.y));
+		float link=1.-smoothstep(1.956,2.083,dist+.084*(d-.5));
+		if(link>.001 && pave<.981){
+			float rut=1.-smoothstep(.082,.399,abs(dist-.891+.151*(a-.5)));
+			vec3 worn=vec3(.137,.129,.113)*(.74+.28*b+.188*c)*(1.-.214*rut);
+			base=mix(base,worn,link);
+			hardstand=max(link,hardstand);
+			ground_trail=max(ground_trail,link*min(1.,.494+rut));
+			bed=mix(bed,vec3((patch.xz-.5)*.139,.777),link);
+		}
+	}
+	if(quay_front && abs(q.y)>139. && abs(q.y)<286. && q.x> -214. && q.x<332.){
+		// The avenue and its sloping service streets have one shared
+		// asphalt bed. Measure the union before marking the lane edge.
+		vec2 uv=(q+vec2(214.,286.))/vec2(546.,572.);
+		float plot=texture(quay_paths,uv).r;
+		float boundary=100.;
+		float across=100.;
+		float width=.0;
+		vec2 meeting=vec2(100.);
+		for(int i=0;i<17;i++){
+			vec4 rect=quay_streets[i];
+			vec2 rel=abs(q-rect.xy);
+			vec2 term=rel-rect.zw;
+			float f=max(term.x,term.y);
+			if(rect.z>rect.w)meeting.x=min(meeting.x,f);
+			else meeting.y=min(meeting.y,f);
+			if(f<boundary){
+				boundary=f;
+				width=min(rect.z,rect.w);
+				across=rect.z>rect.w?rel.y:rel.x;
+			}
+		}
+		float throat=1.-smoothstep(.2,1.96,max(meeting.x,meeting.y));
+		float top=1.-smoothstep(-.054,.072,boundary+.081*(a-.5));
+		float path=1.-smoothstep(1.61,1.81,boundary+.211*(d-.489));
+		path=max(plot,path)*(1.-smoothstep(284.5,286.,abs(q.y)));
+		vec2 sheet=p/vec2(1.426,1.164);
+		sheet.x+=mod(floor(sheet.y),2.)*.5;
+		vec2 uv1=abs(fract(sheet)-.5);
+		float grout=(1.-smoothstep(.077,.274,length(fwidth(p))))*smoothstep(.476,.499,max(uv1.x,uv1.y));
+		float frost_line=1.-smoothstep(.047,.126,abs(boundary-.126));
+		float patina=.712+.28*b+.065*a+.214*d+.07*fract(dot(floor(sheet),vec2(.3417,.612)));
+		vec3 flags=vec3(.205,.197,.172)*patina*(1.-.18*grout+.326*frost_line);
+		base=mix(base,flags,path);
+		bed=mix(bed,vec3((patch.xz-.5)*.119,.801-.122*grout),path);
+		hardstand=max(hardstand,path);
+		if(top>.0 && rd>3.52){
+			edge=abs(across-width+.248)+throat*3.;
+			if(width<2.81)edge=10.;
+			along=.0;
+			pave=max(pave,top);
+			secondary=top;
+			float track=abs(abs(across-width*.483)-.79);
+			ruts=1.-smoothstep(.052,.369,track+.081*(c-.5));
+		}
+	}
 	if(lane_count>0){
 		vec2 delta=p-borough.xy;
 		vec2 local=vec2(dot(delta,borough.zw),dot(delta,vec2(-borough.w,borough.z)));
@@ -531,6 +593,7 @@ void fragment(){
 		base=mix(base,road,pave);
 		bed=mix(bed,tar_n,pave);
 	}
+	float tread=passage(p,hardstand,pave,wet,weather.x,base,bed);
 	if(snow>.0){
 		vec3 frost_n;
 		vec3 frost=snow_bed(p,mass,frost_n);
@@ -544,7 +607,7 @@ void fragment(){
 		frost*=mix(vec3(1.),vec3(.794,.907,.996)*(.761+.339*drift+.128*ribs+.06*lee),high);
 		float pack=smoothstep(.029,.68,frost_mass);
 		if(q.x>394. && q.x<440. && q.y< -31.5 && q.y> -58.5)pack=0.;
-		pack*=1.-ground_trail*.32;
+		pack*=1.-max(ground_trail*.32,tread);
 		pack*=1.-gravel_lane*(.22+.542*ruts);
 		pack*=1.-pave*clamp(.521+.442*tires+.138*(c-.5),.0,.998);
 		base=mix(base,frost,pack);

@@ -155,7 +155,7 @@ func civic():
 		p.prop("TrashCan",Vector3(85.93 if x==81. else x+2.5,.016,-18.7),.98,.017,true)
 	# Four hanging wires sag between the concrete poles.
 	for i in 6:
-		var x=31.+i*27.
+		var x=31.+i*27. if i<5 else 156.38
 		box(x,4.23,18.,.224,8.46,.224,stone,"stone")
 		box(x,8.17,18.,.19,.124,2.43,iron)
 		for j in 4:
@@ -165,7 +165,7 @@ func civic():
 			var prev=Vector3(x,8.398,side)
 			for k in range(1,9):
 				var t=k/8.
-				var to=Vector3(x+27.*t,8.398-4.*t*(1.-t)*(.81+j*.058),side)
+				var to=Vector3(lerpf(x,156.38 if i==4 else x+27.,t),8.398-4.*t*(1.-t)*(.81+j*.058),side)
 				p.strut(prev,to,.031,dark)
 				prev=to
 	var board=Vector3(174.,3.23,-6.73)

@@ -1,5 +1,8 @@
 extends RefCounted
 const Plan=preload("res://borough_plan.gd")
+const Inlays=preload("res://city_gutter.gd")
+const Blocks=preload("res://city_blocks.gd")
+const West=preload("res://west_layout.gd")
 const Shell=preload("res://borough_masonry.gd")
 const Fittings=preload("res://borough_fittings.gd")
 const Props=preload("res://coast_props.gd")
@@ -13,8 +16,19 @@ var skin:ShaderMaterial
 var glass:StandardMaterial3D
 var last_mask=-1
 
+static func plan_for(n):
+	if n==Blocks.COAST:return Blocks.sea()
+	if n==Blocks.WEST:
+		West.setup()
+		return West.neighbourhood
+	return Plan.fetch(n)
+
 static func patch(k,mat):
 	for row in P.plots.get(k,[]):
+		if row[4]==Blocks.COAST:
+			if Rect2(Vector2(k)*250.-row[0],Vector2(250.,250.)).intersects(Blocks.PROMENADE):
+				Blocks.sea().paint_coast(mat)
+			return
 		if row[3] not in ["town","village"]:continue
 		var v=Plan.fetch(row[4])
 		if not v.plan_map:v.plan_map=preload("res://borough_paths.gd").new().build(v)
@@ -59,27 +73,35 @@ func weather(g):
 	var surfaces=[skin]
 	for scene in places.values():
 		for room in scene.rooms.values():surfaces.append(room.material_override)
+		if scene.has("road_marks"):scene.road_marks.set_shader_parameter("climate",Inlays.season(s))
+		if scene.has("curb"):scene.curb.set_shader_parameter("crust",Vector2(s.wetness,s.snow_depth))
 	for mat in surfaces:
 		mat.set_shader_parameter("skyline",g.zone.windows.sky_colour)
 		mat.set_shader_parameter("sun_dir",s.sun_dir)
 		mat.set_shader_parameter("climate",Vector4(s.wetness,s.snow_depth,s.daylight,s.overcast))
 
 func stream(g,at:Vector2):
-	for n in Plan.DISTRICTS:
+	for n in Plan.DISTRICTS+Blocks.IDS:
 		var pos=Vector2(P.SITES[n][2],P.SITES[n][3])
 		var r=at.distance_to(pos)
+		if n in Blocks.IDS:
+			var area=West.OUT if n==Blocks.WEST else Blocks.PROMENADE
+			var local=at-pos
+			r=local.distance_to(local.clamp(area.position,area.end))
 		if r>1070. and places.has(n):
 			places[n].root.free()
 			places.erase(n)
 		if r>954.:continue
 		if not places.has(n):
 			paint(g)
-			var v=Plan.fetch(n)
+			var v=plan_for(n)
 			var root=Node3D.new()
 			root.name="Borough"+str(n)
 			root.transform=v.origin_pose()
 			g.zone.add_child(root)
 			var scene={"plan":v,"root":root,"pending":[],"trees":null,"rooms":{},"built":0,"triangles":Vector3i.ZERO}
+			scene.seats=preload("res://seat_map.gd").new()
+			root.set_meta("seat_map",scene.seats)
 			places[n]=scene
 			var q=(at-v.center).rotated(-v.angle)
 			for lot in v.lots:
@@ -95,7 +117,10 @@ func stream(g,at:Vector2):
 			street(g,scene)
 			for body in root.find_children("*","StaticBody3D",true,false):body.force_update_transform()
 		var district=places[n]
-		if district.trees:g.region.grove.silhouette(district.trees,r)
+		if district.trees:
+			if district.has("stands"):
+				for grove in district.stands:g.region.grove.silhouette(grove[0],at.distance_to(grove[1]))
+			else:g.region.grove.silhouette(district.trees,r)
 		# A load in the block must have floors and collision before the
 		# player moves. Driving in from outside uses a bounded frame queue.
 		if r<373.:finish(g,district)
@@ -115,7 +140,7 @@ func finish(g,scene):
 
 func build(g,scene,lot):
 	var v=scene.plan
-	var shell=Shell.new()
+	var shell=preload("res://city_frontage.gd").new() if v.index in Blocks.IDS else Shell.new()
 	var house=MeshInstance3D.new()
 	house.name=lot.type+"_"+str(scene.built)
 	house.transform=v.pose(lot)
@@ -141,29 +166,53 @@ func build(g,scene,lot):
 
 func plant(g,scene):
 	var v=scene.plan
+	if not v.trees:return
 	var woods=Node3D.new()
 	scene.trees=woods
 	woods.name="Commons"
 	scene.root.add_child(woods)
+	if v.index not in Blocks.IDS:
+		plant_row(g,v,woods,v.trees,0)
+		return
+	# Group canopies by court, so that grass and crown detail can fade
+	# independently at either end of a long street.
+	var sectors={}
+	for pt in v.trees:
+		var key=Vector2i((pt/131.).floor())
+		if not sectors.has(key):sectors[key]=[]
+		sectors[key].append(pt)
+	scene.stands=[]
+	for key in sectors:
+		var branch=Node3D.new()
+		woods.add_child(branch)
+		plant_row(g,v,branch,sectors[key],36+key.x+10*key.y)
+		scene.stands.append([branch,v.center+(Vector2(key)+Vector2.ONE*.5)*131.])
+
+func plant_row(g,v,woods,pts,offset_id):
 	var forest=g.region.grove
 	var fir=[]
 	var birch=[]
 	var scrub=[]
 	var grass=[]
 	var rng=RandomNumberGenerator.new()
-	rng.seed=251413+301*v.index
+	rng.seed=251413+301*v.index+127*offset_id
 	var body=StaticBody3D.new()
 	body.set_meta("surface","wood")
 	body.name="Trunks"
-	for point in v.trees:
+	for point in pts:
+		var grating=v.index in Blocks.IDS and v.tree_grates.has(point)
 		var p=Vector3(point.x,v.spot(point).y,point.y)
 		var tall=rng.randf_range(6.46,12.91)
 		var yaw=rng.randf_range(-PI,PI)
 		var dark=rng.randf()<(.593 if v.index in [24,26,29] else .263)
+		if grating:
+			dark=false
+			tall=rng.randf_range(7.512,11.16)
 		forest.add_pose(fir if dark else birch,p-U*(.042*tall),yaw,tall)
 		var slot=body.create_shape_owner(body)
 		body.shape_owner_add_shape(slot,forest.trunk)
 		body.shape_owner_set_transform(slot,Transform3D(Basis.IDENTITY,p+U*1.946))
+		if grating:continue
 		for i in (2 if v.town else 4):
 			var offset=point+Vector2.from_angle(yaw+i*1.773)*rng.randf_range(.474,1.743)
 			var q=Vector3(offset.x,v.spot(offset).y-.113,offset.y)
@@ -183,6 +232,19 @@ func street(g,scene):
 	p.name="StreetFurniture"
 	scene.root.add_child(p)
 	p.setup(g.zone)
+	if v.index in Blocks.IDS:
+		scene.road_marks=Inlays.new().install(v,scene.root,g)
+		scene.curb=preload("res://city_furniture.gd").new().place(v,p,g)
+		preload("res://city_terrace.gd").new().furnish(v,p,g,scene.curb)
+		var shift=g.zone.shift
+		scene.curb.set_shader_parameter("crust",Vector2(shift.wetness,shift.snow_depth))
+	else:
+		small_town(g,v,p)
+		preload("res://borough_edges.gd").new().install(v,p)
+	preload("res://borough_yards.gd").new().install(v,p)
+	p.finish()
+
+func small_town(g,v,p):
 	var grey=g.zone.surf("827e73","concrete")
 	var iron=g.zone.surf("555856","steel")
 	var white=g.zone.surf("b7b4a6","steel")
@@ -238,15 +300,13 @@ func street(g,scene):
 		p.prop("TrashCan",Vector3(q.x,v.spot(q).y-.018,q.y),.841,lot.q*PI*.5)
 		if lot.type in ["bakery","hotel","medic","aid","fish","grocer"]:
 			q=a+dir*(lot.dim.x*.38)
-			p.prop("busstop_bench",Vector3(q.x,v.spot(q).y-.003,q.y),.87,(lot.q+1)*PI*.5)
-	preload("res://borough_edges.gd").new().install(v,p)
-	preload("res://borough_yards.gd").new().install(v,p)
-	p.finish()
+			preload("res://seat_map.gd").row(p,Vector3(q.x,v.spot(q).y-.003,q.y),lot.q*PI*.5,"porch")
 
 func roof_mask(g,at:Vector2):
 	var index=-1
 	for scene in places.values():
-		if scene.plan.center.distance_squared_to(at)<372.*372.:index=scene.plan.index;break
+		var radius=415. if scene.plan.index in Blocks.IDS else 372.
+		if scene.plan.center.distance_squared_to(at)<radius*radius:index=scene.plan.index;break
 	if last_mask==index:return
 	last_mask=index
 	var areas=PackedVector4Array()
@@ -273,5 +333,7 @@ func covered(p:Vector3):
 
 func paved(p:Vector3):
 	for scene in places.values():
-		if scene.plan.town and scene.plan.lane_at(scene.plan.here(p)):return true
+		if not scene.plan.town:continue
+		var q=scene.plan.here(p)
+		if scene.plan.outside.has_point(q) and scene.plan.lane_at(q):return true
 	return false

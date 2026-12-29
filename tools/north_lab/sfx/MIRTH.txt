@@ -1,0 +1,7 @@
+TISHINA | North Shore | The two callers
+fever.mirth_high.ogg    Cabaret soloist
+fever.mirth_low.ogg     Lobby bandleader
+
+Original non-verbal vocal effects generated for this project with OpenAI Sound.
+Edited for duration, filtering, dynamics and positional mono playback at 44100 Hz.
+No music, sampled dialogue or third-party game audio is used in these cues.

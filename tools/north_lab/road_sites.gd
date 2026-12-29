@@ -77,8 +77,13 @@ static func seats(slot):
 static func fresh(slot):
 	var p=spawn(slot)
 	if Extra.STOPS.has(slot):
-		return {"n":slot,"xyz":[p.x,p.y,p.z],"slope":[0.,0.],"yaw":Extra.STOPS[slot][2],
-			"fault":1 if slot in [101,108] else (2 if slot in [105,109] else 0),
+		var tilt=Vector2.ZERO
+		var defect=1 if slot in [101,108] else (2 if slot in [105,109] else 0)
+		if Extra.curb(slot):
+			tilt=Extra.STOPS[slot][3]
+			defect=[0,1,2,0,0,1,0,2,1,0,0][slot%11] if Extra.layout(slot).category!="bike" else 0
+		return {"n":slot,"xyz":[p.x,p.y,p.z],"slope":[tilt.x,tilt.y],"yaw":Extra.STOPS[slot][2],
+			"fault":defect,
 			"fuel":2.6+float(slot%9)*.4,"metres":0.,"driven":false,"lights":false,
 			"water":{"exposure":0.,"wreck":false}}
 	# A few cars are dry, some have a loose ignition lead or a

@@ -46,6 +46,7 @@ var flags=[]
 var cells={}
 var labels={}
 var thumbs={}
+var condition_strips={}
 var images={}
 var overlays={}
 var captions=[]
@@ -122,12 +123,24 @@ func picture(parent,img,x,y,w,h,stretch=false):
 	r.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return r
 func tex(name):
+	var palette=preload("res://starter_palette.gd")
+	if name in palette.CARDS and game and game.identity.fitted:
+		return palette.card(name,game.identity.style)
+	return original_card(name)
+
+func original_card(name):
 	if not images.has(name):
 		var file="res://portraits/"+name+".png"
 		if name.begins_with("item_"):file="res://finishes/"+name+".png"
 		if not FileAccess.file_exists(file):file="res://art/"+name+".png"
 		if not FileAccess.file_exists(file):return null
-		images[name]=ImageTexture.create_from_image(Image.load_from_file(ProjectSettings.globalize_path(file)))
+		var plate=Image.load_from_file(ProjectSettings.globalize_path(file))
+		# Keep product photos at native resolution on disk, but use the
+		# same transparent 72px slot as the hand and world item cards.
+		if name=="item_"+preload("res://luggage_rack.gd").KEY and plate.get_width()>72:
+			plate.resize(72,72,Image.INTERPOLATE_LANCZOS)
+			plate.fix_alpha_edges()
+		images[name]=ImageTexture.create_from_image(plate)
 	return images[name]
 func section(name,region):
 	var a=AtlasTexture.new();a.atlas=tex("Skin05-"+name);a.region=region
@@ -237,7 +250,6 @@ func setup(g):
 		cells[key].hide()
 		thumbs[key].position=Vector2(5,5);thumbs[key].size=Vector2(44,44)
 		labels[key][1].position=Vector2(53,0);labels[key][1].size=Vector2(124,54)
-		labels[key][1].add_theme_font_size_override("font_size",Pixel.size_for(Pixel.BODY))
 	blank=txt(rect(nearby,59,131,360,44,"11151b4e"),"附近没有可拿取的物品",0,0,360,44,Pixel.BODY,DIM,true)
 	for i in 7:add_cell(nearby,"near"+str(i),59,131+i*48,360,47,"")
 	rect(objectives,59,131,360,357,"11161bd1")
@@ -390,7 +402,7 @@ func resize_preview():
 func avatar():
 	resize_preview()
 	room.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	var key=str([game.identity.style,game.female,game.slots,game.active,game.left_hand,game.looks.profile(),game.guns.ammo])
+	var key=str([game.identity.style,game.female,game.slots,game.active,game.left_hand,game.looks.profile(),game.guns.ammo,game.FinishAge.outfit_stamp(game)])
 	if mannequin and outfit==key:return
 	outfit=key
 	var camera=room.get_camera_3d()
@@ -437,13 +449,18 @@ func add_cell(parent,slot,x,y,w,h,caption):
 	if equip:size_=42
 	var icon=picture(c,null,12 if near_slot else w*.5-size_*.5,4,size_,size_)
 	thumbs[slot]=icon
+	var width=minf(60.,w-14.)
+	var track=rect(c,9 if near_slot else 37 if slot=="grip" else (w-width)*.5,h-5,width,3,"090b0dc6")
+	var level=rect(track,0,0,width,2,"a0a9ad")
+	condition_strips[slot]=[track,level]
+	track.hide()
 	var prefix=txt(c,caption,0,h-29,w,25,Pixel.BODY,DIM,true)
 	if slot.begins_with("q"):
 		prefix.position=Vector2(3,0);prefix.size=Vector2(12,17)
 	if slot=="grip":
 		prefix.position.y=41
 		icon.position=Vector2(17,8);icon.size=Vector2(101,101)
-	var body=txt(c,"",63,0,w-70 if near_slot else w,h,Pixel.BODY if near_slot else Pixel.TITLE)
+	var body=txt(c,"",63,0,w-70 if near_slot else w,h,Pixel.BODY if near_slot or slot.begins_with("wear") else Pixel.TITLE)
 	if slot=="grip":body.position=Vector2(125,0);body.size=Vector2(239,h)
 	labels[slot]=[prefix,body]
 func build_storage():
@@ -548,11 +565,28 @@ func uid(slot):
 		if not slot:return ""
 	var r=game.slots.find_key(slot)
 	return r if r else ""
+func update_condition(key,id):
+	var strip=condition_strips[key]
+	var track=strip[0]
+	var level=strip[1]
+	var tool=id in game.upkeep.kits.items
+	track.visible=tool or game.upkeep.tracked(id)
+	if not track.visible:return
+	var value=game.upkeep.value(id)*.01
+	if tool:value=float(game.upkeep.kits.charges[id])/game.upkeep.kits.capacity[id]
+	var ruined=value<=0.
+	level.size.x=track.size.x if ruined else maxf(2.,roundf(track.size.x*value))
+	level.color=Color("a7b8c0" if tool else game.upkeep.DYE[game.upkeep.grade(id)])
+	level.size.y=3. if ruined else 2.
+	thumbs[key].modulate=Color("988581") if ruined else Color.WHITE
+
 func icon_for(id):
 	if id in game.encounter.remains.wardrobe.catalog:
 		var r=game.encounter.remains.wardrobe.catalog[id]
-		return tex("item_issued_"+r.unit if r.unit else "item_"+("fold_winter" if r.slot=="legs" else r.form))
+		if r.avenue>=0:return tex(preload("res://street_rack.gd").title(r.avenue,r.slot))
+		return original_card("item_issued_"+r.unit if r.unit else "item_"+("fold_winter" if r.slot=="legs" else r.form))
 	if id in game.outfitter.stock:return tex("item_"+game.outfitter.stock[id])
+	if id in game.upkeep.kits.items:return tex("item_"+game.upkeep.kits.items[id])
 	if id in game.supplies.stock:return tex("item_"+game.supplies.stock[id])
 	if id==preload("res://port_layout.gd").DISPATCH:return tex("item_"+id)
 	if id:
@@ -652,6 +686,8 @@ func redraw_bag():
 		if key=="grip":labels[key][0].visible=not filled
 		if key in overlays:overlays[key].visible=not filled
 		thumbs[key].texture=icon_for(id)
+		thumbs[key].modulate=Color.WHITE
+		update_condition(key,id)
 		labels[key][1].text=label if nearby_cell or key=="grip" else ""
 		cells[key].color=Color("343940aa" if filled or key=="grip" or key in overlays else "0c1015b3")
 		if key.begins_with("wear"):
@@ -719,7 +755,10 @@ func redraw_bag():
 			counts_text[i].text="%d  /  %d"%[counts[i],game.kit.bins(i).size()]
 	badge.text+="      木材   "+str(game.kit.count("log"))
 	var shoe=game.kit.equipped("feet")
-	health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.kit.temperature,game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
+	var state=game.signs.caption()
+	if state:
+		health.text="%.1f ℃  %s  %s"%[game.signs.reading(),state,game.kit.STATES[game.kit.wettest()]]
+	else:health.text="体温 %.1f ℃     %s     鞋子 %s"%[game.signs.reading(),game.kit.STATES[game.kit.wettest()],str(int(game.kit.soles[shoe]))+"%" if shoe else "无"]
 	var protection="车内" if game.motor.sheltered_cabin() else "火边" if game.life.warm() else "屋内" if game.inside() or game.life.enclosed() else "遮蔽" if game.kit.shelter else "雪中" if game.kit.snowing() else "雨中" if game.kit.raining else "室外"
 	if game.Sea.submerged(game)>.05:protection="车厢进水" if game.motor.seat>=0 else "河水中" if game.pawn.position.x<0. else "海水中"
 	var clock=game.zone.shift
@@ -728,7 +767,7 @@ func redraw_bag():
 	if clock.snow_depth>.01:road+="  雪深 %d cm"%roundi(clock.snow_depth*100.)
 	almanac.text="%s %d 日   %s   %s  %d ℃   %s"%[clock.season_name(),clock.day%7+1,clock.clock_text(),clock.weather_name(game.kit.raining),roundi(game.region.local_air(game)),road]
 	health.text=protection+(" %d ℃"%roundi(game.kit.ambient(true)) if inside else "")+"    "+health.text
-	health.add_theme_color_override("font_color",Color("cebfaa" if game.kit.temperature<35. or game.kit.temperature>37.7 else BONE))
+	health.add_theme_color_override("font_color",Color("cebfaa" if state or game.kit.temperature<35. or game.kit.temperature>37.7 else BONE))
 	if cut_target!=game.active or game.motor.seat>=0 or in_car(cut_target):cut_target=""
 	var stove=game.life.nearby()
 	var camp=game.wild.near_camp()
@@ -811,6 +850,7 @@ func can_transfer(id,to):
 
 func item_hint(id):
 	var hint=game.label(id)+("   "+game.kit.STATES[game.kit.stage(id)] if id in game.kit.wet else "")+"    %.2f kg"%game.burden.weigh(game,id)
+	if game.upkeep.tracked(id) and not game.upkeep.dead(id):hint+="   "+game.upkeep.caption(id)
 	if pockets_on and game.encounter.remains.contains(id):
 		if id in game.encounter.remains.wardrobe.catalog:return hint+"\n双击收起，拖到空装备栏可直接穿戴。"
 		return hint+"\n双击收起，或拖入空格。"
@@ -818,6 +858,8 @@ func item_hint(id):
 	if game.motor.seat>=0:return hint+"\n拖动整理物品。下车后可使用或查看。"
 	if storage_on:return hint+"\n拖到左侧空格即可存入车内。"
 	if id in game.outfitter.stock or id in game.encounter.remains.wardrobe.shells:return hint+"\n"+game.outfitter.hint(game,id)
+	if game.upkeep.tracked(id) or id in game.upkeep.kits.items:
+		return hint+"\n"+game.upkeep.hint(id)
 	if id in game.supplies.stock or id in game.WATER:return hint+"\n"+game.supplies.hint(game,id)
 	if id in game.region.works.dust.filters:return hint+"\n双击佩戴或取下。滤罐能减少吸入，靠近机组仍会受伤。"
 	var service=game.motor.garage.info(id)
@@ -861,6 +903,13 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	if not game.inspection:return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_U,KEY_G] and hovering!="" and not dragging:
+		var hovered=uid(hovering)
+		var handled=game.upkeep.salvage(hovered) if e.keycode==KEY_U else game.upkeep.discard(hovered)
+		if handled:
+			if e.keycode==KEY_G:hovering=""
+			get_viewport().set_input_as_handled()
+			return
 	if e is InputEventMouseMotion:
 		if rotating and not dragging:
 			spin+=e.relative.x*.012;mannequin.rotation.y=spin;return
@@ -872,7 +921,9 @@ func _input(e):
 				# Freeze highlights for this drag. The actual drop rechecks access.
 				if not drag_fits.has(key):
 					var target=physical_slot(key)
-					drag_fits[key]=target!="" and can_transfer(dragging,target) and (game.fits(dragging,target) or (key.begins_with("q") and game.slots.get(dragging)!="world"))
+					var to=uid(key)
+					var service=game.upkeep.pair(dragging,to) or game.upkeep.pair(to,dragging)
+					drag_fits[key]=target!="" and can_transfer(dragging,target) and (service or game.fits(dragging,target) or (key.begins_with("q") and not game.upkeep.dead(dragging) and game.slots.get(dragging)!="world"))
 				if pockets_on and game.encounter.remains.contains(dragging):drag_fits[key]=game.encounter.remains.accepts(dragging,key)
 				var valid=drag_fits[key]
 				cells[key].color=Color(("9299a0" if valid else "8f5150") if key==hover else ("6d747e99" if valid else "202025aa"))

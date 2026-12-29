@@ -7,6 +7,7 @@ uniform sampler2D depth : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D nap : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 dye : source_color = vec3(.076,.105,.149);
 
+instance uniform vec2 field_age=vec2(0.);
 void fragment(){
 	float x=(UV.x-.002)/.996;
 	float cuff=COLOR.g;
@@ -39,6 +40,17 @@ void fragment(){
 	ALBEDO+=tint*fuzz*.18*occlusion;
 	NORMAL_MAP=vec3(clamp(tangent_map.r-.19*sin(rib)*visibility*pull,.045,.95),tangent_map.g,tangent_map.b);
 	NORMAL_MAP_DEPTH=.87;
+	if(field_age.x>.001){
+		// Worn fold and flattened pile at the lower edge of the turn-up.
+		float local_x=fract(x+field_age.y)-.5;
+		float stress=1.-smoothstep(.012,.133,abs(local_x));
+		float fibres=.52*down+.23*mix_value+.25*(.5+.5*fold);
+		float pilled=smoothstep(.43,.79,fibres)*field_age.x;
+		float rim_fuzz=1.-smoothstep(.0,.045,hemline);
+		float rubbed=pilled*(.41*rim_fuzz+.53*stress+.07)*cuff;
+		ALBEDO=mix(ALBEDO,ALBEDO*1.48+vec3(.105,.093,.079),rubbed*.79);
+		down=mix(down,.21,rubbed*.88);
+	}
 	AO=clamp(shade*(occlusion+.09),.15,1.);
 	ROUGHNESS=.75+.23*down;
 	SPECULAR=.16;

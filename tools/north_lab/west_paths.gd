@@ -25,7 +25,7 @@ func index_rect(rect):
 			if not bins.has(k):bins[k]=[]
 			bins[k].append(rect)
 
-func obstacles(root,hall=false):
+func obstacles(root,hall=false,shop_floor=null):
 	for body in root.find_children("*","StaticBody3D",true,false):
 		if body.has_meta("stairs") or not body.collision_layer&1:continue
 		for id in body.get_shape_owners():
@@ -41,12 +41,24 @@ func obstacles(root,hall=false):
 				var box=pose*AABB(-size*.5,size)
 				var mid=Vector2(pose.origin.x,pose.origin.z)
 				var ground=1.036 if hall and LEDGE.has_point(mid) else W.elevation(mid)
+				if shop_floor!=null:ground=shop_floor
 				if box.end.y<=ground+.1 or box.position.y>ground+1.56:continue
 				index_rect(Rect2(box.position.x,box.position.z,box.size.x,box.size.z).grow(.483))
 
 func build(g):
 	var city=g.region.west
-	for r in W.pads:index_rect(r.grow(.517))
+	# Shop walls, shelving and counters belong in the raster, not the
+	# entire plot. Sample heights against the raised floor on slopes.
+	var enterable={}
+	var v=W.neighbourhood
+	var ward=g.region.boroughs.places.get(v.index)
+	if ward:
+		for lot in v.stores:
+			if ward.rooms.has(lot.type):
+				enterable[lot.rect]=true
+				obstacles(ward.rooms[lot.type],false,lot.floor-W.A.y)
+	for r in W.pads:
+		if not enterable.has(r):index_rect(r.grow(.517))
 	for forrest in [W.trees,W.poles]:
 		for row in forrest:index_rect(Rect2(row[0],Vector2.ZERO).grow(.703 if forrest==W.trees else .533))
 	obstacles(city.hall.p,true)
@@ -103,6 +115,8 @@ func clear(a,b):
 
 func waypoint(cell):
 	var q=Vector2(cell)*CELL
+	for lot in W.neighbourhood.stores:
+		if lot.rect.has_point(q):return W.A+Vector3(q.x,lot.floor-W.A.y,q.y)
 	return W.A+Vector3(q.x,1.036 if HOUSE.has_point(q) else W.elevation(q),q.y)
 
 func path(g,origin,target):

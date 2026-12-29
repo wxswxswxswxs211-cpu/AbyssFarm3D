@@ -179,8 +179,17 @@ func snap_edge(point:Vector3,box:AABB):
 		if center.x+half.x<edge.position.x or center.x-half.x>edge.end.x:continue
 		if half.z*2.<edge.size.z and center.x-half.x>=edge.position.x and center.x+half.x<=edge.end.x:
 			return point+Vector3.BACK*(clampf(center.z,edge.position.z+half.z,edge.end.z-half.z)-center.z)
-		var offset=edge.end.z+half.z if center.z>=edge.get_center().z else edge.position.z-half.z
-		return point+Vector3.BACK*(offset-center.z)
+		var north=edge.position.z-half.z
+		var south=edge.end.z+half.z
+		var before=center.z<edge.get_center().z
+		var first=point+Vector3.BACK*((north if before else south)-center.z)
+		# Wide tools can be pushed beyond arm's reach by the far lip.
+		# Try the other side before committing to the floor raycasts.
+		if (first-g.pawn.position).slide(Vector3.UP).length_squared()>.949*.949:
+			var other=point+Vector3.BACK*((south if before else north)-center.z)
+			var gap=(other-g.pawn.position).slide(Vector3.UP)
+			if gap.length_squared()<.949*.949 and gap.dot(point-g.pawn.position)>.115:return other
+		return first
 	return point
 
 func drop_active():

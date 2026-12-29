@@ -76,8 +76,8 @@ func same_dye():
 			var sleeve=g.skin.get_active_material(Index.surface(g.skin,"Forearm")).get_shader_parameter("base")
 			var wrist=hands.get_active_material(Index.surface(hands,"Forearm")).get_shader_parameter("base")
 			var matches=cloth==sleeve and sleeve==wrist
-			for material in g.guns.arms_palette.materials:
-				matches=matches and material.get_shader_parameter("sleeve")==wrist
+			for material in g.guns.arms_palette.sleeves:
+				matches=matches and material.get_shader_parameter("base")==wrist
 			t.check(matches,"three sleeves and jacket "+str(swatch)+" skin "+str(skin))
 			seen.append(cloth)
 		t.check(seen[0]==seen[1] and seen[0].get_luminance()>.186,"dye and complexion independent "+str(swatch))
@@ -99,9 +99,12 @@ func trip():
 		repeated+=tray(id)
 	t.check(repeated>5,"shared GLB surfaces exercised")
 	var cached=g.zone.make_asset("sling1")
-	var in_hand=g.guns.views[0].find_child("Main",true,false)
+	var was_active=g.active
+	g.active="sling1";g.refresh()
+	var in_hand=g.pov_prop.find_child("Main",true,false)
 	var on_table=cached.get_node("Main")
 	t.check(book.has("ref_m4/M4_D") and in_hand.mesh==on_table.mesh and in_hand.get_active_material(0)==on_table.get_active_material(0) and book["sling1/coating"]==on_table.get_active_material(0),"one carbine mesh and coating on table and in hand")
+	g.active=was_active;g.refresh()
 	cached.free()
 	for wreck in [false,true]:
 		var coach=Wagon.new();coach.wreck=wreck;coach.materials(g.zone)
