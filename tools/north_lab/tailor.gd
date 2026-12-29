@@ -1,5 +1,6 @@
 extends RefCounted
-const WORN=["top","legs","feet","hands","head","face","belt","pack","back1","back2"]
+const Book=preload("res://arsenal_book.gd")
+const WORN=["vest","top","legs","feet","hands","head","face","belt","pack","back1","back2"]
 const GROUPS=["top","legs","pack"]
 const GEAR={"cap":"head","mask":"face","glove":"hands","torch":"belt","shirt":"top","trousers":"legs","shoes":"feet","boots":"feet","ruck":"pack","sling1":"back1","sling2":"back2"}
 const STATES=["干燥","微湿","中等湿","湿透了"]
@@ -32,7 +33,7 @@ func add(id,name_,mesh,h,where="used",p=Vector3.ZERO,slot=""):
 	storage.append(id)
 	g.slots[id]=where
 	if slot!="":home[id]=slot
-	if slot in ["top","legs","hands","feet","head"]:wet[id]=0.
+	if slot in ["top","legs","hands","feet","head","vest"]:wet[id]=0.
 	if slot=="feet":soles[id]=100.
 func setup(game):
 	g=game
@@ -44,8 +45,10 @@ func setup(game):
 	add("shoes","运动鞋","sneakers",.126,"feet",Vector3.ZERO,"feet")
 	add("boots","皮靴","boots",.171,"world",Vector3(-1.45,.02,1.83),"feet")
 	add("ruck","帆布背包","ruck",.504,"world",Vector3(-1.96,.03,1.18),"pack")
-	add("sling1","M4 卡宾枪","sling1",.913,"world",Vector3(-3.45,.02,1.85),"back1")
-	add("sling2","Romero 单管猎枪","sling2",1.04,"world",Vector3(-3.42,.02,2.14),"back2")
+	var port=preload("res://port_layout.gd")
+	var armory=port.ORIGIN+port.local_to_port(port.POLICE,Vector3(1.21,.979,-10.877))
+	add("sling1","M4 卡宾枪","sling1",.913,"world",armory,"back1")
+	add("sling2","Romero 单管猎枪","sling2",1.04,"world",Vector3(26.27,.012,1.226),"back2")
 	add("knife","小刀","utility",.233,"world",Vector3(-.52,.854,-.95))
 	add("axe","消防斧","tool_fire_axe",.805,"world",Vector3(-1.24,.035,2.75))
 	for i in 6:
@@ -61,6 +64,7 @@ func setup(game):
 		add("spit"+n,"生肉串","spit",1.13)
 		add("supper"+n,"烤肉串","supper",1.13)
 		add("log"+n,"木材","logpiece",.411)
+	for i in range(6,preload("res://herd_range.gd").CUTS):add("meat"+str(i),"生肉","venison",.073)
 	for id in wet:
 		if home[id] in ["top","legs"]:cloths.append(id)
 	previous=g.START
@@ -125,6 +129,7 @@ func cover_roofs():
 		Rect2(entry.x-1.88,entry.z,3.76,1.94),
 		preload("res://north_works.gd").SHELTER,
 		preload("res://boiler_room.gd").BOUNDS,
+		preload("res://service_plan.gd").BAY,
 		preload("res://road_hut.gd").BOUNDS,
 		preload("res://road_hut.gd").PORCH,
 		preload("res://south_chart.gd").STORE,
@@ -142,6 +147,7 @@ func cover_roofs():
 		mat.set_shader_parameter("bounds",Vector4(ORIGIN.x,ORIGIN.y,SIZE.x,SIZE.y))
 
 func covered_pixel(p):
+	if g.region.covered(p):return true
 	var uv=(Vector2(p.x,p.z)-ORIGIN)/SIZE
 	return Rect2(Vector2.ZERO,Vector2.ONE).has_point(uv) and roofs.get_pixelv(Vector2i(uv*SIZE*SCALE)).r>.5
 
@@ -160,7 +166,7 @@ func space(except=""):
 			if key not in g.slots.values():return key
 	return ""
 func allowed(id,key):
-	if key in ["back1","back2"]:return id in ["sling1","sling2","double12"]
+	if key in ["back1","back2"]:return id in Book.SLING or id in g.WORLD and g.WORLD[id][1] in ["sling1","sling2","double12","awm","barrett"]
 	if key in WORN:return home.get(id,"")==key
 	if key.begins_with("p") and key.substr(1).is_valid_int():
 		var num=int(key.substr(1))
@@ -236,12 +242,14 @@ func replace_one(id,result):
 	return true
 func recipe(id,tool):
 	if not g.owns(tool) or not g.owns(id) or id!=g.active or g.slots[id] in WORN:return ""
-	if tool in g.looks.GROOM_TOOLS and id in cloths:return "cut"
-	if tool=="knife" and id.begins_with("pole"):return "spear"
+	if (tool in g.looks.GROOM_TOOLS or g.play.Tools.model(g,tool) in g.play.Tools.BLADES) and id in cloths:return "cut"
+	if g.play.Tools.model(g,tool) in g.play.Tools.BLADES and id.begins_with("pole"):return "spear"
 	if id.begins_with("spear") and tool.begins_with("meat"):return "spit"
 	if id.begins_with("meat") and tool.begins_with("spear"):return "spit"
 	return ""
 func combine(tool,id):
+	if g.supplies.combine(g,tool,id):return true
+	if g.guns.quiet.combine(g,tool,id):return true
 	var how=recipe(id,tool)
 	if how=="":return false
 	if how=="cut":
@@ -256,7 +264,7 @@ func combine(tool,id):
 func cut(id,kind):
 	if kind not in ["gauze","mitt","wrap"]:return false
 	var ready=false
-	for tool in g.looks.GROOM_TOOLS:
+	for tool in g.slots:
 		if recipe(id,tool)=="cut":ready=true;break
 	if not ready:return false
 	var out=free_of(kind)
@@ -288,30 +296,51 @@ func insulation()->float:
 		var rating=0.
 		match g.slots[id]:
 			"head":rating=.26
-			"hands":rating=.18 if id=="glove" else .09
+			"vest":rating=.15
+			"hands":rating=.18 if protective_hands(id) else .09
 			"feet":
 				rating=.16 if g.WORLD[id][1]=="boots" else .06
 				rating*=lerpf(.45,1.,clampf(soles.get(id,100.)*.02,0.,1.))
-			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") else .07
-			"legs":rating=.29 if id=="winter_pants" else .06
+			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") or id in g.encounter.remains.wardrobe.catalog else .07
+			"legs":rating=.29 if id=="winter_pants" else .18 if id in g.encounter.remains.wardrobe.catalog else .06
 			_:continue
+		if id in g.outfitter.stock:rating=g.outfitter.GUARDS[g.outfitter.stock[id]][4]
 		score+=rating*(1.-.8*clampf(float(wet[id])*.01,0.,1.))
 	return score
 
 func ambient(indoors:bool)->float:
-	var air=g.zone.shift.air
-	if not indoors:return air
+	var air=g.region.local_air(g)
+	if not indoors:
+		if preload("res://service_plan.gd").under_roof(g.pawn.position):return air+clampf((10.-air)*.18,-2.,3.)
+		return air
 	# An unheated room moderates the weather. It cannot maintain warmth
 	# indefinitely. Openings and floor slabs screen hearth radiation.
-	return air+clampf((17.-air)*.34,-4.,9.)+g.life.room_heat()
+	var room=preload("res://port_layout.gd").indoor(g.pawn.position)
+	var barrier=g.region.port.market.insulation(g.pawn.position)
+	var dock=g.region.port.dock
+	var arcade=g.region.port.arcade
+	var unit=arcade.COURT.unit(g.pawn.position)
+	if unit>=0:barrier=lerpf(1.,.32,arcade.angles[unit]/arcade.OPEN)
+	if arcade.inside(g.pawn.position):barrier=arcade.protection()
+	if g.region.port.QUAY.Shop.inside(g.pawn.position):barrier=g.region.port.shutters.protection()
+	if dock.inside(g.pawn.position):barrier=lerpf(1.,.32,dock.angle/dock.OPEN)
+	if g.region.cedar.inside(g.pawn.position):barrier=lerpf(1.,.32,g.region.cedar.angle/g.region.cedar.OPEN)
+	if g.region.cedar.home.inside(g.pawn.position):barrier=lerpf(1.,.32,g.region.cedar.home.angle/g.region.cedar.home.OPEN)
+	if room>=0:
+		var block=g.region.port
+		barrier=lerpf(1.,.32,block.angles[room]/block.OPEN)
+		if room==block.MAP.FIRE:barrier*=lerpf(1.,.12,block.gate_height/block.MAP.GATE_LIFT)
+	return air+clampf((17.-air)*.34,-4.,9.)*barrier+g.life.room_heat()
 
 func cooling(level:int,indoors:bool,hot:bool)->float:
 	var shift=g.zone.shift
 	var layers=insulation()
 	var air=ambient(indoors)
 	var wind=0. if indoors else 2.+shift.overcast*1.5
+	if not indoors and preload("res://service_plan.gd").under_roof(g.pawn.position):wind*=.35
 	var activity=4. if g.run else 0.
 	var comfort=air+layers*26.+activity-wind-level*(2.6 if indoors else 4.2)
+	if comfort<22.:comfort+=minf(22.-comfort,12.*g.supplies.warming)
 	heat_stress=false
 	if hot and temperature<36.8:return .19
 	if hot:comfort+=8.
@@ -324,7 +353,7 @@ func cooling(level:int,indoors:bool,hot:bool)->float:
 	return minf(.024,.003+(comfort-14.)*.0016)
 
 func snowing():
-	return raining and g.zone.shift.air<=0.
+	return raining and g.region.local_air(g)<=0.
 func tick(dt):
 	next_weather-=dt
 	if next_weather<=0:g.zone.shift.roll_weather(g)
@@ -332,8 +361,10 @@ func tick(dt):
 	if clock<=0:
 		clock=.14
 		var a=g.eye()
-		shelter=not g.cast(a,a+Vector3.UP*30.,[g.pawn]).is_empty()
-	outdoors=raining and not shelter
+		var ignore=[g.pawn]
+		if g.motor.open_craft():ignore.append(g.motor.body)
+		shelter=not g.cast(a,a+Vector3.UP*30.,ignore).is_empty()
+	outdoors=raining and not shelter and not g.motor.sheltered_cabin()
 	rain.position=g.pawn.position+Vector3.UP*8.1
 	var snowy=snowing()
 	rain.visible=raining and not snowy
@@ -344,20 +375,20 @@ func tick(dt):
 	var hot=g.life.warm()
 	var distance=Vector2(previous.x,previous.z).distance_to(Vector2(g.pawn.position.x,g.pawn.position.z))
 	previous=g.pawn.position
-	if distance<1. and g.pawn.is_on_floor():wear(distance)
+	if g.motor.seat<0 and distance<1. and g.pawn.is_on_floor():wear(distance)
 	for id in wet:
 		var worn=g.slots[id] in WORN
 		if not worn and g.active!=id:continue
 		if outdoors:wet[id]=minf(100,wet[id]+dt*(.63 if snowy else 2.6))
 		elif worn and temperature>37.65 and home[id]=="top":wet[id]=minf(100.,wet[id]+dt*.32)
-		if worn and home[id]=="feet" and g.pawn.is_on_floor() and distance<1.:
-			var powder=g.zone.shift.snow_depth*g.terrain.drift(g.pawn.position)
+		if worn and home[id]=="feet" and g.motor.seat<0 and g.pawn.is_on_floor() and distance<1.:
+			var powder=g.region.powder(g)
 			wet[id]=minf(100.,wet[id]+distance*powder*(.18 if g.WORLD[id][1]=="boots" else .94))
 		if hot:wet[id]=maxf(0,wet[id]-dt*6.)
 		elif not outdoors and home[id]!="feet":wet[id]=maxf(0,wet[id]-dt*(.23 if g.zone.shift.air>20. else .14))
 	var level=wettest()
 	var before=temperature
-	var change=cooling(level,g.inside() or g.life.enclosed(),hot)
+	var change=cooling(level,g.inside() or g.life.enclosed() or g.motor.sheltered_cabin(),hot)
 	var next=clampf(temperature+change*dt,32.,39.8)
 	# Resting warmth can bring you back to normal without causing fever.
 	if change>0. and not heat_stress:next=minf(next,36.8)
@@ -392,69 +423,140 @@ func wear(metres):
 	soles[id]=maxf(0.,soles[id]-metres*100./(2500. if id.begins_with("wrap") else 40000. if g.WORLD[id][1]=="boots" else 25000.))
 	if soles[id]<=0.:
 		g.consume(id);info("鞋子已经磨坏")
+const BACK_MODELS=["ruck","sling1","sling2","double12","awm","barrett"]
+const BACK_ITEMS=["ruck","sling1","sling2","double12","sling2_hut","double12_angling","awm","barrett"]+Book.SLING
+const WARDROBE=preload("res://tailor_mesh.gd")
+var soles_on_rig={}
+var upper=null
+var leather={}
+var wrappings=[]
+
+func mount_shoes():
+	soles_on_rig.clear()
+	upper=null
+	leather.clear()
+	wrappings.clear()
+	for sign_ in [-1.,1.]:
+		var anchor=BoneAttachment3D.new()
+		g.rig.add_child(anchor)
+		anchor.bone_name="foot_l" if sign_>0. else "foot_r"
+		var rest=g.rig.get_bone_global_rest(g.rig.find_bone(anchor.bone_name))
+		for key in WARDROBE.PAIR:
+			var last=key+("_F" if g.female and key!="wraps" else "")
+			var m=g.zone.make_asset(last+("_L" if sign_>0. else "_R"))
+			anchor.add_child(m)
+			var basis=Basis(Vector3.UP,sign_*.132)*Basis.from_scale(Vector3(1.055,1.,1.))
+			m.transform=rest.affine_inverse()*Transform3D(basis,Vector3(.176*sign_,.0,-.023))
+			m.visible=false
+			if not soles_on_rig.has(key):soles_on_rig[key]=[]
+			soles_on_rig[key].append(m)
+			var body=m.get_node("Body")
+			if key=="wraps":
+				# Opposite feet have distinct AO charts. Change fibre wetness
+				# on the worn pair only. Props in the world stay dry.
+				body.material_override=body.material_override.duplicate()
+				wrappings.append(body.material_override)
+				leather[key]=body.material_override
+				continue
+			if not leather.has(key):leather[key]=body.mesh.surface_get_material(0).duplicate()
+			body.material_override=leather[key]
+	if g.rig.has_node("Stature"):
+		g.rig.get_node("Stature").footwear(soles_on_rig,g.female)
+
+func show_shoes(feet):
+	var key=g.WORLD[feet][1] if feet else ""
+	for pair in soles_on_rig:
+		for piece in soles_on_rig[pair]:piece.visible=key==pair
+	if not leather.has(key):
+		upper=null
+		return
+	upper=leather[key]
+	var damp=stage(feet)
+	if key=="wraps":
+		for sheet in wrappings:sheet.set_shader_parameter("wet_stage",damp)
+		return
+	upper.albedo_color=Color.WHITE.darkened(.107*damp)
+	upper.metallic_specular=.328+.091*damp
+
 func attach():
+	mount_shoes()
 	back.clear()
 	var spine=BoneAttachment3D.new()
 	g.rig.add_child(spine);spine.bone_name="spine_03"
 	var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
-	for i in 4:
-		var id=["ruck","sling1","sling2","double12"][i]
-		var offset=[Vector3(0,1.014,-.221),Vector3(-.158,.81,-.255),Vector3(.154,.8,-.255),Vector3(.154,.86,-.255)][i]
-		var prop=g.zone.fit(id,spine,rest*offset,g.WORLD[id][3])
-		prop.basis=rest.basis*Basis(Vector3.BACK,[0.,.136,-.136,-.136][i])
+	for id in BACK_ITEMS:
+		var i=4 if id in Book.SLING else BACK_MODELS.find(g.WORLD[id][1])
+		var offset=[Vector3(0,1.014,-.305),Vector3(-.158,.81,-.255),Vector3(.154,.8,-.255),Vector3(.154,.86,-.255),Vector3(.16,.55,-.25),Vector3(.16,.5,-.25)][i]
+		var prop=g.zone.fit("ruck_worn" if i==0 else id if id in Book.SLING else BACK_MODELS[i],spine,rest*offset,g.WORLD[id][3])
+		prop.basis=rest.basis*Basis(Vector3.BACK,[0.,.136,-.136,-.136,-.136,-.136][i])
 		if i==0:prop.basis=rest.basis*Basis(Vector3.UP,PI)
-		else:
-			# Keep the leather keepers on the gun node so drawing it hides
-			# both loops. The imported barrels sit off the mesh centre line.
-			for high in [false,true]:
-				var x=(.072 if i==1 else .044) if high else (.043 if i==1 else .019)
-				var y=(.486 if i==1 else .552) if high else (.265 if i==1 else .319)
-				var span=.095 if high else .136
-				g.zone.box(Vector3(x,y,-.026),Vector3(span,.034,.012),"60432e","cloth",false,prop)
-				for end in [-1.,1.]:
-					g.zone.box(Vector3(x+end*(span-.012)*.5,y,.032),Vector3(.012,.034,.117),"503823","cloth",false,prop)
-				g.zone.box(Vector3(x,y,-.035),Vector3(.032,.025,.009),"a38d63","steel",false,prop)
 		back.append(prop)
 func coat_worn():
 	var top=equipped("top")
 	return top!="" and g.WORLD[top][1]=="fold_green"
+func long_pants():
+	var id=equipped("legs")
+	return id=="winter_pants" or id in g.encounter.remains.wardrobe.catalog
+func protective_hands(id):
+	if id=="glove":return true
+	var row=g.encounter.remains.wardrobe.catalog.get(id)
+	return row!=null and row.slot=="hands"
+func hand_dye(id):
+	if id=="glove":return "402f26"
+	if not protective_hands(id):return "d2c6a6"
+	return "443e2c" if g.encounter.remains.wardrobe.catalog[id].job==8 else "292a29"
 func coat_color():
-	return Color("44664c").darkened(.125*stage(equipped("top")))
+	var id=equipped("top")
+	var row=g.encounter.remains.wardrobe.catalog.get(id)
+	return (row.dye if row else Color("44664c")).darkened(.125*stage(id))
 func trouser_color():
-	return Color("39423e").darkened(.125*stage("winter_pants"))
+	var id=equipped("legs")
+	var row=g.encounter.remains.wardrobe.catalog.get(id)
+	var tone=Color("283541") if row and row.job==2 else row.dye if row and row.job in [1,7] else Color("39423e")
+	return tone.darkened(.125*stage(id))
 func garments():
+	WARDROBE.sync(g)
 	var shirt=equipped("top")
 	var pants=equipped("legs")
 	var feet=equipped("feet")
+	show_shoes(feet)
 	var hands=equipped("hands")
 	var c=g.looks.TOP[int(g.looks.profile().shirt)] if shirt=="shirt" else "b9afa2" if not shirt else ["395678","44664c","9b4532"][int(shirt.right(1))%3]
+	if shirt in g.encounter.remains.wardrobe.catalog:c=g.encounter.remains.wardrobe.catalog[shirt].dye.to_html(false)
 	var colors={"Shirt":[c,shirt],"Jacket":[c,shirt],"Shorts":[g.looks.BOTTOM[int(g.looks.profile().shirt)] if pants else "54565c",pants]}
 	# The thigh and calf use the same lined material in dress_limbs().
-	if pants=="winter_pants":colors.erase("Shorts")
+	if long_pants():colors.erase("Shorts")
 	for m in [g.skin,g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]]:
 		for i in m.mesh.get_surface_count():
 			var mat=m.mesh.surface_get_material(i).resource_name
 			if mat=="Gloves":
-				m.set_surface_override_material(i,g.zone.surf("402f26" if hands=="glove" else "d2c6a6","cloth") if hands else null)
+				m.set_surface_override_material(i,g.zone.surf(hand_dye(hands),"cloth") if hands else null)
 			if m!=g.skin:continue
 			if mat in colors:
 				var pair=colors[mat]
 				m.set_surface_override_material(i,g.zone.surf(Color(pair[0]).darkened(.125*stage(pair[1])).to_html(false),"cloth"))
-			elif mat.begins_with("char_tex") or mat=="Shoes":
+			elif mat.begins_with("char_tex"):
 				var shoe="654534" if feet and g.WORLD[feet][1]=="boots" else "c6b88b" if feet.begins_with("wrap") else "b97f67" if feet=="" else "f2eedc"
 				m.set_surface_override_material(i,g.zone.surf(Color(shoe).darkened(.14*stage(feet)).to_html(false),"cloth"))
-	for i in 4:
-		var id=["ruck","sling1","sling2","double12"][i]
-		if i==0:id=equipped("pack")
+	for i in BACK_ITEMS.size():
+		var id=BACK_ITEMS[i]
+		var shape=4 if id in Book.SLING else BACK_MODELS.find(g.WORLD[id][1])
+		if i==0:
+			id=equipped("pack")
+			var at=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
+			back[0].position=at*Vector3(.0,1.014,-.377 if equipped("vest")!="" else -.305)
 		back[i].visible=not id.is_empty() and g.slots[id] in ["pack","back1","back2"] and g.active!=id
-		if i:
+		if i==0 and id in g.encounter.remains.wardrobe.catalog:back[i].visible=false
+		if i and back[i].visible:
 			var side=-1. if g.slots[id]=="back1" else 1.
 			var rest=g.rig.get_bone_global_rest(g.rig.find_bone("spine_03")).affine_inverse()
 			var packed=back[0].visible
-			var lane=.149 if packed else .105
-			var centre=.031 if i==1 else .008 if i==2 else 0.
-			back[i].position=rest*Vector3(lane*side-centre,.902 if i==1 else .846,-.37 if packed else -.146)
+			var lane=.105
+			var centre=.031 if shape==1 else .008 if shape==2 else 0.
+			var y=maxf(.51,1.11-g.WORLD[id][3]*.5) if id in Book.SLING else .526 if shape>=4 else .902 if shape==1 else .846
+			back[i].position=rest*Vector3(lane*side-centre,y,(-.226)-(.069 if equipped("vest")!="" else .0)-(.085 if shape>=4 else 0.))
 			back[i].basis=rest.basis*Basis(Vector3.BACK,.089-.021*side)
+			preload("res://gun_keeper.gd").new().ensure(g.zone,back[i],y,packed,side,back[0],rest)
 static func valid_condition(d):
 	for v in [d.temp,d.walk]:
 		if typeof(v) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(v):return false

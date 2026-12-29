@@ -19,6 +19,7 @@ static func refine(a:Array,shapes:Array,part:String):
 			if part=="Shirt" and (absf(p.x)>.192 or p.y<.965 or p.y>1.463 or p.z<-.111):continue
 			if part=="Shin" and (p.y<.185 or p.y>.535):continue
 			if part=="Forearm" and (absf(p.x)<.396 or absf(p.x)>.505):continue
+			if part=="Shoes" and p.y>.119:continue
 			var pair=Vector2i(mini(u,v),maxi(u,v))
 			if not edges.has(pair):edges[pair]=points.size()+edges.size()
 			var m=edges[pair]
@@ -179,3 +180,134 @@ static func append_shapes(a:Array,shapes:Array,part:String,female:bool):
 			shape[Mesh.ARRAY_VERTEX]=vertices
 			shape[Mesh.ARRAY_NORMAL]=normals
 		shapes.append(shape)
+
+# The outer wrist ring crosses two material islands. Taper both sets of
+# coincident vertices about the radius/ulna axis, conserving their weights
+# and the skinning deltas of every authored pose. Leave the fingertips alone.
+static func wrist(a:Array,shapes:Array):
+	var hinge=Vector3(.539898,1.118635,-.040203)
+	var axis=Vector3(-.683,.583,-.374).normalized()
+	var up=Vector3(.649,.761,0.).normalized()
+	var side=up.cross(axis).normalized()
+	var offsets=PackedVector3Array()
+	var radial=PackedVector3Array()
+	for v in a[Mesh.ARRAY_VERTEX]:
+		var delta=Vector3(absf(v.x),v.y,v.z)-hinge
+		var h=delta.dot(axis)
+		var t=smoothstep(-.051,-.009,h)*(1.-smoothstep(.012,.138,h))
+		var d=delta.dot(up)
+		var w=delta.dot(side)-.007
+		var shift=(-.34*d*up-.275*w*side)*t
+		shift.x*=signf(v.x)
+		offsets.append(shift)
+		var normal=(up*d*1.13+side*w).normalized()
+		normal.x*=signf(v.x)
+		radial.append(normal*(.47*t+.20*smoothstep(.024,.079,h)*(1.-smoothstep(.12,.215,h))))
+	for surface in [a]+shapes:
+		var points:PackedVector3Array=surface[Mesh.ARRAY_VERTEX].duplicate()
+		var normals:PackedVector3Array=surface[Mesh.ARRAY_NORMAL].duplicate()
+		for i in points.size():
+			points[i]+=offsets[i]
+			if radial[i].dot(normals[i])>.0:
+				normals[i]=normals[i].lerp(radial[i].normalized(),radial[i].length()).normalized()
+		surface[Mesh.ARRAY_VERTEX]=points
+		surface[Mesh.ARRAY_NORMAL]=normals
+
+# Close the two material islands on a common ankle ring. The boot has
+# its own rigid last and only the knitted inner cuff should bend.
+static func ankle(a:Array,shapes:Array):
+	var offsets=PackedVector3Array()
+	for v in a[Mesh.ARRAY_VERTEX]:
+		var centre=Vector3(signf(v.x)*.166,v.y,-.083)
+		var shift=(v-centre)*(-.266*smoothstep(.056,.129,v.y)*(1.-smoothstep(.16,.244,v.y)))
+		if v.y<.137:
+			# Narrow the heel more than the ball, then lift the instep along
+			# the inner arch. Leave the ball bone and contact plane intact.
+			var side=signf(v.x)
+			var dx=absf(v.x)-(.181+v.z*.12)
+			var heel=1.-smoothstep(-.083,.014,v.z)
+			var instep=smoothstep(-.11,-.025,v.z)*(1.-smoothstep(-.025,.039,v.z))
+			var toe=smoothstep(.051,.103,v.z)
+			var edge=1.-smoothstep(.042,.137,v.y)
+			shift.x-=side*dx*(.134+.275*heel+.27*instep)*edge
+			shift.y+=.016*instep*edge*(1.-smoothstep(-.035,.022,dx))
+			shift.y-=.011*smoothstep(.011,.048,v.y)*(.37+.63*toe)*edge
+			shift.y+=.006*toe*edge
+			shift.z+=edge*(.021*heel-.008*toe-.21*dx*toe)
+		offsets.append(shift)
+	for surface in [a]+shapes:
+		var points:PackedVector3Array=surface[Mesh.ARRAY_VERTEX].duplicate()
+		for i in points.size():points[i]+=offsets[i]
+		surface[Mesh.ARRAY_VERTEX]=points
+
+# The same slit occurs on both starting models. Identify the paired edges in
+# rest-space millimetres rather than relying on the GLB's vertex order.
+# Weld the skin weights too, or the opening returns as soon as the hand bends.
+const WEB=[
+	[Vector3i(642,1015,69),Vector3i(646,1001,60)],
+	[Vector3i(640,1043,58),Vector3i(643,1031,53)],
+	[Vector3i(635,1011,65),Vector3i(637,1000,57)],
+	[Vector3i(626,1036,52),Vector3i(629,1023,47)],
+	[Vector3i(613,1056,38),Vector3i(616,1046,36)],
+	[Vector3i(626,1068,43),Vector3i(629,1058,40)],
+	[Vector3i(599,1090,21),Vector3i(604,1086,21)]
+]
+
+static func join_pad(a:Array,shapes:Array):
+	var points=a[Mesh.ARRAY_VERTEX]
+	var bones=a[Mesh.ARRAY_BONES]
+	var weights=a[Mesh.ARRAY_WEIGHTS]
+	var indices=a[Mesh.ARRAY_INDEX]
+	var by_point={}
+	var seam={}
+	var keys={}
+	for pair in WEB:
+		for q in pair:keys[q]=true
+	for i in points.size():
+		var v=points[i]
+		var k=Vector3i((Vector3(absf(v.x),v.y,v.z)*1000.).round())
+		if keys.has(k):
+			var site=Vector3i(k.x*signi(roundi(v.x)),k.y,k.z)
+			if not by_point.has(site):by_point[site]=[]
+			by_point[site].append(i)
+			seam[i]=true
+		elif k==Vector3i(591,1070,19):seam[i]=true
+	if by_point.size()!=WEB.size()*4:return
+	for side in [-1,1]:
+		for pair in WEB:
+			var mirror=Vector3i(side,1,1)
+			var x=by_point[pair[0]*mirror]
+			var y=by_point[pair[1]*mirror]
+			var union=x+y
+			var influence={}
+			for i in [x[0],y[0]]:
+				for k in 4:
+					var slot=i*4+k
+					var b=bones[slot]
+					influence[b]=influence.get(b,.0)+weights[slot]
+			var rank=influence.keys()
+			rank.sort_custom(func(l,r):return influence[l]>influence[r])
+			var sum=.0
+			for k in mini(4,rank.size()):sum+=influence[rank[k]]
+			for i in union:
+				for k in 4:
+					bones[i*4+k]=rank[k] if k<rank.size() else 0
+					weights[i*4+k]=influence[rank[k]]/sum if k<rank.size() else .0
+			for shape in [a]+shapes:
+				var v=shape[Mesh.ARRAY_VERTEX]
+				var n=shape[Mesh.ARRAY_NORMAL]
+				var centre=v[x[0]].lerp(v[y[0]],.5)
+				var outside=Vector3.ZERO
+				for i in union:outside+=n[i]
+				for i in union:
+					v[i]=centre
+					if outside.length_squared()>.00001:n[i]=outside.normalized()
+				shape[Mesh.ARRAY_VERTEX]=v
+				shape[Mesh.ARRAY_NORMAL]=n
+	var open=PackedInt32Array()
+	for j in range(0,indices.size(),3):
+		if seam.has(indices[j]) and seam.has(indices[j+1]) and seam.has(indices[j+2]):continue
+		for k in 3:open.append(indices[j+k])
+	a[Mesh.ARRAY_BONES]=bones
+	a[Mesh.ARRAY_WEIGHTS]=weights
+	a[Mesh.ARRAY_INDEX]=open

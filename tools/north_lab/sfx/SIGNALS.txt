@@ -1,0 +1,23 @@
+TISHINA | North Shore P4E5
+Five original game sound effects generated with OpenAI Sound for the North Shore build.
+signal.horn.ogg       brief vehicle horn
+signal.breaker.ogg    power switch contact
+signal.crash.ogg      vehicle impact
+signal.glass.ogg      bottle shatter
+signal.can.ogg        metal puncture
+
+Local processing for 3D playback included a mono downmix, DC correction, onset trimming, level matching, edge fades and Vorbis encoding at 32 kHz. No music.
+
+P4E11 / signal.bump.ogg
+Original Sound vehicle body thump. Edited for contact with a padded panel,
+mono 32 kHz, short high-pass and gain roll-off. Reused for the wheel impulse.
+
+P4E14 / signal.release.ogg and signal.latch.ogg
+Original Sound recordings generated for the hood and luggage latch, edited
+into two mono cues. Layered catch and metal transients, filtered, faded and
+encoded at 32 kHz. No music or downloaded vehicle recordings.
+
+P4E16 / signal.fabric.ogg, signal.jar.ogg, signal.tool.ogg and signal.tin.ogg
+Four original Sound foley cues for setting items down. Mono 32 kHz, aligned
+to contact, filtered and damped with short rim chatter on tin and tool.
+No music or speech.

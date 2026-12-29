@@ -1,0 +1,25 @@
+{
+  "pine_bark": {
+    "author": "Poly Haven",
+    "page": "https://polyhaven.com/a/pine_bark",
+    "license": "CC0-1.0",
+    "terms": "https://polyhaven.com/license",
+    "inputs": {
+      "pine_bark_arm_2k.jpg": "34b678403ce3d069d590c407b2bef54ab5b0da1a55a8a7b64f420861b3986e2b",
+      "pine_bark_diff_2k.jpg": "741f333ab9f8a0996d8a53905b5ac792fab77d7ccb8cac5fbaed8c99b9f6abd5",
+      "pine_bark_nor_gl_2k.jpg": "e91d024441a698523472ef2001be2eade2f73005d798466c7acd3ec5d585667f"
+    }
+  },
+  "wood_0027": {
+    "author": "TextureCan",
+    "page": "https://www.texturecan.com/details/221/",
+    "license": "CC0-1.0",
+    "terms": "https://www.texturecan.com/terms/",
+    "inputs": {
+      "wood_0027_ao_2k.jpg": "a8cf84ae2ad76e1ec53747eeca1e951ba4ecc92d97c06a3f070b3347d1328ee4",
+      "wood_0027_color_2k.jpg": "1eaec39a2f288ddf3c01d4f981ff08a0ffa4d1e5c7e029782397b33d6067aa57",
+      "wood_0027_normal_opengl_2k.png": "50ca13e469aeb3d61799e919e8674c48ec628954f636f8d0fa62d79fd271c2b0",
+      "wood_0027_roughness_2k.jpg": "2395a618b05cd1b8438cf8339ce4dcbb3d01228d683ec3e0663cea2938528074"
+    }
+  }
+}

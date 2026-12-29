@@ -22,7 +22,6 @@ static func furnish(z):
 	# of the old television, within arm's reach from the centre aisle.
 	z.put("file_cabinet_large_open",-.67,-3.28,.89,FLOOR,0.,true)
 	z.put("crt",-1.204,-3.314,.503,FILES+.002,.171)
-	z.put("Bottles",-.606,-3.384,.238,FILES+.002,-.26)
 	z.put("wall_clock",-2.033,-3.769,.39,4.55)
 	_roster(z)
 	z.put("Metal_cabinet_1",1.864,-3.475,1.83,FLOOR,0.,true)
@@ -56,7 +55,7 @@ static func _fabric(z,img:Image,size:Vector2,at:Vector3):
 	img.generate_mipmaps()
 	var material=StandardMaterial3D.new()
 	material.albedo_texture=ImageTexture.create_from_image(img)
-	material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	material.roughness=.99
 	var face=MeshInstance3D.new()
 	face.mesh=QuadMesh.new()

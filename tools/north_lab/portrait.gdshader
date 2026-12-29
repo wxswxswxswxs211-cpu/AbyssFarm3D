@@ -1,0 +1,315 @@
+shader_type spatial;
+#ifdef FILAMENT
+render_mode cull_disabled,depth_draw_never;
+uniform sampler2D ciliary : filter_linear_mipmap_anisotropic,repeat_disable;
+#else
+render_mode cull_disabled;
+uniform sampler2D atlas : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D cutis : filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D cutis_finish : filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D sunmarks : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform float freckle_gain=1.;
+uniform float whiskers=0.;
+uniform float hair_shadow=0.;
+uniform sampler2D hair_line : filter_linear,repeat_enable;
+uniform vec3 sideburn : source_color=vec3(.214,.135,.076);
+#endif
+uniform bool mira;
+uniform bool east=false;
+uniform bool under_hood=false;
+uniform float opening=0.;
+uniform vec3 complexion : source_color=vec3(1.);
+uniform bool breathe=true;
+uniform float close_lids=0.;
+varying float lid;
+varying flat vec2 look;
+
+float shut(float t){
+	return smoothstep(.0,.076,t)*(1.-smoothstep(.098,.228,t));
+}
+void vertex(){
+	float t=mod(TIME+(mira?1.5:0.),11.86);
+	float blink=max(shut(t),max(shut(t-4.46),max(shut(t-4.805),shut(t-8.364))));
+	lid=max(close_lids,breathe?blink:0.);
+	// Short conjugate fixations. Keep the same focus on both eyes.
+	float a=smoothstep(1.01,1.157,t)-smoothstep(2.329,2.468,t);
+	float b=smoothstep(4.528,4.674,t)-smoothstep(6.84,6.95,t);
+	float c=smoothstep(8.429,8.61,t)-smoothstep(9.521,9.628,t);
+	look=breathe?(vec2(.743,-.321)*a+vec2(-.93,-.146)*b+vec2(.236,.504)*c):vec2(.0);
+	// Morph offsets are measured on the actual eyelids and lashes.
+	vec2 travel=COLOR.rg*vec2(.025,.01)-vec2(.02,.005);
+	if(length(travel)>.00017){
+		VERTEX.yz+=travel*lid*(1.+opening*.068);
+		VERTEX.z+=.006*lid*(1.-lid)*smoothstep(.001,.01,-travel.x);
+	}
+}
+#ifdef FILAMENT
+// Draw brows and lids as real hair coverage over lit skin and cornea.
+// Their alpha comes from four unassociated coverage bands, never pigment.
+void fragment(){
+	if(under_hood && UV2.y>1.582)discard;
+	float x=abs(UV2.x)*1000.;
+	float y=UV2.y*1000.-1645.;
+	bool lashes=COLOR.b>.3125;
+	vec2 channels=(UV*vec2(1024.,1536.)-vec2(804.,lashes?516.:260.))/216.;
+	vec4 density=texture(ciliary,channels);
+	vec2 pair=mira?density.ba:density.rg;
+	float mask=lashes?pair.y:pair.x;
+	float pixel=length(fwidth(UV2))*1000.;
+	float far=smoothstep(.21,1.26,pixel);
+	float lower=1.-smoothstep(-.4,.54,y);
+	float outer=smoothstep(10.,18.2,x);
+	vec3 shade=mira?(east?vec3(.029,.016,.012):vec3(.051,.023,.016)):vec3(.026,.013,.009);
+	float opacity;
+	if(lashes){
+		float strength=mix(mira?.98:.93,mira?.862:.64,lower);
+		shade=mix(vec3(.018,.01,.008),vec3(.053,.024,.014),lower);
+		float fine=mask*(.95+.05*mask);
+		opacity=mix(fine,min(1.,mask*1.21),far)*strength;
+	}else{
+		float seed=(mira?15.73:13.44)+.12*y;
+		float taper=smoothstep(seed-1.42,seed+5.43,x);
+		float detail=sin(17.23*UV2.x*1000.+y*4.1)*.059*(1.-far);
+		shade*=1.+.155*taper+detail;
+		opacity=pow(mask,east?.728:.847)*(.941+.059*mask)*mix(.146,1.,taper);
+	}
+	if(mask<.003)discard;
+	ALPHA=opacity*outer;
+	ALBEDO=shade*mix(vec3(1.),complexion,.246);
+	ROUGHNESS=.778;
+	SPECULAR=.14;
+}
+#else
+float brush(vec2 p,vec2 width){
+	vec2 d=p/width;
+	return exp(-dot(d,d));
+}
+vec3 skin_colour(vec3 base,vec2 at,float front,float neck){
+	vec2 orbit=at-vec2(mira?30.4:31.8,.15);
+	float bridge=brush(at-vec2(0.,-18.),vec2(5.6,22.));
+	float nose=brush(at-vec2(6.,-36.),vec2(12.,11.));
+	float socket=brush(orbit-vec2(1.,2.),vec2(23.4,12.5));
+	float below=brush(orbit+vec2(-4.,9.),vec2(14.,5.4));
+	float side=brush(orbit-vec2(15.,0.),vec2(9.,7.5));
+	float rouge=brush(at-vec2(42.,-22.),vec2(22.,13.));
+	float cheek=brush(at-vec2(44.,-13.),vec2(14.,7.));
+	float hollow=brush(at-vec2(56.,-48.),vec2(14.,25.));
+	float chin=brush(at-vec2(0.,-90.),vec2(16.,8.));
+	float trans=brush(at-vec2(9.,-54.),vec2(11.,6.));
+	float mouth=brush(at-vec2(.0,-65.),vec2(23.,9.));
+	float lip=mouth*smoothstep(.08,.28,base.r-base.g);
+	lip=clamp(lip*1.78,0.,1.);
+	vec3 skin=base*(mira?(east?vec3(.667,.56,.536):vec3(.740,.65,.619)):vec3(.677,.593,.551));
+	vec3 blush=vec3(1.037,.739,.715);
+	skin*=mix(vec3(1.),blush,front*(rouge*(mira?.72:.455)+.26*nose));
+	skin*=1.+front*(.063*below+.064*bridge+.081*cheek-.202*hollow+.058*chin-.052*trans);
+	skin*=mix(vec3(1.),vec3(.748,.617,.568),front*(socket+.44*side));
+	skin*=mix(vec3(1.),mira?vec3(.942,.619,.657):vec3(.971,.811,.819),lip*front);
+	float petal=brush(at-vec2(4.,-69.),vec2(12.,2.7))*front;
+	skin*=1.+petal*(mira?.19:.074);
+	// Root shade, lip corners and soft creases on either side of the nose.
+	float rim=brush(at-vec2(11.,-38.),vec2(4.8,3.4));
+	float tear=brush(at-vec2(17.,-1.5),vec2(3.8,2.7));
+	float temple=smoothstep(52.,73.,at.x)*(1.-smoothstep(28.,65.,abs(at.y)));
+	// Broad contact from the roots in bind coordinates. Use the actual
+	// fringe length, with the temporal region falling lower on each side.
+	float recess=6.3*smoothstep(1.,29.,at.x)-27.*smoothstep(34.,71.,at.x);
+	float edge=smoothstep(42.+recess-hair_shadow*15.,70.+recess-hair_shadow*5.,at.y);
+	skin*=1.-.16*smoothstep(39.,68.,at.y)-.167*temple-.2*(rim+tear)*front;
+	skin*=1.-(.152+.207*hair_shadow)*edge*front;
+	skin*=mix(vec3(1.),vec3(.878,.637,.664),front*(rouge*.201+mouth*(mira?.45:.15)+.25*below));
+	skin=mix(skin,vec3(.509,.25,.156),neck*.93);
+	return skin;
+}
+
+vec3 gaze(float x,float y,float side,vec3 base,vec3 axis,vec3 ray){
+	// Dimensions in millimetres, independent of the atlas resolution.
+	float cx=east?(mira?30.66:32.17):(mira?31.08:32.23);
+	vec2 p=vec2(x-cx,y-(mira?.019:.044))-vec2(look.x*side,look.y);
+	float rad=length(p);
+	float aa=clamp(fwidth(rad),.089,1.5);
+	float iris=1.-smoothstep(5.84-aa*.61,6.12+aa*.61,rad);
+	float pupil=1.-smoothstep(2.282-aa*.435,2.56+aa*.435,rad);
+	float limbus=smoothstep(4.8-aa*.35,5.943+aa*.23,rad);
+	float shade=1.-.76*smoothstep(-1.72,3.89,y+.0124*p.x*p.x);
+	float angle=atan(p.y,p.x+.001);
+	angle+=.017*sin(5.*angle+rad*2.28)+.011*sin(13.*angle+cos(rad*1.26));
+	float middle=1.-smoothstep(.028,.479,abs(rad-3.754-.264*sin(angle*19.)));
+	float fibres=sin(angle*57.+.76*rad+1.9*side)*.109+cos(angle*94.-1.24*rad+sin(angle*31.))*.134;
+	fibres*=1.-smoothstep(.108,.367,aa);
+	fibres+=.068*sin(angle*21.+.763*rad)+.081*sin(angle*11.+rad*.641);
+	vec3 body=east?(mira?vec3(.082,.037,.018):vec3(.065,.043,.024)):(mira?vec3(.053,.093,.073):vec3(.048,.079,.094));
+	vec3 colour=body*(.658+.392*smoothstep(-.47,5.,-p.y)+fibres);
+	colour=mix(colour,body*vec3(1.17,.95,.84)+vec3(.018,.006,.003),.69*(1.-smoothstep(2.63,4.243+.261*sin(angle*17.),rad)));
+	colour*=1.-.772*limbus-.17*middle;
+	colour+=vec3(.014,.006,.002)*middle;
+	colour=mix(colour,vec3(.003,.0027,.004),pupil);
+	// Limbal falloff, canthus and tear film stay with the globe when the
+	// pupil moves. Do not bake an overhead light into the white of the eye.
+	vec2 socket=vec2(x-cx,y);
+	float inner=smoothstep(6.19,11.97,-socket.x);
+	float corner=smoothstep(4.73,13.76,abs(socket.x));
+	vec3 sclera=mix(vec3(.235,.203,.185),base*.236,.094);
+	sclera*=mix(vec3(1.),vec3(.798,.623,.589),corner);
+	vec2 s=socket*vec2(1.,1.11);
+	float crease_line=s.y+.73+.114*s.x+.143*sin(s.x*1.901+side);
+	float branch=s.y+.278-.21*s.x+.116*sin(s.x*2.67+2.*side);
+	float near=1.-smoothstep(.071,.273,aa);
+	float vein=exp(-pow(abs(crease_line)*9.271,2.))+.691*exp(-pow(abs(branch)*12.19,2.));
+	sclera*=1.-vec3(.132,.388,.382)*near*vein*corner;
+	float moisture=brush(vec2(s.x+10.65,s.y+.4),vec2(1.64,.68));
+	float tear=smoothstep(7.89,13.32,-s.x+smoothstep(.86,2.,s.y)*.47);
+	sclera=mix(sclera,vec3(.189,.067,.051),tear*.98);
+	sclera*=1.-.164*inner;
+	vec3 eye=mix(sclera,colour,iris)*shade;
+	eye+=vec3(.038,.024,.026)*moisture;
+	eye+=vec3(.073,.052,.047)*brush(vec2(s.x+10.94,s.y+.46),vec2(.484,.198+aa*.365));
+	// Blend the moving surface with an analytic corneal cap. Skin
+	// coordinates are in millimetres, the iris moves with the head.
+	vec2 eye_xy=vec2(p.x*side,p.y);
+	vec2 travel=axis.xy-eye_xy*.075-vec2(.108*side,-.162);
+	vec3 cap=normalize(vec3(eye_xy+travel*5.621,sqrt(max(7.,144.-rad*rad))));
+	vec3 reflected=reflect(-ray,cap);
+	float cloud=smoothstep(.035,.45,reflected.y);
+	vec2 focus=reflected.xy-vec2(-.318,.232);
+	float width=.033+aa*.064;
+	float light=length(focus*vec2(.964,.778));
+	float pane=(1.-smoothstep(max(.0,.044-width),.089+width,light));
+	float pin=brush(reflected.xy-vec2(-.157,.257),vec2(.029+.02*aa));
+	float mirror=brush(focus,vec2(.198,.134))*.075;
+	float glint=(pane*.697+pin*.381+mirror)*smoothstep(.021,.524,reflected.z);
+	// Wet lower rim and a soft shadow from the upper lid.
+	float bottom=-4.51+.016*min(socket.x*socket.x,117.);
+	float wet=brush(vec2(socket.x-3.2,socket.y-bottom-.291),vec2(7.94,.173+aa*.235));
+	eye*=1.-.267*smoothstep(1.2,4.8,p.y+.0122*p.x*p.x);
+	eye*=1.-.291*smoothstep(2.8,6.34,-p.y-.011*p.x*p.x);
+	return eye+vec3(.84,.923,1.)*(1.-lid)*(.014*cloud+glint+.037*wet);
+}
+void fragment(){
+	if(under_hood && UV2.y>1.582)discard;
+	float part=floor(COLOR.b*8.+.5);
+	vec4 tex=texture(atlas,UV);
+	float x=abs(UV2.x)*1000.;
+	float y=UV2.y*1000.-1645.;
+	vec3 albedo=tex.rgb;
+	BACKLIGHT=vec3(0.);
+	float rough=.684;
+	float shine=.21;
+	if(part<.5){
+		float neck=1.-smoothstep(1.475,1.531,UV2.y);
+		float depth=COLOR.a*.27-.179;
+		float front=(1.-smoothstep(59.,77.,x))*smoothstep(-.076,-.011,depth);
+		albedo=skin_colour(albedo,vec2(x,y),front,neck);
+		// Relative bind coordinates follow the rig and face morphs. Build a
+		// broad oil mask separately from the fine, filtered optical relief.
+		vec2 point=vec2(x,y);
+		vec2 eye=point-vec2(mira?30.4:31.8,.18);
+		float lid_margin=brush(eye,vec2(16.4,6.7))*front;
+		float brows=brush(eye-vec2(1.,13.),vec2(22.,5.6))*front;
+		float lip_mask=brush(point-vec2(4.,-65.3),vec2(17.6,7.4))*front;
+		float lip=clamp(lip_mask*1.6*smoothstep(.073,.265,tex.r-tex.g),.0,1.);
+		float nose=brush(point-vec2(1.,-25.),vec2(12.6,22.7));
+		float forehead=brush(point-vec2(9.,32.),vec2(38.,19.));
+		float gland=clamp((nose+.63*forehead+.45*brush(point-vec2(4.,-86.),vec2(17.,8.)))*front,.0,1.);
+		float cheek=brush(point-vec2(39.,-22.),vec2(24.,13.7))*front;
+		vec2 grain_uv=(UV*vec2(1.88,2.813)+vec2(east?.347:.0,mira?.158:.0));
+		// The neck island of the colour atlas is only 216 pixels wide.
+		// Use a cylindrical coordinate measured on the bind pose instead.
+		vec2 neck_uv=vec2(atan(UV2.x,depth+.079)*.31831,UV2.y*4.21);
+		float collar=1.-smoothstep(1.511,1.554,UV2.y);
+		vec2 finish=texture(cutis_finish,grain_uv).rg;
+		finish=mix(finish,texture(cutis_finish,neck_uv).rg,collar);
+		float pit=clamp((finish.y-.056)*4.7,-.187,.92);
+		float patch=(finish.x-.5);
+		float macro=(texture(cutis_finish,grain_uv*.181+vec2(.434,.298)).r-.5);
+		vec2 slope=(texture(cutis,grain_uv).rg-.497)*2.;
+		slope=mix(slope,(texture(cutis,neck_uv).gr-.497)*vec2(-1.86,-1.86),collar);
+		float tendon=brush(vec2(x-29.-(y+163.)*.314,y+176.),vec2(8.7,57.));
+		float tendon_side=brush(vec2(x-18.-(y+163.)*.318,y+176.),vec2(9.1,57.));
+		float front_neck=smoothstep(-.069,-.019,depth);
+		float spine=brush(vec2(x-3.5,y+164.),vec2(7.,44.));
+		float trapezius=brush(vec2(x-16.,y+168.),vec2(8.,38.));
+		albedo*=1.+collar*mix(.053*trapezius-.076*spine,.067*tendon-.051*tendon_side,front_neck);
+		float pixels=length(fwidth(vec2(UV2.x,UV2.y))*1000.);
+		float gentle=1.-smoothstep(.27,1.25,pixels);
+		float profile=clamp(.859+.295*gland+.142*cheek-.439*lid_margin-.51*lip-.171*neck,.08,1.35);
+		float upper=1.-smoothstep(-2.,2.,eye.y);
+		float crease=eye.y+7.97-.00657*eye.x*eye.x;
+		float crease_width=1.03+min(1.84,.52*pixels);
+		float trough=brush(vec2(eye.x-.89,crease),vec2(11.8,crease_width))*gentle*front*upper;
+		vec2 axis=vec2(UV2.x*1000.,y);
+		float striae=sin(axis.x*4.21+.227*axis.y+1.76*patch+1.27*sin(.36*axis.x)+3.77*macro);
+		striae*=.566+.427*sin(.681*axis.x+.087*axis.y);
+		float sheen=lip*gentle;
+		slope*=(mira?.307:.421)*profile*(.632+.372*gentle);
+		slope.y+=striae*sheen*.027;
+		slope.x+=trough*clamp(crease,-1.,1.)*.092;
+		if(length(TANGENT)>.4 && length(BINORMAL)>.4) {
+			NORMAL=normalize(NORMAL+TANGENT*slope.x+BINORMAL*slope.y);
+		}
+		albedo*=1.-.084*pit*profile-.049*trough+.058*patch+.018*sheen*striae;
+		albedo*=vec3(1.)+vec3(.016,-.102,-.109)*macro*(cheek+.432);
+		rough=clamp(.646+.116*patch+.043*pit+.037*neck-.124*gland-.131*lip-.068*lid_margin+.056*brows,.349,.76);
+		shine=.247+.041*gland+.044*lip+.019*lid_margin-.038*neck;
+		float edge=1.-clamp(dot(NORMAL,VIEW),0.,1.);
+		float ear=smoothstep(65.,76.,x)*(1.-smoothstep(18.,49.,abs(y+6.)));
+		BACKLIGHT=albedo*vec3(.19,.083,.069)*(.062+ear+.34*edge*edge)*complexion;
+		if(!mira){
+			float mouth=1.-smoothstep(6.,14.,length(vec2(x*.39,y+66.)));
+			float line=mix(-57.,-30.,smoothstep(27.,69.,x));
+			float bed=1.-smoothstep(line-17.,line+12.,y);
+			float side=1.-smoothstep(68.,81.,x);
+			float stache=brush(vec2(x-11.,y+55.),vec2(13.,5.));
+			float grain=clamp(.41+1.233*pit+.159*patch,.0,1.);
+			float k=max(stache*.74,bed*side)*(1.-mouth)*mix(.316,.85,whiskers)*(1.-neck)*smoothstep(-.089,-.012,depth);
+			albedo=mix(albedo,vec3(.029,.017,.016),k*(.49+.56*grain));
+			rough+= .11*k;
+		}
+		// Pigment uses signed, unmorphed facial landmarks. The left and
+		// right cheek have different constellations. With mipmapping a
+		// mark fades into the local complexion at viewing distance.
+		vec2 plate=vec2(east?1.:0.,mira?1.:0.);
+		vec2 xy=vec2((axis.x+80.)/160.,(63.-axis.y)/120.);
+		vec2 foot=fwidth(xy);
+		float inside_plate=(1.-smoothstep(.428,.484,max(abs(xy.x-.5),abs(xy.y-.5))));
+		float mark=texture(sunmarks,(plate+clamp(xy,.023,.977))*.5).r;
+		mark*=front*inside_plate*(1.-lid_margin)*(1.-lip)*freckle_gain;
+		mark*=1.-smoothstep(.016,.049,max(foot.x,foot.y));
+		albedo*=mix(vec3(1.),vec3(.538,.373,.294),min(1.,mark));
+		rough+=.031*mark;
+		// The same angular guide that built the inner groom is sampled
+		// on the skin. A short nap emerges beneath the card tips rather
+		// than ending in an opaque, scalloped edge over a bare temple.
+		vec3 front_axis=vec3(UV2,depth)-vec3(0.,1.669,mira?-.064:-.072);
+		vec3 skull=front_axis/(mira?vec3(.075,.1,.101):vec3(.08,.1,.107));
+		skull=normalize(skull);
+		float azimuth=atan(skull.x,skull.z+.00001);
+		float contour=textureLod(hair_line,vec2(.5+azimuth/6.2831853,.5),0.).r;
+		float distance_in=contour-acos(clamp(skull.y,-1.,1.));
+		float angle=abs(azimuth);
+		float temples=smoothstep(.57,.96,angle)*(1.-smoothstep(1.72,2.18,angle));
+		// Do not colour the helix of the ear as if it were the scalp.
+		float ears=smoothstep(1.22,1.47,angle)*(1.-smoothstep(1.67,1.91,angle));
+		ears*=smoothstep(.957,1.033,abs(front_axis.x)/(mira?.075:.080))*(1.-smoothstep(8.,36.,y));
+		float hair_length=distance_in+.0054*sin(azimuth*47.)+.0067*sin(azimuth*77.+1.32);
+		float nap=smoothstep(-.047,.22,hair_length)*(.863+.078*temples);
+		nap*=1.-ears;
+		float grain=clamp(.713+2.1*pit+.91*patch-.084*striae,.38,1.08);
+		albedo=mix(albedo,sideburn*(.703+.22*grain),min(nap*grain,.963));
+		rough=mix(rough,.729,nap);
+		albedo*=complexion;
+	}else if(part<1.5){
+		albedo=gaze(x,y,sign(UV2.x),albedo,NORMAL,VIEW);
+		rough=.238+.08*lid;
+		shine=.173*(1.-lid*.93);
+	}else if(part<4.5){
+		albedo=vec3(.482,.229,.142)*complexion*(1.-.21*smoothstep(-150.,-115.,y));
+	}else{
+		albedo=part>5.5?vec3(.058,.008,.009):vec3(.203,.09,.074);
+		albedo*=complexion;
+	}
+	ALBEDO=albedo;
+	ROUGHNESS=rough;
+	SPECULAR=shine;
+}
+#endif

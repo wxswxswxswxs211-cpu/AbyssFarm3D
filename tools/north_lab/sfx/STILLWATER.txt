@@ -1,0 +1,10 @@
+TISHINA / North Shore - Stillwater
+Three original instrumental cues made with OpenAI Sound for this project.
+Edited for quiet entrances and natural tails. Stereo Vorbis, 44100 Hz.
+
+score.switchyard.ogg    Switchyard     90.5 s    electric guitar
+score.hollowing.ogg     Hollowing     102.5 s    low strings
+score.thaw.ogg          Thaw           85.0 s    acoustic guitar
+
+The fourth cue uses the existing local art/score.wav when installed.
+Its file and attribution remain in the original asset library.

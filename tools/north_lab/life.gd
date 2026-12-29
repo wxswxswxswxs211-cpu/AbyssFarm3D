@@ -1,6 +1,6 @@
 extends Node3D
 const HUT=preload("res://road_hut.gd")
-const LIGHTERS=["lighter","flip","lighter_hut","lighter_works"]
+const LIGHTERS=["lighter","flip","lighter_hut","lighter_works","lighter_service","lighter_port","lighter_cedar","lighter_dock","lighter_quay"]
 var g
 var z
 var homes=[]
@@ -20,13 +20,14 @@ var crackle=AudioStreamPlayer3D.new()
 func setup(game):
 	g=game;z=g.zone
 	add_child(bite)
+	crackle.bus=preload("res://north_options.gd").AUDIO.air
 	add_child(crackle)
 	crackle.stream=preload("res://hearth_audio.gd").make_loop()
 	crackle.max_distance=6.
 	crackle.volume_db=-9.
 	crackle.unit_size=1.55
 	for i in range(1,8):sounds.append(AudioStreamOggVorbis.load_from_file("res://art/crunch."+str(i)+".ogg"))
-	furnace(Vector3(3.48,0.,.94),-PI*.5)
+	furnace(Vector3(3.48,0.,.94),-PI*.5,null,2.51)
 	for side in [1,-1]:
 		for i in range(-2,3):
 			if side==1 and i==0:continue
@@ -64,10 +65,7 @@ func cabin(p,s):
 	var tint=["746a60","495957","635852","5a6665"][homes.size()%4]
 	for a in [-1,1]:
 		z.box(Vector3(3.94*a,1.48,0),Vector3(.19,2.96,7.1),tint,"wood",true,r)
-		z.box(Vector3(a*2.32,1.48,3.52),Vector3(3.24,2.96,.185),tint,"wood",true,r)
-		z.box(Vector3(2.38*a,1.58,3.63),Vector3(1.52,1.41,.07),"2a3135","steel",false,r)
-		for dx in [-.75,0.,.75]:z.box(Vector3(2.38*a+dx,1.58,3.69),Vector3(.086,1.64,.075),"b7afa1","wood",false,r)
-		for y in [.83,1.9,2.32]:z.box(Vector3(2.38*a,y,3.69),Vector3(1.7,.084,.099),"b7afa1","wood",false,r)
+		z.windows.cabin_front(z,r,a,tint)
 		z.box(Vector3(0,3.71,1.98*a),Vector3(8.63,.092,4.26),"d7d9d4","snow",false,r).rotation.x=.321*a
 		z.box(Vector3(0,3.589,1.96*a),Vector3(8.62,.174,4.28),"4e4740","wood",false,r).rotation.x=.321*a
 		for y in [.21,.48,.72,2.55,2.78]:z.box(Vector3(a*2.32,y,3.61),Vector3(3.24,.022,.038),"423b33","wood",false,r)
@@ -93,38 +91,55 @@ func cabin(p,s):
 	z.box(Vector3(0,-.021,0),Vector3(8,.06,7.),"776558","wood",false,r)
 	z.box(Vector3(0,2.955,0),Vector3(8.33,.13,7.48),"433635","wood",true,r)
 	g.street.add_door(r)
-	z.fit("couch_green",r,Vector3(-2.28,0,-2.72),.95,0,true)
-	z.fit("desk1_weathered",r,Vector3(-2.36,0,.19),.82,0,true)
-	z.fit("armchair_red",r,Vector3(-2.46,0,1.72),.94,PI-.38,true)
-	z.fit("mug",r,Vector3(-2.33,.83,.19),.115)
-	z.box(Vector3(-.5,.017,-.35),Vector3(2.9,.013,3.37),"6f3833","cloth",false,r)
-	z.box(Vector3(0,2.817,0),Vector3(.08,.32,.08),"4a4440","steel",false,r)
-	z.box(Vector3(0,2.644,0),Vector3(.32,.061,.32),"48534c","steel",false,r)
-	z.box(Vector3(0,2.555,0),Vector3(.125,.119,.125),"ffdf9d","",false,r,true)
-	z.light(p+Vector3(0,2.457,0),.84,4.28,"ffc890")
+	g.stockroom.House.new().furnish(z,r,homes.size()-1)
+	preload("res://house_light.gd").cottage(z,r,homes.size()-1)
 	if homes.size()<=8:
-		furnace(r.to_global(Vector3(2,0,-2.92)),r.rotation.y)
+		furnace(r.to_global(Vector3(2,0,-2.92)),r.rotation.y,null,2.934)
 		z.box(Vector3(2,3.77,-2.9),Vector3(.5,1.7,.5),"7e6354","brick",false,r)
 		z.box(Vector3(2,4.628,-2.9),Vector3(.63,.102,.63),"5a4a40","concrete",false,r)
 		z.box(Vector3(2,4.707,-2.9),Vector3(.642,.061,.642),"c1c7c2","snow",false,r)
-func furnace(p,heading):
-	var room=z.put("hearth",p.x,p.z,1.27,p.y,heading)
+func furnace(p,heading,district=null,flue_top:=2.84):
+	var room=preload("res://iron_stove.gd").build(z,p,heading,flue_top)
 	var front=Vector3.BACK.rotated(Vector3.UP,heading)
-	z.collide(self,p+Vector3.UP*.629,Vector3(.89,1.258,1.31) if absf(front.x)>.8 else Vector3(1.31,1.258,.89))
-	z.box(Vector3(0,2.03,-.154),Vector3(.216,1.62,.216),"463e39","steel",false,room)
+	var body=z.collide(self,p+Vector3.UP*.629,Vector3(.89,1.258,1.31) if absf(front.x)>.8 else Vector3(1.31,1.258,.89))
 	var flame=g.wild.embers.duplicate()
-	room.add_child(flame);flame.position=Vector3(0,.306,.068);flame.scale=Vector3(.94,.8,.96);flame.hide()
+	room.add_child(flame);flame.position=Vector3(0,.425,.122);flame.scale=Vector3(1.19,.8,.91);flame.hide()
 	var light=z.light(p+front*.57+Vector3.UP*.46,2.4,4.48,"ff9e52",true)
 	light.hide()
-	var logs=Node3D.new();room.add_child(logs)
-	for a in [-1,1]:
-		var stick=z.fit("logpiece",logs,Vector3(.25*a,.405,.069*a),.49)
-		stick.rotation.z=a*PI*.5
+	var logs=preload("res://iron_stove.gd").firewood(room,z)
 	logs.hide()
-	stoves.append({"p":p+front*.53,"f":0.,"kind":false,"loaded":false,"on":false,"light":light,"flame":flame,"logs":logs})
+	var s={"p":p+front*.53,"f":0.,"kind":false,"loaded":false,"on":false,"light":light,"flame":flame,"logs":logs}
+	if district:
+		# A streamed stove has its own save record. Bind visuals only while
+		# its district exists, without changing any historical stove indices.
+		for node in [room,body,light]:node.reparent(district,true)
+		return s
+	stoves.append(s)
 	residual.append(0.)
+	return s
+
+func hearth(index):
+	if index<stoves.size():return stoves[index]
+	return g.region.cedar.stove if index==stoves.size() else g.region.ranger.stove
+
 func enclosed():
 	var feet:Vector3=g.pawn.position
+	if g.region.works.inside(feet):return true
+	if g.region.west.inside(feet):return true
+	var cabin=g.region.ranger
+	if cabin.p and cabin.BOUNDS.has_point(cabin.R.xz(feet)):return cabin.shelter(feet)
+	if g.region.railway.terminal.indoors(feet):return true
+	if g.region.valley.p:
+		var farm=g.region.valley.shop
+		var at=Vector2(feet.x,feet.z)
+		if farm.SHED.has_point(at) and feet.y<farm.A.y+3.15:return true
+		if farm.VAULT.has_point(at) and feet.y<farm.A.y-.15:return true
+	if g.region.port.market.room(feet)>=0:return true
+	if g.region.stations.store.interior(g,feet)>=0:return true
+	if g.region.port.dock.inside(feet) or g.region.port.arcade.COURT.unit(feet)>=0:return true
+	if g.region.port.QUAY.Shop.inside(feet) or g.region.port.arcade.inside(feet):return true
+	if g.region.cedar.inside(feet) or g.region.cedar.home.inside(feet):return true
+	if preload("res://port_layout.gd").indoor(feet)>=0:return true
 	if feet.y<6.5 and preload("res://boiler_room.gd").BOUNDS.has_point(Vector2(feet.x,feet.z)):return true
 	if feet.y<2.85 and HUT.BOUNDS.has_point(Vector2(feet.x,feet.z)):return true
 	if preload("res://housing_block.gd").indoor(g.pawn.position):return true
@@ -133,24 +148,29 @@ func enclosed():
 		if absf(p.x-g.pawn.position.x)<3.98 and absf(p.z-g.pawn.position.z)<3.52:return true
 	return false
 func nearby():
-	for i in stoves.size():
-		var p=stoves[i].p
+	for i in stoves.size()+2:
+		var s=hearth(i)
+		if not s.has("p"):continue
+		var p=s.p
 		if g.pawn.position.distance_to(p)<1.93 and g.cast(g.eye(),p+Vector3.UP*.72,[g.pawn]).is_empty():return i
 	return -1
 func room_heat()->float:
 	var boost=0.
-	for i in residual.size():
-		if residual[i]<=0.:continue
-		var p=stoves[i].p
+	for i in residual.size()+2:
+		var heat=residual[i] if i<residual.size() else (g.region.cedar.heat if i==residual.size() else g.region.ranger.heat)
+		if heat<=0.:continue
+		var s=hearth(i)
+		if not s.has("p"):continue
+		var p=s.p
 		var distance=g.pawn.position.distance_to(p)
 		if distance>6.3 or absf(g.pawn.position.y-p.y)>1.15:continue
 		if g.cast(g.eye(),p+Vector3.UP*.72).is_empty():
-			boost=maxf(boost,residual[i]*22.*(1.-smoothstep(2.,6.3,distance)))
+			boost=maxf(boost,heat*22.*(1.-smoothstep(2.,6.3,distance)))
 	return boost
 func warm():
 	if g.wild.burning and g.wild.near_camp() and g.cast(g.eye(),g.wild.camp.position+Vector3.UP*.35,[g.pawn]).is_empty():return true
 	var i=nearby()
-	return i>=0 and stoves[i].on
+	return i>=0 and hearth(i).on
 func has_lighter():
 	for id in LIGHTERS:
 		if g.owns(id):return true
@@ -163,7 +183,7 @@ func fire_action(code):
 		elif g.wild.near_camp() and feed(code):g.wild.fuel+=180. if code=="log" else 25.;g.wild.refresh_camp()
 		else:g.kit.info("先在户外堆放短枝，或靠近炉子")
 		return
-	var s=stoves[i]
+	var s=hearth(i)
 	match code:
 		"tinder":
 			if g.wild.twigs<2:g.kit.info("需要两根短枝");return
@@ -187,11 +207,12 @@ func feed(code):
 		if id:g.consume(id);return true
 	return false
 func sync_stove(s):
+	if not s.has("light"):return
 	s.light.visible=s.on;s.flame.visible=s.on;s.logs.visible=s.f>0
 	if s.has("smoke"):s.smoke.emitting=s.on
 func gather_tree():
-	if g.active=="knife":g.wild.gather("bark");return
-	if g.active!="axe":g.notify("树旁需要合适的采集工具");return
+	if g.play.blade():g.wild.gather("bark");return
+	if not g.play.fire_axe():g.notify("树旁需要合适的采集工具");return
 	for i in g.wild.TREES.size():
 		var pos=g.wild.TREES[i]
 		if pos.distance_to(g.pawn.position)>1.8:continue
@@ -213,7 +234,7 @@ func melee_target():
 	var feet:Vector3=g.pawn.position
 	var eye:Vector3=g.eye()
 	var chest=feet.lerp(eye,.72)
-	var reach=2.25 if g.active.begins_with("spear") or g.active.begins_with("pole") else 1.59 if g.active=="axe" else 1.43
+	var reach=g.play.melee_reach(true)
 	var best=-1
 	var nearest=INF
 	for i in hounds.size():
@@ -236,30 +257,38 @@ func melee_target():
 
 func hit():
 	var i=melee_target()
-	if g.encounter.melee(INF if i<0 else hounds[i][0].position.distance_to(g.pawn.position)):return
-	if i<0:return
+	if g.encounter.melee(INF if i<0 else hounds[i][0].position.distance_to(g.pawn.position)):return true
+	if i<0:return false
 	hounds[i][2]-=1 if g.active=="" else 2
 	if hounds[i][2]<=0:
 		dead[i]=true;hounds[i][0].hide()
 		drop("meat"+str(i),hounds[i][0].position+Vector3.UP*.035)
 		g.notify("附近有生肉")
+	return true
+func advance_heat(s,heat,dt):
+	var on_time=minf(dt,s.f) if s.on else 0.
+	var next=maxf(0.,minf(1.,heat+on_time/28.)-(dt-on_time)/100.)
+	if s.on:
+		s.f=maxf(0,s.f-dt)
+		if s.has("light"):
+			s.light.light_energy=2.05+.32*sin(tempo*14.)+.14*sin(tempo*23.)
+			s.flame.scale.y=.83+.056*sin(tempo*11.)
+		if s.f==0.:s.kind=false;s.loaded=false;s.on=false;sync_stove(s)
+	return next
+
 func tick(dt):
 	g.street.tick_doors(dt)
 	tempo+=dt
-	for j in residual.size():
-		var s=stoves[j]
-		var on_time=minf(dt,s.f) if s.on else 0.
-		residual[j]=maxf(0.,minf(1.,residual[j]+on_time/28.)-(dt-on_time)/100.)
+	for j in residual.size():residual[j]=advance_heat(stoves[j],residual[j],dt)
+	var post=g.region.cedar
+	post.heat=advance_heat(post.stove,post.heat,dt)
+	var watch=g.region.ranger
+	watch.heat=advance_heat(watch.stove,watch.heat,dt)
 	for i in chopped.size():chopped[i]=maxf(0,chopped[i]-dt)
-	for s in stoves:
-		if not s.on:continue
-		s.f=maxf(0,s.f-dt);s.light.light_energy=2.05+.32*sin(tempo*14.)+.14*sin(tempo*23.)
-		s.flame.scale.y=.8+.12*sin(tempo*11.)
-		if s.f==0.:s.kind=false;s.loaded=false;s.on=false;sync_stove(s)
 	# Reuse one local source and the same line-of-sight rules as warming.
 	if warm():
 		var i=nearby()
-		crackle.position=stoves[i].p+Vector3.UP*.47 if i>=0 and stoves[i].on else g.wild.camp.position+Vector3.UP*.3
+		crackle.position=hearth(i).p+Vector3.UP*.47 if i>=0 and hearth(i).on else g.wild.camp.position+Vector3.UP*.3
 		if not crackle.playing:crackle.play()
 	elif crackle.playing:crackle.stop()
 	for i in hounds.size():

@@ -25,7 +25,8 @@ func reset():
 
 func probe(g,index,direction,dt):
 	var eye=g.street.leaning_eye()
-	var limit=REACH[index]
+	var limit=g.guns.Line.REACH.get(g.guns.weapon_id,REACH[index])+g.guns.quiet.extension(g.guns.weapon_id)
+	if g.guns.weapon_id in g.guns.Book.GUNS:limit=g.guns.Book.reach(g.guns.weapon_id)+g.guns.quiet.extension(g.guns.weapon_id)
 	var span=limit+.16
 	var reach=span
 	sweep.transform=Transform3D(Basis.IDENTITY,eye)

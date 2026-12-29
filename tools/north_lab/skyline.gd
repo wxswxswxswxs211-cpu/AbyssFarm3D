@@ -1,40 +1,8 @@
 extends RefCounted
 
-# Background silhouettes only. Each material shares a draw call across the line.
+# Transmission towers remain in the valley. The surrounding ridges are
+# now part of the walkable height field instead of an enclosing screen.
 static func build(z):
-	var ridges=SurfaceTool.new()
-	ridges.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng=RandomNumberGenerator.new()
-	rng.seed=4890
-	for band in 2:
-		var points=[]
-		# Sweep the two mountain belts around the entire valley. Building
-		# only a ring at the shop placed its south face across the new road.
-		for i in 240:
-			var a=TAU*i/240.
-			var r=55.+band*25.+rng.randf_range(-4.,4.)
-			var h=10.+band*12.+4.*cos(a*7.+band)+3.8*sin(a*4.)+rng.randf_range(-2.,2.)
-			# A rounded rectangular rim encloses both arms of the valley.
-			# Widen the west edge only in the northern housing district.
-			var curve=pow(pow(absf(sin(a)),6.)+pow(absf(cos(a)),6.),-1./6.)
-			var depth=-24.+(r+217.)*cos(a)*curve
-			var west=203.*(1.-smoothstep(-178.,-96.,depth))
-			var span=r+(west if sin(a)<0. else 0.)
-			points.append(Vector3(span*sin(a)*curve,h,depth))
-		for i in points.size():
-			var a=points[i]
-			var b=points[(i+1)%points.size()]
-			var c=Vector3(b.x*.95,-2.,b.z*.98)
-			var d=Vector3(a.x*.95,-2.,a.z*.98)
-			for v in [a,b,c,a,c,d]:ridges.add_vertex(v)
-	ridges.generate_normals()
-	var ridge=MeshInstance3D.new()
-	ridge.mesh=ridges.commit()
-	ridge.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ridge.material_override=z.surf("565953","concrete")
-	ridge.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
-	z.add_child(ridge)
-
 	var steel=[]
 	var cable=[]
 	for x in [-37.,37.]:
@@ -86,6 +54,7 @@ static func tower(list,p):
 
 static func batch(z,list,material):
 	var cluster=MultiMeshInstance3D.new()
+	cluster.layers|=preload("res://impacts.gd").SURFACE_LAYER
 	var group=MultiMesh.new()
 	group.transform_format=MultiMesh.TRANSFORM_3D
 	group.mesh=BoxMesh.new()

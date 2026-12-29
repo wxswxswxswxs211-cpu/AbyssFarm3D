@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never;
 uniform sampler2D roofs : filter_nearest, repeat_disable;
-uniform sampler2D grain : source_color, filter_nearest_mipmap, repeat_enable;
+// @field_blend
 uniform vec4 bounds;
 uniform float strength;
 uniform float light_level;
@@ -21,8 +21,7 @@ void fragment(){
 	vec2 p=world_xz;
 	float eye_distance=distance(p,CAMERA_POSITION_WORLD.xz);
 	if(eye_distance>17. || texture(roofs,(p-bounds.xy)/bounds.zw).r>.5) discard;
-	float soil=.65*texture(grain,p*.098).r+.35*texture(grain,p.yx*.45).r;
-	float pool=smoothstep(.63,.97,soil);
+	float pool=smoothstep(.41,.58,floods(p));
 	vec2 grid=p*1.69;
 	vec2 tile=floor(grid);
 	float cycle=TIME*1.46+hash3(tile).x;

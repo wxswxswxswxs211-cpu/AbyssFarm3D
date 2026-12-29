@@ -169,9 +169,7 @@ func road():
 				rod(tip+Vector3(0,-3.88*t*(1.-t),16.*t),tip+Vector3(0,-3.88*u*(1.-u),16.*u),.035,dark)
 		if i in [0,1,3,5,7]:
 			rod(p+Vector3.UP*5.47,p+Vector3(-2.38,6.,0),.115,iron)
-			piece(p+Vector3(-2.48,6.,0),Vector3(1.15,.129,.38),dark)
-			piece(p+Vector3(-2.48,5.916,0),Vector3(.86,.071,.31),z.glass)
-			z.streetlights.append(z.light(p+Vector3(-2.48,5.66,0),0.,12.6,"ffc584"))
+			z.streetlights.append(z.lanterns.mount(z,p+Vector3(-2.48,6.,0),PI,1.15,"ffd096",4.4,12.92))
 	marker(Vector3(3.09,0,20.),"СТАНЦИЯ","150 м")
 	marker(Vector3(11.7,0,65.5),"СТАНЦИЯ","100 м")
 	marker(Vector3(1.14,0,114.),"СТАНЦИЯ","50 м")
@@ -234,7 +232,6 @@ func checkpoint():
 	z.put("desk_phone",-8.66,51.28,.16,.836,PI)
 	z.put("conference_chair",-7.5,50.07,.91,.012,.61,true)
 	z.put("file_cabinet_large_open",-9.31,54.,1.1,.016,PI,true)
-	z.put("Bottles",-9.21,54.,.241,1.125)
 	z.put("armchair_red",-5.14,54.,.98,.017,PI+.46,true)
 	piece(Vector3(-6.9,2.74,52.),Vector3(1.2,.09,.187),z.glass)
 	z.light(Vector3(-6.9,2.48,52.),.83,4.7,"ffd398")
@@ -335,10 +332,11 @@ func woods():
 		plants[id].append(Transform3D(Basis(Vector3.UP,r.randf_range(0.,TAU)).scaled(Vector3.ONE*h),Vector3(x,-h*.042,depth)))
 	for id in plants:scatter(id,plants[id],1.)
 	for i in 5:
-		z.put(["Building_1","Building_5","Building_11"][i%3],(49.7 if i%2 else -49.7),67.+i*29.,10.4+i,0.,PI*.5)
+		z.put(["Building_1","Building_5","Building_11"][i%3],(49.7 if i%2 else -49.7),67.+i*29.,10.4+i,0.,PI*.5,true)
 	preload("res://return_trail.gd").build(self)
 	# The south limit is a real freight fence, with the next yard beyond.
 	for i in 22:
 		z.put("metalfence_both_sides_topbar",-33.+3.14*i,192.64,1.971,0.,PI)
+	z.collide(z,Vector3(0.,.986,192.64),Vector3(69.,1.97,.14)).set_meta("surface","metal")
 	for x in [-21.,-11.,13.,22.]:
-		z.put("Cargo_1_close",x,198.,2.42,0.,.19*x)
+		z.put("Cargo_1_close",x,198.,2.42,0.,.19*x,true)

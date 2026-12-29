@@ -66,7 +66,7 @@ func routes():
 	safe=march(36.)
 	t.check(safe and g.pawn.position.distance_to(Vector3(-21.,0.,36.))<.15,"western return lane at "+str(g.pawn.position))
 	var edge=g.cast(Vector3(0,1,192.),Vector3(0,1,194.))
-	t.check(not edge.is_empty() and edge.collider.get_meta("surface","")=="boundary","far side of railway has a physical limit")
+	t.check(not edge.is_empty() and edge.collider.get_meta("surface","")=="metal","far side of railway has a physical fence")
 
 func cross_to(x):
 	var z=g.pawn.position.z

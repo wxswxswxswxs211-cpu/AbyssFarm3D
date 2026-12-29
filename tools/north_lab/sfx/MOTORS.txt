@@ -1,0 +1,20 @@
+TISHINA / North Shore P4E12
+Gasoline powertrain sound effects
+
+Original Sound effects edited for this project. These are designed motor
+sounds, not measurements or recordings of the player's exact vehicles.
+
+drive.{i4,v6,v8,v12}.idle.ogg       running crankcase and exhaust
+drive.{i4,v6,v8,v12}.pull.ogg       loaded intake and exhaust
+drive.{i4,v6,v8,v12}.start.ogg      key, starter motor and ignition flare
+drive.{i4,v6,v8,v12}.stop.ogg       run-down and key release
+drive.fail.ogg                      unsuccessful cranking
+drive.gear.ogg                      selector and interlock
+
+Trim, filtering, pitch envelopes, time alignment, phase-matched loop
+crossfades and gain matching. 32 kHz mono Vorbis. No music. Only idle
+and pull playback loops.
+
+P4E13 / drive.tyre.{pad,skid,slide,snow,wet,grit}.ogg
+Original Sound tyre effects, edited to mono at 32 kHz with short phase-matched
+crossfades, mixed by slip, actual wheel support, surface and speed. No music. Original takes are kept out of the game.

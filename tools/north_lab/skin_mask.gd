@@ -49,7 +49,7 @@ static func channels(id:int,surface:int,m:BaseMaterial3D):
 	if id==12 and surface in [19,20,21]:return true
 	return false
 
-# Keep masks local to the equipped mesh. Its copy in the creator and the
+# Keep masks local to the equipped mesh. Its copy in the studio and the
 # hat variant inherit these flags, while the neutral asset remains pristine.
 static func install(id:int,instance:MeshInstance3D):
 	if not ISLANDS.has(id):return

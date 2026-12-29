@@ -44,11 +44,8 @@ static func _divide(f):
 		b.piece(7.45,3.28,z,.216,.16,d,WALNUT,"wood")
 	f.panel(5.65,5.925,-6.35,1.8,.83,.166,WASH)
 	f.panel(7.45,5.925,-8.9,.166,.83,1.8,WASH)
-	for s in [-1.,1.]:
-		b.piece(5.65+s*.944,4.36,-6.35,.088,2.32,.245,OAK,"wood")
-		b.piece(7.45,4.36,-8.9+s*.944,.245,2.32,.088,OAK,"wood")
-	b.piece(5.65,5.55,-6.35,1.975,.102,.241,OAK,"wood")
-	b.piece(7.45,5.55,-8.9,.241,.102,1.975,OAK,"wood")
+	f.moulding(5.65,FLOOR,-6.35,true,2.31)
+	f.moulding(7.45,FLOOR,-8.9,false,2.31)
 
 static func _drawers(f,x,top,z,w,d,face):
 	var b=f.b
@@ -64,7 +61,6 @@ static func _drawers(f,x,top,z,w,d,face):
 static func _foyer(f):
 	var b=f.b
 	_drawers(f,4.05,GAUZE.y-.001,-11.16,2.63,.83,1.)
-	f.prop("Bottles",3.09,-11.27,.274,4.021,.17)
 	# Scratched enamel first aid tin, opened beside the bandage.
 	b.piece(4.476,4.098,-11.195,.493,.154,.327,FLEECE)
 	b.piece(4.476,4.175,-11.195,.441,.012,.293,IRON)

@@ -2,9 +2,9 @@ extends Control
 
 const Route=preload("res://south_chart.gd")
 const North=preload("res://housing_chart.gd")
-const INK=Color("253c38")
+const INK=Color("23252a")
 const RED=Color("983d2a")
-const NAVY=Color("135577")
+const NAVY=Color("395269")
 const PALE=Color("f6eacc")
 const FRAME=Rect2(463,165,750,477)
 const ZOOM=10.
@@ -13,6 +13,9 @@ const MINI=2.1
 const LABELS=["站前街","检查岗","水塔","货场","货运站"]
 const SITES=[Route.START,Vector2(-7,52),Route.TOWER,Route.YARD,Route.END]
 var game
+var plan=preload("res://radar.gd").new()
+var coast=preload("res://coast_chart.gd").new()
+var coast_page=false
 var region_page=false
 var regional=preload("res://north_index.gd").new()
 var inset=Control.new()
@@ -30,20 +33,36 @@ func _ready():
 	inset.draw.connect(_detail)
 	visibility_changed.connect(_opened)
 
+func _process(_dt):
+	if coast.advance():
+		set_process(false)
+		if visible and coast_page:queue_redraw()
+
 func _opened():
 	if visible:
 		_follow()
-		inset.visible=not region_page
+		coast_page=plan.outside(here())
+		if coast_page:coast.near(here())
+		inset.visible=not region_page and not coast_page
 		queue_redraw()
+	else:coast_page=false
 
 func _follow():
 	browse=-1
 	northbound=here().y < -7.
+	if plan.outside(here()):browse=nearest()
 
 func page_input(key):
-	if key in [KEY_PAGEUP,KEY_PAGEDOWN]:
+	if key==KEY_R:
+		coast_page=region_page or not coast_page
+		region_page=false
+		if coast_page:coast.near(here())
+		else:_follow()
+		inset.visible=not coast_page
+	elif key in [KEY_PAGEUP,KEY_PAGEDOWN]:
 		region_page=not region_page
-		inset.visible=not region_page
+		inset.visible=not region_page and not coast_page
+	elif coast_page and not region_page:coast.browse(here(),key)
 	elif key in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
 		var move=-1 if key in [KEY_UP,KEY_LEFT] else 1
 		if region_page:regional.step(move)
@@ -62,7 +81,7 @@ func page_input(key):
 func here():
 	return Vector2(game.pawn.position.x,game.pawn.position.z)
 func followed_level()->int:
-	if region_page or not northbound or browse>=0:return 0
+	if region_page or coast_page or not northbound or browse>=0:return 0
 	return North.level_at(game.pawn.position)
 func nearest():
 	var pick=0
@@ -94,6 +113,10 @@ func _draw():
 	house_level=followed_level()
 	if region_page:
 		regional.paint(self)
+		tag(402,98,"R  全域图",RED,15)
+		return
+	if coast_page:
+		coast.paint(self)
 		return
 	var focus=nearest() if browse<0 else browse
 	var stops=North.SITES if northbound else SITES
@@ -102,15 +125,14 @@ func _draw():
 	center=target if northbound else Vector2(0,clampf(target.y,2.5,169.5))
 	if house_level>0:center=North.HOUSE.get_center()
 	inset.queue_redraw()
-	draw_rect(Rect2(0,0,1366,768),Color("101915be"))
-	draw_rect(Rect2(123,56,1136,674),Color("0b0f0d80"))
-	draw_rect(Rect2(115,48,1136,674),Color("d0c5a4"))
+	draw_rect(Rect2(0,0,1366,768),Color("101114be"))
+	preload("res://north_steel.gd").folio(self,Rect2(115,48,1136,674),Color("d5cebb"))
 	draw_rect(Rect2(134,64,1098,642),INK,false,2)
 	draw_rect(Rect2(134,64,1098,55),INK)
 	tag(152,100,"北岸   /   北线住宅区" if northbound else "北岸   /   南线铁路",PALE,24)
 	var line="ЖИЛОЙ КВАРТАЛ" if northbound else "ЮЖНАЯ ЛИНИЯ"
-	tag(423,98,"СЕВЕРНЫЙ БЕРЕГ     •     "+line,Color("b8c9b9"),15)
-	draw_rect(Rect2(984,76,220,31),Color("38574f"))
+	tag(423,98,"СЕВЕРНЫЙ БЕРЕГ     •     "+line,Color("c7c8c8"),15)
+	draw_rect(Rect2(984,76,220,31),Color("363c43"))
 	tag(997,98,"End     切换至南线铁路" if northbound else "End     切换至北线住宅区",PALE,16)
 	tag(154,150,"北线全程     420 m" if northbound else "南线全程     156 m",RED,18)
 	if house_level>0:
@@ -123,6 +145,9 @@ func _draw():
 		if northbound and focus==North.HUT_SITE:
 			destination=North.HUT_DOOR
 			name_on_map="暖屋西门"
+		elif northbound and focus==North.YARD_SITE:
+			destination=North.YARD.WEST if not game.zone.beacons.powered else North.YARD.EAST
+			name_on_map="检修院西口" if not game.zone.beacons.powered else "检修院东门"
 		elif northbound and game.zone.beacons.powered:
 			destination=North.START
 			name_on_map="站前街"
@@ -130,8 +155,9 @@ func _draw():
 			destination=game.zone.beacons.SITE
 			name_on_map="雾灯电箱"
 		tag(992,149,"距%s直线  %d m"%[name_on_map,roundi(here().distance_to(destination))],NAVY,15)
-	draw_rect(Rect2(153,165,287,477),Color("e3d8b8"))
+	draw_rect(Rect2(153,165,287,477),Color("e6ddc8"))
 	draw_rect(Rect2(153,165,287,477),INK,false,1.5)
+	preload("res://north_steel.gd").fold(self,Rect2(153,165,287,477))
 	if northbound:_north_strip(focus)
 	else:_south_strip(focus)
 	draw_rect(FRAME.grow(1),INK,false,2)
@@ -140,7 +166,7 @@ func _draw():
 	tag(176,684,"你的位置",NAVY)
 	draw_circle(Vector2(281,679),5,RED)
 	tag(295,684,"所选地标",RED)
-	tag(462,684,"方向键   切换地标       Home   回到当前位置       PgUp / PgDn   区域图       M / Esc   收起")
+	tag(422,684,"方向键  切换地标     Home  回到当前位置     R  全域图     PgUp / PgDn  旧规划图     M / Esc  收起")
 
 func _south_strip(focus):
 	var band_center=overview(center).y
@@ -211,7 +237,11 @@ func _north_strip(focus):
 	for i in North.ORDER:
 		var p=_north_point(North.SURVEY[i])
 		var ink=RED if i==focus else INK
-		if North.SURVEY[i].y==North.BEND.y:
+		if i==North.YARD_SITE:
+			draw_line(p,Vector2(p.x,365),INK,1.25)
+			tag(p.x-26,385,North.LABELS[i],ink,16)
+			tag(p.x-25,405,"%03d m"%North.distance_along(i),INK,14)
+		elif North.SURVEY[i].y==North.BEND.y:
 			draw_line(p,Vector2(p.x,265),INK,1.25)
 			tag(p.x-29,232,North.LABELS[i],ink,16)
 			tag(p.x-29,252,"%03d m"%North.distance_along(i),INK,14)
@@ -229,6 +259,7 @@ func _north_strip(focus):
 	if game.zone.beacons.powered:hint[0]="向东到路口，右转回商店" if center.x<North.BEND.x-8. else "沿北路向南回商店"
 	if focus==North.HUT_SITE:hint[0]="北路 %d m 处往东，从西门进屋"%North.distance_along(focus)
 	if focus==4:hint[0]="沿灯向东，再右转回商店" if game.zone.beacons.powered else "管桥东侧合闸，烟囱东边进北门"
+	if focus==North.YARD_SITE:hint[0]="过管堆出东门，去烟囱下合闸" if not game.zone.beacons.powered else "出东门，沿琥珀灯向东回商店"
 	tag(167,620,hint[house_level],Route.RETURN_INK,15)
 	if North.NORTH.has_point(here()) or North.WEST.has_point(here()) or Route.BOUNDS.has_point(here()) and here().y<46.:
 		marker(self,_north_point(here()),6.)
@@ -248,7 +279,7 @@ func _detail():
 		c.draw_line(grid+Vector2(-45,i*10),grid+Vector2(45,i*10),edge,.065)
 	for x in [-31,31]:
 		c.draw_dashed_line(Vector2(x,-21),Vector2(x,193),Color("725d4788"),.15,.62)
-	for t in game.ui.radar.trees:
+	for t in plan.trees:
 		if absf(t.y-center.y)<25.5:c.draw_circle(t,.51,Color("616f4d88"))
 	for i in 430:
 		var z=32+(i*71)%160
@@ -260,9 +291,10 @@ func _detail():
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),INK,7.6)
 	c.draw_line(Vector2(-40,12.15),Vector2(40,12.15),PALE,7.2)
 	c.draw_dashed_line(Vector2(-40,12.15),Vector2(40,12.15),Color("b8956c"),.16,1.4)
-	if center.y>-25:Route.south(c,game.ui.radar.freight,true)
+	if center.y>-25:Route.south(c,plan.freight,true)
 	if center.y<35:North.draw(c,center,true,North.level_at(game.pawn.position),game.zone.beacons.powered)
-	for sector in [game.ui.radar.blocks,game.ui.radar.north]:
+	if North.YARD.BOUNDS.grow(40.).has_point(center):North.YARD.gate_marks(c,game.street.gates,RED)
+	for sector in [plan.blocks,plan.north]:
 		for r in sector:
 			if not r.grow(45.).has_point(center):continue
 			c.draw_rect(r,Color("8e8873"))
@@ -278,12 +310,16 @@ func _detail():
 	_note(North.PYLON+Vector2(0,-5.4),"输电塔")
 	_note(North.Hut.BOUNDS.get_center()+Vector2(0,-6.6),"林务暖屋 · 保暖补给",RED)
 	_note(North.HUT_DOOR+Vector2(-3,2.7),"西门",Route.RETURN_INK)
-	var lit=game.ui.radar.hut_stove.on
+	var lit=plan.hut_stove.on
 	c.draw_circle(local(North.HUT_STOVE),6,RED if lit else INK)
 	c.draw_circle(local(North.HUT_STOVE),3,PALE)
 	_note(North.HUT_STOVE+Vector2(6,0),"炉火已燃" if lit else "火炉未点燃",RED if lit else INK)
 	_note(North.BEND+Vector2(-7,-6.7),"向南回商店" if game.zone.beacons.powered else "向西至居民楼",RED)
 	_note(North.STACK+Vector2(0,4.2),"供暖站",RED)
+	_note(North.YARD.EAST+Vector2(-1.7,-2.21),"东门",Route.RETURN_INK)
+	_note(North.YARD.NORTH+Vector2(4.4,-1.8),"北门",Route.RETURN_INK)
+	_note(North.YARD.WEST+Vector2(-3.,3.1),"西口",Route.RETURN_INK)
+	_note(North.YARD.BAY.get_center()+Vector2(0,5.5),"04 检修棚",RED)
 	var boiler_on=game.life.stoves[11].on
 	c.draw_circle(local(North.PLANT_FIRE),5,RED if boiler_on else INK)
 	c.draw_circle(local(North.PLANT_FIRE),2,PALE)

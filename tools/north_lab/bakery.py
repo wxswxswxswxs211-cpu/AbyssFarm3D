@@ -64,10 +64,10 @@ def world():
     for obj in list(bpy.context.scene.objects):
         if obj.type=='MESH' and obj.data.name in ['Building_1','Building_2','Building_5','Building_11','Cooling_tower','Pipes_arch','Barrel_1','Bags_1','Ventilation_2','Cargo_1_close','Box_wood','Palet_stack','Metal_cabinet_1','Liquid_reservoir_1']:
             emit(obj.data.name,[obj])
-    for k,t in [('car','cartexture.png'),('barrier','20-Jersey-Barrier-1-1.jpeg'),('tin','Canned Food.png'),('road','Road_Diff.png'),('fridge','FoodBev_Atlas.jpeg')]:
+    for k,t in [('car','cartexture.png'),('barrier','20-Jersey-Barrier-1-1.jpeg'),('tin','Canned Food.png'),('road','Road_Diff.png')]:
         obs=read(k);m=material(Path('source',k,t))
         for o in obs:paint(o,m)
-        if k in ['tin','fridge']:
+        if k == 'tin':
             for j,o in enumerate(obs):
                 pivot(o);emit(k+str(j),[o])
         else:emit(k,obs)

@@ -15,10 +15,12 @@ func run(t):
 		if id in stock.POINTS:
 			var room=g.street.doors[stock.POINTS[id][0]].body.get_parent()
 			dir=room.basis.x if id!="double12" else room.basis.z
+		elif id=="lug_service" or id=="cleaver_port":dir=Vector3.FORWARD
+		elif id=="paring_port":dir=Vector3.LEFT
 		elif id.ends_with("works"):
 			dir=Vector3.FORWARD if id in ["pole_works","log_works"] else Vector3.BACK
 		var feet=point+dir*.82
-		feet.y=.011
+		feet.y=(-15.8 if point.x>1000. else 0.)+.011
 		t.head(feet,0.,-.65)
 		await t.wait_frames(2)
 		t.check(g.near(id),"reachable by hand "+id)
@@ -58,6 +60,12 @@ func run(t):
 	t.check(not stock.adapt(d),"invalid supply clock rejected")
 	d.erase("stockroom");d.street.erase("boiler")
 	d.scene.fires.resize(11);d.scene.warmth.resize(11)
+	# No airfield record or typed magazines existed in this historical build.
+	for id in g.guns.rack.spots:
+		d.items.erase(id);d.scene.drops.erase(id)
+	d.erase("fireline")
+	for id in g.guns.Line.ART.STOCK:
+		d.items.erase(id);d.scene.drops.erase(id);d.quiet.left.erase(id)
 	d.guns=[d.guns[0],{"rounds":1,"reserve":12}];d.active="";d.street.weapon=""
 	for id in stock.nodes:
 		d.items.erase(id);d.scene.drops.erase(id)

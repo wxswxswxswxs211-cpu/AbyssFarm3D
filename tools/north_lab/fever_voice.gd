@@ -1,37 +1,100 @@
 extends Node3D
 
-# Shared samples, individual positional playback. Urgent attacks can interrupt idle.
-static var samples: Dictionary = {}
-var channel: AudioStreamPlayer3D
-var last_ms := -10000
-var previous := ""
+# The six sets are different recordings. Pitch only supplies variation *within*
+# an individual, not the distinction between kinds. 0 breath, 1 attack, 2+
+# eccentric calls (the amputee's double breath and the crawler's teeth).
+const TAKES=[2,2,2,3,4,2]
+const TRIM=[[0.,0.],[-2.,-2.],[-2.8,-3.],[1.,0.,1.],[0.,2.,1.,2.],[0.,-3.]]
+const CUES={
+	"idle":[0,1.,-15.,2.25],
+	"alert":[1,1.12,-9.5,3.6],
+	"hurt":[2,1.22,-11.,2.8],
+	"strike":[3,.98,-7.,3.5],
+	"howl":[3,.896,-6.5,4.6],
+	"dead":[4,.78,-12.,3.1]}
+const POOL=[[0,1,0,1,0],[0,1,0,1,0],[0,1,0,1,0],[0,2,0,1,2],[0,2,3,1,0],[0,1,0,1,0]]
+static var samples:Dictionary={}
+var channel:AudioStreamPlayer3D
+var last_ms=-10000
+var previous=""
+var sequence=0
+var timbre=1.
+var last_clip=""
+var strength=-1
+var motor_db=0.
+var mix_db=.0
+var attack_db=.0
 
-func play(kind: int, cue: String) -> void:
-	var now := Time.get_ticks_msec()
-	if now - last_ms < (4800 if cue == "idle" else 440) and cue != "dead":
-		return
-	var group := 0 if cue in ["idle", "dead"] else (1 if cue in ["alert", "hurt"] else 2)
-	var number: int = [[10,15],[6,7],[1,3]][group][(kind + int(cue==previous)) % 2]
-	var clip := "monster.%d"%number
+func bind(point):
+	timbre=.946+.102*fposmod(sin(point.x*.39+point.z*.695)*945.84,1.)
+
+func clip_for(kind:int,cue:String):
+	if cue=="howl":return "fever.keening"
+	return "fever.%d.%d"%[kind,POOL[kind][CUES[cue][0]]]
+
+static func fetch(clip:String):
 	if not samples.has(clip):
-		var path := "res://sfx/" + clip + ".ogg"
-		if not FileAccess.file_exists(path):
-			return
-		samples[clip] = AudioStreamOggVorbis.load_from_file(path)
-	if not channel:
-		channel = AudioStreamPlayer3D.new()
-		channel.unit_size = 3.0
-		channel.max_distance = 28.0
-		channel.max_db = -4.0
-		add_child(channel)
-	channel.pitch_scale = [0.93,1.10,0.76,0.88,1.17,1.04][clampi(kind,0,5)] * (0.79 if cue == "dead" else 1.0) * (1.045 if previous == cue else 1.0)
-	channel.stream = samples[clip]
-	channel.volume_db = -12.0 if cue == "idle" else -6.0
-	channel.play()
-	previous = cue
-	last_ms = now
+		var path="res://sfx/"+clip+".ogg"
+		if not FileAccess.file_exists(path):return null
+		var take=AudioStreamOggVorbis.load_from_file(path)
+		if not take:return null
+		samples[clip]=take
+	return samples[clip]
 
-func _exit_tree():
+func audible():
+	return channel!=null and channel.playing and channel.stream!=null
+
+# A single animal's attack must never lose to its own warning bark, even
+# if both states start on the same tick. Repeated footsteps and calls
+# must not reset the stream to the beginning of a syllable either.
+func play(kind:int,cue:String,load_db:=.0)->bool:
+	if kind<0 or kind>=TAKES.size() or cue not in CUES:return false
+	var now=Time.get_ticks_msec()
+	var spec=CUES[cue]
+	var priority=spec[0]
+	var gap=now-last_ms
+	if gap<4800 and cue=="idle":return false
+	if gap<440 and priority<=strength:return false
+	if audible() and priority<strength and gap<710:return false
+	var clip=clip_for(kind,cue)
+	var take=fetch(clip)
+	if take==null:return false
+	if not channel:
+		channel=AudioStreamPlayer3D.new()
+		channel.name="Larynx"
+		channel.max_distance=28.
+		channel.max_db=-5.
+		channel.panning_strength=1.25
+		channel.bus=preload("res://north_options.gd").AUDIO.voices
+		add_child(channel)
+	channel.stop()
+	channel.unit_size=spec[3]
+	channel.stream=take
+	channel.pitch_scale=timbre*spec[1]*[1.,1.041,.969,1.018,.982][sequence%5]
+	attack_db=spec[2]+(.0 if cue=="howl" else TRIM[kind][POOL[kind][priority]])
+	mix_db=load_db
+	channel.volume_db=attack_db+mix_db+motor_db
+	channel.play()
+	previous=cue
+	strength=priority
+	last_ms=now
+	last_clip=clip
+	sequence+=1
+	return true
+
+func update_mix(enclosed:bool,dt:float):
+	motor_db=move_toward(motor_db,-9. if enclosed else .0,36.*dt)
+	if not channel:return
+	channel.attenuation_filter_cutoff_hz=lerpf(12600.,2100.,-motor_db/9.)
+	channel.volume_db=attack_db+mix_db+motor_db
+
+func stop():
 	if channel:
 		channel.stop()
 		channel.stream=null
+	previous=""
+	strength=-1
+	last_ms=-10000
+
+func _exit_tree():
+	stop()

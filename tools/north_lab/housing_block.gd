@@ -28,6 +28,7 @@ static func indoor(p:Vector3):
 static func build(line):
 	var flat=new()
 	flat.b.zone=line.z
+	flat.b.finishes={"wood":"veneer","plaster":"lime","steel":"enamel","tile":"lino","concrete":"aggregate","cloth":"linen"}
 	flat.b.shell=Node3D.new()
 	flat.b.shell.name="House14"
 	flat.b.shell.position=ENTRY
@@ -211,6 +212,18 @@ func porch():
 	b.piece(1.23,1.416,.123,.258,.41,.133,DARK)
 	for j in 5:b.piece(1.23,1.314+.056*j,.199,.152,.023,.035,"9b9078")
 
+func moulding(x,floor_y,z,across_x,height,col=OAK):
+	# 1.8 m rough opening. The timber spans the cut edge of every paint
+	# layer, leaving 1.704 m clear. Collision follows the finished reveal.
+	var rise=height-.044
+	var trim=.096
+	for s in [-1.,1.]:
+		var xp=x+.9*s if across_x else x
+		var zp=z if across_x else z+.9*s
+		panel(xp,floor_y+rise*.5,zp,trim if across_x else .264,rise,.264 if across_x else trim,col,"wood")
+	var span=1.979
+	panel(x,floor_y+rise+.062,z,span if across_x else .259,.124,.259 if across_x else span,col,"wood")
+
 func hallway():
 	for s in [-1.,1.]:
 		for pair in [[-1.2,2.],[-7.9,7.8]]:
@@ -220,14 +233,12 @@ func hallway():
 			b.piece(s*2.103,.696,z,.04,1.392,d,TEAL,"plaster")
 			b.piece(s*2.092,.094,z,.068,.188,d,DARK,"wood")
 		panel(s*2.2,2.715,-3.1,.17,.85,1.8,TEAL)
-		for end in [-2.16,-4.04]:b.piece(s*2.2,1.16,end,.257,2.32,.08,OAK,"wood")
-		b.piece(s*2.2,2.342,-3.1,.249,.13,1.96,OAK,"wood")
+		moulding(s*2.2,0.,-3.1,false,2.29)
 		# Rear room pockets. Doors sit clear of furniture on both sides.
 		panel(s*3.517,1.57,-6,2.466,3.14,.17,TEAL)
 		panel(s*9.175,1.57,-6,5.25,3.14,.17,TEAL)
 		panel(s*5.65,2.715,-6,1.8,.85,.17,TEAL)
-		for edge in [4.71,6.59]:b.piece(s*edge,1.15,-6,.08,2.3,.247,OAK,"wood")
-		b.piece(s*5.65,2.336,-6,1.96,.097,.247,OAK,"wood")
+		moulding(s*5.65,0.,-6.,true,2.29)
 		b.piece(s*2.075,1.79,-4.43,.064,.294,.389,"593929")
 		b.sign_text("0"+("1" if s<0. else "2"),s*2.033,1.79,-4.43,.21,-s*PI*.5)
 	b.piece(0,.017,-1.22,1.8,.006,1.16,"5c483c","cloth")
@@ -268,8 +279,6 @@ func kitchen():
 			b.piece(-8.89+k*1.214+j*.286,2.056,-5.445,.552,.792,.068,CREAM,"wood")
 			b.piece(-8.89+k*1.214+j*.084,1.804,-5.398,.036,.182,.054,DARK)
 	prop("mug",-7.17,-5.302,.114,.916)
-	prop("Bottles",-9.49,-5.38,.316,.918)
-	prop("fridge2",-10.948,-4.577,1.71,.014,0.,true)
 	prop("wall_clock",-3.56,-5.787,.41,1.876)
 	tube(-7.46,-3.813,"ffe1ac")
 	panel(-8.36,.411,-1.605,1.982,.794,1.102,OAK,"wood")

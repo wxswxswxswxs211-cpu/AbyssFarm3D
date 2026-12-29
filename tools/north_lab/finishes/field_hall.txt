@@ -1,0 +1,18 @@
+TISHINA / North range. Ground, casework and wall materials
+Poly Haven releases these maps under CC0 (https://polyhaven.com/license).
+The source names and credited artists follow.
+
+field_laminate       Plywood - Rob Tuytel
+https://polyhaven.com/a/plywood
+field_blueplate      Blue Metal Plate - Rob Tuytel
+https://polyhaven.com/a/blue_metal_plate
+field_blockwork      Concrete Brick Wall 001 - Dimitrios Savva, Rico Cilliers
+https://polyhaven.com/a/concrete_brick_wall_001
+field_cast           Smooth Concrete Floor - Dimitrios Savva
+https://polyhaven.com/a/smooth_concrete_floor
+field_whitewash      Concrete Wall 004 - Dario Barresi, Charlotte Baglioni
+https://polyhaven.com/a/concrete_wall_004
+
+In-engine sheets pack soft ambient occlusion into diffuse and roughness into the
+blue channel of OpenGL normals. Plate and plywood were downsampled to 512.
+The loading plate field_room.png is a capture of this project's live scene.

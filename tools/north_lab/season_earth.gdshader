@@ -1,13 +1,15 @@
 shader_type spatial;
 render_mode cull_disabled;
 // Packed snow and wind-scoured verges on the same surface as the summer soil.
-uniform sampler2D grain : source_color, repeat_enable, filter_nearest_mipmap;
+// @field_blend
 uniform float depth_m;
 uniform float wetness;
 uniform sampler2D sole_map : repeat_disable, filter_linear;
 uniform vec3 sole_area;
 uniform bool imprints = false;
 uniform int season;
+uniform vec4 connectors[8];
+uniform int connector_count;
 varying vec2 patch_uv;
 varying float bank;
 void vertex(){
@@ -17,30 +19,19 @@ void vertex(){
 }
 void fragment(){
 	vec2 p = patch_uv;
-	float dirt = texture(grain, p * .325).r;
-	float grit = texture(grain, p.yx * .76 + vec2(.12,.25)).r;
-	float clump = texture(grain, p.yx * .045).r;
-	float moss = texture(grain, p * .072 + .23).r;
-	float patches = smoothstep(.38,.91,clump * .55 + moss * .32 + grit * .13);
-	vec3 clay = vec3(.178,.121,.077);
-	vec3 leaf = vec3(.141,.205,.084);
-	if (season == 1) {
-		clay = vec3(.154,.113,.061);
-		leaf = vec3(.101,.163,.064);
-	} else if (season == 2) {
-		clay = vec3(.14,.072,.046);
-		leaf = vec3(.234,.132,.053);
-	} else if (season == 3) {
-		clay = vec3(.097,.078,.061);
-		leaf = vec3(.13,.116,.089);
+	// Give the joins to the coastal road surface, even in deep snow.
+	for(int i=0;i<connector_count;i++){
+		vec2 d=connectors[i].zw-connectors[i].xy;
+		vec2 a=p-connectors[i].xy;
+		if(length(a-d*clamp(dot(a,d)/dot(d,d),0.,1.))<5.55) discard;
 	}
-	vec3 soil = mix(clay,leaf,patches) * (.18+.54*dirt+.44*grit);
-	// Break up the dark soil with tiny litter and dry blades.
-	soil += vec3(.051,.033,.014) * smoothstep(.91,.98,grit);
-	soil *= 1.0 - .44*wetness;
-	float cover = smoothstep(.0,.086,depth_m* (1.0+.48*bank) - .079*(1.-clump) - .012*(1.-dirt));
-	vec3 snow = vec3(.69,.74,.78) * (.086+.86*dirt+.101*grit) * (.74+.28*moss);
-	snow *= 1.+bank*.22;
+	vec3 mass=land_map(p*.0691);
+	vec3 dirt_n,frost_n;
+	float verge=max(1.-smoothstep(3.47,5.61,abs(p.x-6.5)),1.-smoothstep(3.47,5.19,abs(p.y-12.15)));
+	vec3 soil=pasture(p,mass,float(season),verge,wetness,dirt_n);
+	float runoff=.47*mass.z+.33*land_map(p.yx*.201).r+.2*land_map(p*.714).g;
+	float cover=smoothstep(.006,.073,depth_m*(1.+.48*bank)-.098*(1.-runoff));
+	vec3 snow=snow_bed(p,mass,frost_n)*(1.+bank*.113);
 	if(imprints && cover>.01) {
 		vec2 at=(p-sole_area.xy)*sole_area.z+.5;
 		if (all(greaterThan(at,vec2(.0))) && all(lessThan(at,vec2(1.)))) {
@@ -49,7 +40,8 @@ void fragment(){
 		}
 	}
 	ALBEDO=mix(soil,snow,cover);
-	ROUGHNESS=mix(.95-.27*wetness,.87,cover);
 	vec3 face=normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
-	NORMAL=face*sign(dot(face,NORMAL));
+	vec3 relief=mix(dirt_n,frost_n,cover);
+	NORMAL=bed_normal(face*sign(dot(face,NORMAL)),relief.xy,mat3(VIEW_MATRIX));
+	ROUGHNESS=relief.b;
 }

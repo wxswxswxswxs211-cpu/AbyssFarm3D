@@ -1,0 +1,8 @@
+North Shore / locomotion and exertion
+gait.*.ogg - original non-musical game Foley, 2026-12-27.
+Sources generated for this project via Sound. No game audio or third-party
+recordings were sampled. Individual steps were cut, layered, filtered and
+levelled on hard ground, soil, grass, stones, wood, metal and stairs. A
+separate wardrobe layer follows load, with distinct sole and weather tails.
+Breaths are complete exertion and recovery cycles. Mono 32 kHz Ogg Vorbis.
+The private long takes and editing files are not required at runtime.

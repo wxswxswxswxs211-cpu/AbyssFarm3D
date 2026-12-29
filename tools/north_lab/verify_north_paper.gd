@@ -14,6 +14,7 @@ func expect(ok,what):
 	if not ok:
 		failures+=1
 		push_error("FAIL  "+what)
+	else:print("PASS  ",what)
 
 func verify_routes():
 	var index=Paper.new()
@@ -101,4 +102,5 @@ func run_checks():
 	verify_routes()
 	verify_hands()
 	print("NORTH_PAPER checks=",total," failures=",failures)
+	print("RESULT ",total," checks, ",failures," failures")
 	quit(1 if failures else 0)
