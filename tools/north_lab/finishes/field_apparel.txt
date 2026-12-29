@@ -1,0 +1,20 @@
+NORTH COAST / Survivor rig, clothing, straps and shoes
+
+CC0 1.0  https://creativecommons.org/publicdomain/zero/1.0/
+MakeHuman Community, MPFB2 asset data
+https://github.com/makehumancommunity/mpfb2/tree/30c159e4632ce72a6c0c6ec9650987cf432608cc
+https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.md
+Base mesh, adult targets, rig.game_engine.json, weights.game_engine.json.
+Only fitted artwork is included. No add-on programs are bundled.
+
+MakeHuman Community / Data Collection AB / Joel Palmius / Jonas Hauquier
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+CC0 fitting data, surfaces and textures from male_casualsuit06,
+male_casualsuit05, shoes02 and shoes05 in makehuman_system_assets.zip.
+Also see visage_sources.txt for complexion, brow and hair sources.
+
+Fitted separately around the Ilya and Mira skeletons for North Coast.
+Changes include shoulder and hip landmarks, wrist closures, relaxed hands,
+garment cuts, shirt collar, folded lapel, morphs, tinted cloth maps, boot
+and sneaker lasts, ankle seams, backpack straps and equipment previews.
+No DayZ art, motion clips or sounds are bundled in this set.

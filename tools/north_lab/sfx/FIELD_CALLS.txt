@@ -1,0 +1,37 @@
+North shore | Calls
+Original isolated non-musical effects generated with OpenAI Sound for TISHINA.
+No recorded ambience bed or commercial game clips.
+call.rook / pheasant / finch / thrush / squirrel / distant_dog / flies
+Selections trimmed, levelled and faded for spatial playback. Mono Ogg Vorbis.
+The game schedules a single source at the animated animal or bin. Multiple
+takes share the same emitter. Pitch, distance and low pass vary in code.
+
+Large animals | call.stag / cow / bear / boar, 11 further spot selections.
+
+Infected | fever.<kind>.<take>.ogg
+15 new isolated performances cut from six separate OpenAI Sound effects.
+Localized to the head, mono at 32 kHz. 0 walker, 1 sprinter, 2 heavy,
+3 one-armed, 4 crawling, 5 feral. No music, no third-party game recordings.
+
+Mountain stream and waterfall | call.stream / call.falls
+Original OpenAI Sound effects. Crossfaded at the middle before looping.
+Freshwater jumps | call.fish, two isolated spot sounds.
+
+Underground one-shots | call.minedrop, call.minetimber and call.stoneroom
+Original OpenAI Sound effects. Three water drops, shifting timber and loose stones, trimmed and levelled for spatial playback.
+
+Airfield | report.*
+Original OpenAI Sound effects. K9, twin sporting gun, heavy pistol and two scoped rifles,
+different damped reports and mechanical action cues. Trimmed, faded and levelled in isolation.
+
+Stonebridge farm | call.sail, call.sluice, call.nectar, call.straw
+Four original OpenAI Sound field effects, isolated, trimmed and levelled.
+A noise profile from the still lead-in isolates the single passing bee.
+
+Railway patrol | call.draisine, call.fishplate, call.barrier
+Three original non-music OpenAI Sound cues. Diesel idle joined with an
+overlap at the loop point, wheel pairs and warning bell trimmed and faded.
+
+Close quarters | fever.keening, signal.woodhit, signal.woodcrack
+OpenAI Sound original nonverbal alert and two real-time door accents.
+Trimmed, gently high-passed and levelled, 44.1 kHz mono Vorbis.

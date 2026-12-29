@@ -1,0 +1,5 @@
+TISHINA / North Shore: original water effects
+Two original Sound takes for this project. Car spray uses the wet tire rush.
+The separate hand splash and the quieter trailing pull use different sections
+of a water stroke, with short ramps, EQ and rate variation at contact.
+Mono Vorbis, 32 kHz. No music and no speech.

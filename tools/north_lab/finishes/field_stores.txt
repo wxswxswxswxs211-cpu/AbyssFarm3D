@@ -1,0 +1,34 @@
+North Coast | Stores – weathered work gear
+
+The listed Poly Haven sources are offered under CC0 1.0.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Old Gas Mask — Michał Wiśniewski
+https://polyhaven.com/a/old_gas_mask
+field_seal.glb uses the mask, housing and a shortened, repositioned
+cartridge. An independent pair of curved lenses, local rubber deformation,
+hat clearance and the shader that separates the glass were added here.
+
+Garden Gloves 01 — Satyaki Mandal
+https://polyhaven.com/a/garden_gloves_01
+field_mitts.glb uses the pair with modified pose, sizing and material
+response. This is the loose item only. On character rigs, the hands retain
+their low-poly glove silhouette and the same hinge and grip bindings.
+
+Original pack pattern, straps, panels and buckles. The field_ruck and
+field_ruck_worn meshes use different strap paths and common materials.
+The field_*_fiber maps pack relative luminance, roughness and occlusion in
+RGB. Tangent normals are in separate field_*_normal maps. The cloth is dyed
+in the shader over the material's existing weave. Mesh contact shading
+was baked in the rest position.
+
+Rough Linen — colormass (photography), Rico Cilliers (processing)
+https://polyhaven.com/a/rough_linen
+Brown Leather — Rob Tuytel
+https://polyhaven.com/a/brown_leather
+Denim Fabric 06 — Greg Zaal (photography), Rico Cilliers (processing)
+https://polyhaven.com/a/denim_fabric_06
+
+All game-installation references were for comparison of asset roles.
+No DayZ meshes or textures are included.

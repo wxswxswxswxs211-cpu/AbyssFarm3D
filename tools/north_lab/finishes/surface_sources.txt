@@ -1,0 +1,496 @@
+{
+  "brick_wall_001": {
+    "credit": "Rob Tuytel & Dimitrios Savva",
+    "size": [
+      3.0,
+      3.0
+    ],
+    "files": [
+      {
+        "file": "brick_wall_001_diffuse_2k.jpg",
+        "checksum": "aefa7f3743282de2c7df4e4282c868de204239ac3c94e818b1ef74f2a2d74f1a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_diffuse_2k.jpg"
+      },
+      {
+        "file": "brick_wall_001_nor_gl_2k.jpg",
+        "checksum": "62cc36d391b2f73c3855fd745a5815686db59d73bf3ef9db2ad96ca27eb97e32",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_nor_gl_2k.jpg"
+      },
+      {
+        "file": "brick_wall_001_arm_2k.jpg",
+        "checksum": "0d6c6a14399c34350e4152680d95ed636a9bbd36db8e5ae05f68272d3f9520e2",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_arm_2k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/brick_wall_001",
+    "license": "CC0-1.0"
+  },
+  "plastered_wall_04": {
+    "credit": "Rob Tuytel",
+    "size": [
+      3.2,
+      3.2
+    ],
+    "files": [
+      {
+        "file": "plastered_wall_04_diff_1k.jpg",
+        "checksum": "52d789111bbe93d311c22e49d28b56256593c8f84c75742642403da857a36503",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_diff_1k.jpg"
+      },
+      {
+        "file": "plastered_wall_04_nor_gl_1k.jpg",
+        "checksum": "c0a41dc06e33072ec1156d89f3bd4b481a479616791d4e9df6c5ee7b3283db82",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_nor_gl_1k.jpg"
+      },
+      {
+        "file": "plastered_wall_04_arm_1k.jpg",
+        "checksum": "9ffc6cc7b58f95972361ac887df92fdf3e6d86b96ecadcac17cbc2676cb8617d",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_wall_04/plastered_wall_04_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/plastered_wall_04",
+    "license": "CC0-1.0"
+  },
+  "concrete_floor_03": {
+    "credit": "Rob Tuytel & Matterfield",
+    "size": [
+      2.5,
+      2.5
+    ],
+    "files": [
+      {
+        "file": "concrete_floor_03_diff_1k.jpg",
+        "checksum": "6403524d194100d80e3040435b953ddf44e90069bd404cfb116204dec3c35df7",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_diff_1k.jpg"
+      },
+      {
+        "file": "concrete_floor_03_nor_gl_1k.jpg",
+        "checksum": "f9f18d02c1e4e655aa321ddeaf2c696a87a9c4782fea7119c65310c510367f5a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_nor_gl_1k.jpg"
+      },
+      {
+        "file": "concrete_floor_03_arm_1k.jpg",
+        "checksum": "baaea8404331ead21e12306ab5a890eb74b80cb8a2e508aa209cc9dfa4423fa1",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_03/concrete_floor_03_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/concrete_floor_03",
+    "license": "CC0-1.0"
+  },
+  "clean_asphalt": {
+    "credit": "Dimitrios Savva",
+    "size": [
+      2.1,
+      2.1
+    ],
+    "files": [
+      {
+        "file": "clean_asphalt_diff_1k.jpg",
+        "checksum": "ddf9224e9cfa3eb2998d9097e4cd34bd3630c85e0e6798e5a0a000415a684083",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_diff_1k.jpg"
+      },
+      {
+        "file": "clean_asphalt_nor_gl_1k.jpg",
+        "checksum": "99cdf6b6f0b8a319d206e1d561bf2a5d9933d8d33e1d685f8e25388101d21310",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_nor_gl_1k.jpg"
+      },
+      {
+        "file": "clean_asphalt_arm_1k.jpg",
+        "checksum": "dedb9a28ebadd2848856af8672eeabed1286b5729c3387c0734efa66819dbed3",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/clean_asphalt",
+    "license": "CC0-1.0"
+  },
+  "asphalt_04": {
+    "credit": "Jenelle van Heerden & Sergej Majboroda",
+    "size": [
+      4.04,
+      4.04
+    ],
+    "files": [
+      {
+        "file": "asphalt_04_diff_2k.jpg",
+        "checksum": "e02ac16d23ea97008c2507cf58bfad7c18a3b5933b5bdea14f7f90f33a784976",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_diff_2k.jpg"
+      },
+      {
+        "file": "asphalt_04_nor_gl_2k.jpg",
+        "checksum": "16ab393a8e9135ff1f30545bc0bc46b7b7f79da8db881bcb0da22cd12d528257",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_nor_gl_2k.jpg"
+      },
+      {
+        "file": "asphalt_04_arm_2k.jpg",
+        "checksum": "c302965bb3c3efc151215a797b9996e941d68f1f167c514f15fb008bdcac2479",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_04/asphalt_04_arm_2k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/asphalt_04",
+    "license": "CC0-1.0"
+  },
+  "coast_sand_03": {
+    "credit": "Rob Tuytel",
+    "size": [
+      3.0,
+      3.0
+    ],
+    "files": [
+      {
+        "file": "coast_sand_03_diff_1k.jpg",
+        "checksum": "83f048d3d2931f193e498e7e9e687fba116c227fba827998614003707cd27c38",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_03/coast_sand_03_diff_1k.jpg"
+      },
+      {
+        "file": "coast_sand_03_nor_gl_1k.jpg",
+        "checksum": "9fbc52583f761577df65556f8cca80b33fb54094cda8b5deae3025ab56bedfb2",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_03/coast_sand_03_nor_gl_1k.jpg"
+      },
+      {
+        "file": "coast_sand_03_arm_1k.jpg",
+        "checksum": "8fe9615ece10cce49642ff7daed6188c7db463438d8529d4a1a24a408293b2ad",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_03/coast_sand_03_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/coast_sand_03",
+    "license": "CC0-1.0"
+  },
+  "grass_ground": {
+    "credit": "Charlotte Baglioni",
+    "size": [
+      2.51,
+      2.51
+    ],
+    "files": [
+      {
+        "file": "grass_ground_diff_2k.jpg",
+        "checksum": "4272bddc71a7fa659d1deeb13a9df8c42e68a5ac8cde7523187e4a081e028258",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_diff_2k.jpg"
+      },
+      {
+        "file": "grass_ground_nor_gl_2k.jpg",
+        "checksum": "effa95c06af273c974476d9a74a234668a1c9292f60fffb4fa40348d638ee7f3",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_nor_gl_2k.jpg"
+      },
+      {
+        "file": "grass_ground_arm_2k.jpg",
+        "checksum": "79554d3cb2c1cbf4351960e16bc6bba004fa3112d256ff1b500ac994694b5673",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_arm_2k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/grass_ground",
+    "license": "CC0-1.0"
+  },
+  "forest_ground_04": {
+    "credit": "Rob Tuytel & Rico Cilliers",
+    "size": [
+      3.15,
+      3.15
+    ],
+    "files": [
+      {
+        "file": "forest_ground_04_diff_1k.jpg",
+        "checksum": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg"
+      },
+      {
+        "file": "forest_ground_04_nor_gl_1k.jpg",
+        "checksum": "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg"
+      },
+      {
+        "file": "forest_ground_04_arm_1k.jpg",
+        "checksum": "1dea651a5626530a08544804a616847bfb47b97bb93ecb8c84f13c4f1d498d83",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/forest_ground_04",
+    "license": "CC0-1.0"
+  },
+  "rock_face_03": {
+    "credit": "Dario Barresi & Rico Cilliers",
+    "size": [
+      2.7,
+      2.7
+    ],
+    "files": [
+      {
+        "file": "rock_face_03_diff_2k.jpg",
+        "checksum": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_diff_2k.jpg"
+      },
+      {
+        "file": "rock_face_03_nor_gl_2k.jpg",
+        "checksum": "a498cef4ba6191f6959b6d03fb835263c77271948264a289af24497ab7111dec",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_nor_gl_2k.jpg"
+      },
+      {
+        "file": "rock_face_03_arm_2k.jpg",
+        "checksum": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_arm_2k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/rock_face_03",
+    "license": "CC0-1.0"
+  },
+  "snow_02": {
+    "credit": "Rob Tuytel",
+    "size": [
+      2.0,
+      2.0
+    ],
+    "files": [
+      {
+        "file": "snow_02_diff_1k.jpg",
+        "checksum": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg"
+      },
+      {
+        "file": "snow_02_nor_gl_1k.jpg",
+        "checksum": "9495ec680616b8340e2cbecbd151bff84c690cfad4209e90cc98d2d0ba81f810",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg"
+      },
+      {
+        "file": "snow_02_arm_1k.jpg",
+        "checksum": "1bf5380767702c1ea758f60585c1db1d655d99a2468d359b55d654e6272cc633",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/snow_02",
+    "license": "CC0-1.0"
+  },
+  "stony_dirt_path": {
+    "credit": "eye-candy.xyz",
+    "size": [
+      2.17,
+      2.17
+    ],
+    "files": [
+      {
+        "file": "stony_dirt_path_diff_1k.jpg",
+        "checksum": "a662000ff3f7f64e23c25d2b8cd5947b9c8fd893510c5ed49c0daa2847004758",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_diff_1k.jpg"
+      },
+      {
+        "file": "stony_dirt_path_nor_gl_1k.jpg",
+        "checksum": "2866303f71066f42bd218410bf6d38d9a21cda34c6e3543a8ac92900b7a09c75",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_nor_gl_1k.jpg"
+      },
+      {
+        "file": "stony_dirt_path_arm_1k.jpg",
+        "checksum": "e38820894100350df10c2490dbe8a1b4c31dc523266a84c6c7a1a829d2792502",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/stony_dirt_path",
+    "license": "CC0-1.0"
+  },
+  "rocky_gravel": {
+    "credit": "Dario Barresi & Dimitrios Savva",
+    "size": [
+      1.81,
+      1.81
+    ],
+    "files": [
+      {
+        "file": "rocky_gravel_diff_1k.jpg",
+        "checksum": "96ca2e89a5b5d9413217dddaf6b217afccd2cc5ef39a1dbc2a2939aac4cac38e",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_diff_1k.jpg"
+      },
+      {
+        "file": "rocky_gravel_nor_gl_1k.jpg",
+        "checksum": "c5be6cf20a3d8cd53e99cd9e6d51aabd3af213c4fa8875ed9a676a975bcf3cab",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_nor_gl_1k.jpg"
+      },
+      {
+        "file": "rocky_gravel_arm_1k.jpg",
+        "checksum": "acab0f0e4e1567aad7eddcbb4234327d94c9d57ce48ee14469d2056a4bb0bb0a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_gravel/rocky_gravel_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/rocky_gravel",
+    "license": "CC0-1.0"
+  },
+  "brown_planks_03": {
+    "credit": "Rob Tuytel",
+    "size": [
+      1.0,
+      1.0
+    ],
+    "files": [
+      {
+        "file": "brown_planks_03_diff_1k.jpg",
+        "checksum": "8dfae22286fa9bb0ed62ce7326e8bc14c284e567d38fd64b5a453838080ecf19",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_planks_03/brown_planks_03_diff_1k.jpg"
+      },
+      {
+        "file": "brown_planks_03_nor_gl_1k.jpg",
+        "checksum": "868c153165ecaa7dd7259cb58214f06f6f86c80ac71fc92a827dff07708be077",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_planks_03/brown_planks_03_nor_gl_1k.jpg"
+      },
+      {
+        "file": "brown_planks_03_arm_1k.jpg",
+        "checksum": "2be4c94cc58a0f4ea2120a1004aab5ff1baf720809c321f4fa398cdb31fd3756",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_planks_03/brown_planks_03_arm_1k.jpg"
+      }
+    ],
+    "url": "https://polyhaven.com/a/brown_planks_03",
+    "license": "CC0-1.0"
+  },
+  "smooth_concrete_floor": {
+    "credit": "Dimitrios Savva",
+    "size": [
+      2.0,
+      2.0
+    ],
+    "files": [
+      {
+        "file": "smooth_concrete_floor_diff_1k.png",
+        "checksum": "553477f207a0e1ab94bead61d0c6e928304c3205494c99bfda0c195b70db8e1f",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/smooth_concrete_floor/smooth_concrete_floor_diff_1k.png"
+      },
+      {
+        "file": "smooth_concrete_floor_nor_gl_1k.png",
+        "checksum": "eca8fe3aafab185e12de4f39f98cb7888636fb6bb378fd4f4b692370368fa648",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/smooth_concrete_floor/smooth_concrete_floor_nor_gl_1k.png"
+      },
+      {
+        "file": "smooth_concrete_floor_arm_1k.png",
+        "checksum": "5b47138f2490f3a5da87763eafd8a0c085c4a9b905faaeb6aea0be9392032abe",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/smooth_concrete_floor/smooth_concrete_floor_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/smooth_concrete_floor",
+    "license": "CC0-1.0"
+  },
+  "plywood": {
+    "credit": "Rob Tuytel",
+    "size": [
+      0.5,
+      0.5
+    ],
+    "files": [
+      {
+        "file": "plywood_diff_1k.png",
+        "checksum": "9b1042efd1f43cd191815b7fccaf6c8367e034e8c0d32a84df403824bf066687",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/plywood/plywood_diff_1k.png"
+      },
+      {
+        "file": "plywood_nor_gl_1k.png",
+        "checksum": "20e6e3fcfe50bfb295f941df3bd34b02c36788eeca88c8cbeafd87bb4fab4c1e",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/plywood/plywood_nor_gl_1k.png"
+      },
+      {
+        "file": "plywood_arm_1k.png",
+        "checksum": "9a2999200018a45a36bcb962cb529c871b1c0f4f25276ba0d16519fae121ab00",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/plywood/plywood_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/plywood",
+    "license": "CC0-1.0"
+  },
+  "blue_metal_plate": {
+    "credit": "Rob Tuytel",
+    "size": [
+      2.5,
+      2.5
+    ],
+    "files": [
+      {
+        "file": "blue_metal_plate_diff_1k.png",
+        "checksum": "90eaf269bbfb5a9b456bd414f6d270bb3eabb086ff326b5931f435d985e1a162",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/blue_metal_plate/blue_metal_plate_diff_1k.png"
+      },
+      {
+        "file": "blue_metal_plate_nor_gl_1k.png",
+        "checksum": "9f03852e15eadef3b0e6610ed6f040f2e8f0fd818ca31b76c94711e43b4c4e7a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/blue_metal_plate/blue_metal_plate_nor_gl_1k.png"
+      },
+      {
+        "file": "blue_metal_plate_arm_1k.png",
+        "checksum": "9d049e208e52f6bd702a80cfa804786b5ea3fa7f0c70c668636f9f0e7eeafa62",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/blue_metal_plate/blue_metal_plate_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/blue_metal_plate",
+    "license": "CC0-1.0"
+  },
+  "brown_leather": {
+    "credit": "Rob Tuytel",
+    "size": [
+      0.4,
+      0.4
+    ],
+    "files": [
+      {
+        "file": "brown_leather_albedo_1k.png",
+        "checksum": "24f8bf54ee3b436f3077eacefb710ab77f62772fb75c5298e862854b597cd664",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_leather/brown_leather_albedo_1k.png"
+      },
+      {
+        "file": "brown_leather_nor_gl_1k.png",
+        "checksum": "6354daff40330a2fcd6c1061912876ddc79889c960975adba336b013db5edcd5",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_leather/brown_leather_nor_gl_1k.png"
+      },
+      {
+        "file": "brown_leather_arm_1k.png",
+        "checksum": "0234c75f09a2e6af6eecd8674e79b413f41d4a665f1ecbfc84eb3e3ffe6419c3",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/brown_leather/brown_leather_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/brown_leather",
+    "license": "CC0-1.0"
+  },
+  "rough_linen": {
+    "credit": "colormass & Rico Cilliers",
+    "size": [
+      0.271,
+      0.271
+    ],
+    "files": [
+      {
+        "file": "rough_linen_diff_1k.png",
+        "checksum": "47444b9ef76fa32e0bfd20484fa63071336eba21e2e2bcb5e3957542bafaeaee",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_diff_1k.png"
+      },
+      {
+        "file": "rough_linen_nor_gl_1k.png",
+        "checksum": "ebafddfe30e304f9479e1005c800c4b0b2280fd8de9eeb1a96f92f57b999ea72",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_nor_gl_1k.png"
+      },
+      {
+        "file": "rough_linen_arm_1k.png",
+        "checksum": "6be63cd17bc24844a251968ff980b268ff4ece3342068b224fe4815c1695456b",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rough_linen/rough_linen_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/rough_linen",
+    "license": "CC0-1.0"
+  },
+  "denim_fabric_06": {
+    "credit": "Greg Zaal & Rico Cilliers",
+    "size": [
+      0.254,
+      0.254
+    ],
+    "files": [
+      {
+        "file": "denim_fabric_06_diff_1k.png",
+        "checksum": "a0ce001520dd825276dd4da979d13d29caa184450096cd91fedad298d837943c",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/denim_fabric_06/denim_fabric_06_diff_1k.png"
+      },
+      {
+        "file": "denim_fabric_06_nor_gl_1k.png",
+        "checksum": "c161777eef2e0124eb2eb0550874e65c3caf07d20cd184ab635f2c8d318dbd20",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/denim_fabric_06/denim_fabric_06_nor_gl_1k.png"
+      },
+      {
+        "file": "denim_fabric_06_arm_1k.png",
+        "checksum": "55d5b4d252f0d3ba174563e335f4fd8bf0381211a7820b03c6f69a1c3faecda2",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/denim_fabric_06/denim_fabric_06_arm_1k.png"
+      }
+    ],
+    "url": "https://polyhaven.com/a/denim_fabric_06",
+    "license": "CC0-1.0"
+  }
+}

@@ -1,0 +1,8 @@
+TISHINA | North Shore - gunfire and surroundings
+24 dry attacks (mono), 8 sets of 5 stereo responses. Ogg Vorbis, 32 kHz.
+Source effects include three original, non-musical sounds made with OpenAI Sound
+for this project (side.wav, wood.wav and ridge.wav), the project's report.* effects
+and the project's m4_report and romero_report. Additional layering, EQ, dynamics,
+short reflections and diffuse returns were baked offline by pipeline/fieldmix.py.
+No audio from a commercial game is embedded or required.
+Runtime routing, weapon variation and spatial classification are in report_space.gd.

@@ -1,0 +1,5 @@
+TISHINA | North Shore P4E7
+Two original game Foley takes generated for this project with OpenAI Sound.
+drink.soda.ogg   short pull-ring pop
+drink.sip.ogg    two quiet glugs
+Edited locally with onset trimming, a short offset second glug, mono fold-down, level shaping, edge fades and 32 kHz Vorbis encoding. No music.

@@ -1,0 +1,7 @@
+Knitted Fleece
+Source https://polyhaven.com/a/knitted_fleece
+Photography by colormass, processed by Rico Cilliers.
+CC0 1.0 https://polyhaven.com/license
+1k PNG diffuse, tangent normal (GL), ambient occlusion, roughness.
+Yarn dye, compression, dart seams and folding are applied in the engine.
+No DayZ asset is included.

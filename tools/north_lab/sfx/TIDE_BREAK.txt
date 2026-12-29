@@ -1,0 +1,7 @@
+TISHINA | White Tide
+One original non-musical location sound, signal.tide_break.ogg.
+Sources from this project: signal.crash, signal.bump, signal.glass,
+signal.tool, call.fishplate.1 and report.heavyH.0 (original Sound effects).
+Isolated transients were mixed with procedural pressure, grit and a
+filtered valley return. Mono Vorbis, 32 kHz. No commercial game clips.
+The game times propagation, line of sight and cabin attenuation.

@@ -1,0 +1,6 @@
+TISHINA / Footwear and weather contacts
+24 original non-musical effects generated for this project with OpenAI Sound.
+Bare foot, canvas trainer, cloth wrapping, powder snow and wet impacts.
+Isolated, trimmed, high-pass filtered, faded, level-matched and encoded as
+mono 32 kHz Vorbis. Layered in game over the original floor recordings.
+Heavy footwear still uses the earlier seven boot takes from RUN_FOLEY.txt.
