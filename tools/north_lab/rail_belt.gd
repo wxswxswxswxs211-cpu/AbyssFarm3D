@@ -1,7 +1,7 @@
 extends "res://coast_sites.gd"
 # All rail, ballast, signs, posts and catenary live in bounded strips.
 # Tracks follow the same triangles as the walkable collider, including
-# distance chunks that are still being loaded. The old yard is untouched.
+# distance chunks that are still being loaded. Yard and sidings use the same gauge.
 const Land=preload("res://coast_plan.gd")
 const Rail=preload("res://rail_plan.gd")
 const X=Vector3.RIGHT
@@ -20,11 +20,8 @@ var terminal=preload("res://station_house.gd").new()
 var halt=preload("res://wayside_halt.gd").new()
 var origin=Vector3.ZERO
 var slice=-1
-var ballast
 var bolt
-var creosote
 var wire
-var crown
 var centers=PackedVector3Array()
 
 func stream(g,at:Vector2):
@@ -49,12 +46,9 @@ func stream(g,at:Vector2):
 		slice=k
 		p=Props.new();g.zone.add_child(p)
 		p.name="SouthLoop"+str(k);p.position=origin;p.setup(g.zone)
-		if not ballast:
+		if not bolt:
 			palette(g.zone,2)
-			ballast=g.zone.surf("80756c","aggregate")
-			crown=g.zone.surf("a49d92","steel")
 			bolt=g.zone.surf("46332b","steel")
-			creosote=g.zone.surf("554238","wood")
 			wire=g.zone.surf("342f2c")
 		strips[k]=p
 		perches[k]=[]
@@ -72,11 +66,12 @@ func stream(g,at:Vector2):
 		for child in p.get_children():
 			if child is StaticBody3D:child.force_update_transform()
 			elif child is MultiMeshInstance3D:
+				if child.multimesh.use_custom_data:continue
 				child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				var m=child.material_override
-				if m in [creosote,bark,bolt,crown]:child.visibility_range_end=205.
+				if m in [bark,bolt]:child.visibility_range_end=205.
 				elif m==wire:child.visibility_range_end=300.
-				elif m!=ballast:child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				else:child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		p=null
 	heights.clear()
 	patrol.stream(g)
@@ -106,33 +101,33 @@ func plank(a:Vector3,b:Vector3,w:float,h:float,material,raise:float):
 	var z=x.cross(Y).normalized()
 	p.bucket(material).append(Transform3D(Basis(x*(length+.006),z.cross(x)*h,z*w),(a+b)*.5+Y*raise-origin))
 
+func crossfall(g,at:Vector3,s:float):
+	var across=side(s)
+	# In the station the platforms and inactive stock remain level.
+	if s<=START+.01 or s>=Rail.distance-START-.01:return across
+	var high=ground(g,at+across*1.66).y
+	var low=ground(g,at-across*1.66).y
+	across.y=clampf((high-low)/3.32,-.037,.037)
+	return across
+
 func roadbed(g,start,end):
 	var prev=ground(g,Rail.at(start))
-	var left=side(start)
-	for i in ceili((end-start)/3.2-.00001):
-		var s=minf(end,start+3.2*(i+1))
+	var left=crossfall(g,prev,start)
+	var n=maxi(1,roundi((end-start)/GAP))
+	var sleepers=[]
+	var boards=[]
+	var stock=g.zone.rails
+	for i in n:
+		var s=lerpf(start,end,float(i+1)/n)
 		var next=ground(g,Rail.at(s))
-		var right=side(s)
-		plank(prev,next,3.48,.124,ballast,-.053)
-		for sign_ in [-.76,.76]:
-			var a=prev+left*sign_
-			var b=next+right*sign_
-			plank(a,b,.117,.046,bolt,.051)
-			plank(a,b,.074,.025,crown,.083)
+		var right=crossfall(g,next,s)
+		var q=(prev+next)*.5
+		var station=absf(q.x-terminal.A.x)<.5 and absf(q.z-terminal.A.z)<1.785
+		var across=station or Land.road_sample(Rail.mark(q)).x<=5.88
+		stock.add(boards if across else sleepers,prev-origin,next-origin,left,right)
 		prev=next;left=right
-	for i in ceili((end-start)/GAP-.00001):
-		var s=start+(i+.5)*GAP
-		if s>=end:break
-		var q=ground(g,Rail.at(s))
-		var b=side(s)
-		var across=Land.road_sample(Rail.mark(q)).x<=5.88
-		if across:
-			for k in [-1.225,.0,1.225]:
-				p.box(q+b*k+Y*.035-origin,Vector3(.634,.084,1.3 if k==.0 else .766),bark,"",atan2(b.x,b.z))
-		else:
-			p.box(q+Y*.014-origin,Vector3(.227,.049,2.68),creosote,"",atan2(b.x,b.z))
-			if i%2==1:
-				for j in [-.76,.76]:p.box(q+b*j+Y*.041-origin,Vector3(.185,.026,.28),bolt,"",atan2(b.x,b.z))
+	stock.mount(p,sleepers,stock.Bay.NORMAL)
+	stock.mount(p,boards,stock.Bay.DECK)
 
 func mast(g,s):
 	var center=ground(g,Rail.at(s))

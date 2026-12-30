@@ -15,7 +15,7 @@ var maps={}
 
 func bind(book,mat,file):
 	for kind in ["catchment"]+ROOTS[file]:
-		if not maps.has(kind) and kind=="gneiss":
+		if not maps.has(kind) and kind in ["gneiss","scree","powder"]:
 			book.load_pair(kind)
 			maps[kind]=book.pigments[kind]
 			maps[kind+"_nr"]=book.grain[kind]

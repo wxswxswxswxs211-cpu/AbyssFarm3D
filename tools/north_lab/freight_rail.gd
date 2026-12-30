@@ -19,6 +19,7 @@ var batches={}
 static func build(z):
 	var yard=new()
 	yard.zone=z
+	z.rails.prepare(z.materials)
 	for at in TRACKS:
 		yard._roadbed(at)
 		yard._wires(at, -1 if at<180 else 1)
@@ -74,18 +75,11 @@ func _tie(a,b,size,col):
 	_steel((a+b)*.5,size,size,delta.length(),col,Basis.looking_at(delta,up))
 
 func _roadbed(at):
-	# The ties and crossing boards are nearly flush with the snow.
-	_put("concrete",Vector3(0,-.04,at),Vector3(156,.094,3.56),"706a61")
-	for i in range(-117,118):
-		var x=i*.64
-		if absf(x)<5.5:continue
-		_put("wood",Vector3(x,.014,at),Vector3(.227,.047,2.68),"443a33" if i%3 else "594939")
-	for side in [-1,1]:
-		_steel(Vector3(0,.052,at+side*.76),156,.043,.117,RUST)
-		_steel(Vector3(0,.083,at+side*.76),156,.025,.071,"aba190")
-		_put("wood",Vector3(0,.024,at+side*1.293),Vector3(10.5,.09,.793),"7d6b58")
-	for i in 5:
-		_put("wood",Vector3(0,.03,at+.26*(i-2)),Vector3(10.5,.095,.247),"746453")
+	var rack=Node3D.new()
+	rack.name="Arrival" if at<180. else "Parcels"
+	zone.add_child(rack)
+	rack.position=Vector3(0.,0.,at)
+	zone.rails.straight(rack,Vector3.LEFT*78.,Vector3.RIGHT*78.,5.27,552.)
 
 func _wires(at,side):
 	var top=Vector3(0,7.35,at)

@@ -342,10 +342,7 @@ func platform():
 			p.tube(Vector3(4.891,.506,z),.269,.813,teal,true)
 			p.tube(Vector3(4.891,.934,z),.298,.091,steel)
 			p.tube(Vector3(4.891,.986,z),.244,.029,ink)
-	for i in range(-5,6):
-		var z=i*.321
-		box(.0,.041,z,1.299,.09,.31,bark)
-		for j in [-1.,1.]:box(1.443*j,.048,z,1.177,.091,.309,bark)
+	# The continuous running line owns the timber deck and flange gaps.
 	for x in [4.316,9.114]:
 		for z in [-27.,-19.5,-12.,-4.5,4.5,12.,19.5,27.]:
 			box(x,1.947,z,.164,3.741,.165,teal,"metal")

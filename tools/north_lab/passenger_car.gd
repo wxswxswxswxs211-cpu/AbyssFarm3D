@@ -46,31 +46,34 @@ func yard():
 	# in a painted buffer beyond the shunter.
 	for side in [-1,1]:
 		var a=O+X*.76*side
-		p.box(a+Y*.052,Vector3(.117,.043,72.),iron)
-		p.box(a+Y*.083,Vector3(.071,.025,72.),grey)
 		p.strut(a+Z*32.38+Y*.02,a+Z*33.91+Y*1.16,.156,iron)
 		p.strut(a+Z*34.77+Y*.02,a+Z*33.91+Y*1.16,.156,iron)
 		p.tube(a+Z*33.718+Y*1.038,.31,.261,dark,false,Z)
 	p.box(O+Y*1.065+Z*33.91,Vector3(3.312,.372,.254),seam,"metal")
 	for i in range(-3,4):p.box(O+Vector3(.485*i,1.065,33.76),Vector3(.224,.321,.081),trim)
-	box(O.x,-.04,0.,3.56,.101,72.,slab)
-	for i in 112:
-		box(O.x,.015,-35.68+i*.64,2.68,.047,.227,old)
+	var track=p.zone.rails
+	var rack=Node3D.new()
+	rack.name="CoachRoad"
+	p.add_child(rack)
+	track.straight(rack,O-Z*36.,O+Z*36.,0.)
+	var rows=[]
+	var points=[]
+	var n=89
 	var last=O-Z*36.
-	for j in range(1,19):
-		var f=j/18.
+	var across=X
+	for j in range(1,n+1):
+		var f=float(j)/n
 		var t=smoothstep(.0,1.,f)
 		var next=O-Z*(36.+f*56.)-X*O.x*t
 		next.y=preload("res://coast_plan.gd").height(next.x+4350.,1664.+next.z)+15.8
-		var basis=Basis.looking_at(next-last)
-		for k in [-1.,1.]:
-			var a=last+X*k*.76
-			var b=next+X*k*.76
-			p.strut(a+Y*.061,b+Y*.061,.081,iron)
-		if t<.805:
-			for step in 5:
-				p.bucket(old).append(Transform3D(basis.scaled_local(Vector3(2.68,.047,.214)),last.lerp(next,step*.2)+Y*.014))
-		last=next
+		var normal=Vector3(56.,0.,-6.*O.x*f*(1.-f)).normalized()
+		# Stop the tongue against the main rail instead of overlaying
+		# identical steel at the toe. Leave sleepers to the through line.
+		if absf(next.x)<.044:break
+		track.add(rows if absf(next.x)>2.7 else points,last,next,across,normal)
+		last=next;across=normal
+	track.mount(rack,rows,track.Bay.SIDING)
+	track.mount(rack,points,track.Bay.POINTS)
 
 func bogie(at):
 	p.box(at+Y*.813,Vector3(2.42,.264,2.866),frame)

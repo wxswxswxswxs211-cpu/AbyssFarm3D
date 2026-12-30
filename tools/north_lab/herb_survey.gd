@@ -95,6 +95,8 @@ static func excluded(world:Vector2)->bool:
 		if Land.FLOW.RIDGE.SHELF.has_point(a) or Land.FLOW.RIDGE.path(a).x<1.28:return true
 	if Ridge.AREA.has_point(world) and Ridge.clearance(world):return true
 	if Land.road_sample(world).x<5.97:return true
+	# Leave room for the wind bend of the tallest seed heads on the toe.
+	if Land.RAIL.locate(world).x<2.396:return true
 	for plot in Land.plots.get(Land.cell_at(world.x,world.y),[]):
 		var edge=(world-plot[0]).abs()-plot[1]
 		if maxf(edge.x,edge.y)<2.4:return true

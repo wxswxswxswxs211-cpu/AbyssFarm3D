@@ -5,6 +5,7 @@ var parked_cars
 var surfaces={}
 var soil:MeshInstance3D
 var weather_meshes={}
+var rails=preload("res://track_bed.gd").new()
 var woods=preload("res://grove_forms.gd").new()
 var hinge:StaticBody3D
 var loft=preload("res://watch_floor.gd").new()
@@ -271,6 +272,7 @@ func daylight(dark:bool):
 	shift.set_time(shift.NIGHT if dark else shift.START)
 	paint_sky()
 func paint_sky():
+	rails.weather(shift)
 	shift.last_paint=shift.minute
 	var d=shift.daylight
 	var cover=shift.overcast
