@@ -48,3 +48,4 @@ func build(z):
 	preload("res://stores.gd").clothes(z)
 	preload("res://field_shoes.gd").make(z)
 	preload("res://uniforms.gd").new().prepare_batch(z,cloth)
+	preload("res://riding_fold.gd").new().riders(z,cloth)

@@ -310,6 +310,7 @@ func insulation()->float:
 			"top":rating=.41 if g.WORLD[id][1]=="fold_green" else .19 if id.begins_with("cloth") or id in g.encounter.remains.wardrobe.catalog else .07
 			"legs":rating=.29 if id=="winter_pants" else .18 if id in g.encounter.remains.wardrobe.catalog else .06
 			_:continue
+		if id in g.riding.stock:rating=g.riding.spec(id)[4]
 		if id in g.outfitter.stock:rating=g.outfitter.GUARDS[g.outfitter.stock[id]][4]
 		score+=rating*g.upkeep.thermal(id)*(1.-.8*clampf(float(wet[id])*.01,0.,1.))
 	return score
@@ -388,7 +389,9 @@ func tick(dt):
 	for id in wet:
 		var worn=g.slots[id] in WORN
 		if not worn and g.active!=id:continue
-		if outdoors:wet[id]=minf(100,wet[id]+dt*(.63 if snowy else 2.6))
+		if outdoors:
+			var rate=g.riding.spec(id)[6] if id in g.riding.stock else 1.
+			wet[id]=minf(100,wet[id]+dt*(.63 if snowy else 2.6)*rate)
 		elif worn and temperature>37.65 and home[id]=="top":wet[id]=minf(100.,wet[id]+dt*.32)
 		if worn and home[id]=="feet" and g.motor.seat<0 and g.pawn.is_on_floor() and distance<1.:
 			var powder=g.region.powder(g)
@@ -507,35 +510,40 @@ func attach():
 		back.append(prop)
 func coat_worn():
 	var top=equipped("top")
-	return top!="" and g.WORLD[top][1]=="fold_green"
+	return top in g.riding.stock or (top!="" and g.WORLD[top][1]=="fold_green")
 func long_pants():
 	var id=equipped("legs")
-	return id=="winter_pants" or id in g.encounter.remains.wardrobe.catalog
+	return id=="winter_pants" or id in g.riding.stock or id in g.encounter.remains.wardrobe.catalog
 func protective_hands(id):
-	if id=="glove":return true
+	if id=="glove" or g.riding.kind(id)==8:return true
 	var row=g.encounter.remains.wardrobe.catalog.get(id)
 	return row!=null and row.slot=="hands"
 func hand_dye(id):
+	if g.riding.kind(id)==8:return g.riding.spec(id)[5]
 	if id=="glove":return "402f26"
 	if not protective_hands(id):return "d2c6a6"
 	return "443e2c" if g.encounter.remains.wardrobe.catalog[id].job==8 else "292a29"
 func coat_color():
 	var id=equipped("top")
+	if id in g.riding.stock:return Color(g.riding.spec(id)[5]).darkened(.125*stage(id))
 	var row=g.encounter.remains.wardrobe.catalog.get(id)
 	return (row.dye if row else Color("44664c")).darkened(.125*stage(id))
 func trouser_color():
 	var id=equipped("legs")
+	if id in g.riding.stock:return Color(g.riding.spec(id)[5]).darkened(.125*stage(id))
 	var row=g.encounter.remains.wardrobe.catalog.get(id)
 	var tone=Color("283541") if row and row.job==2 else row.dye if row and row.job in [1,7] else Color("39423e")
 	return tone.darkened(.125*stage(id))
 func garments():
 	WARDROBE.sync(g)
+	g.riding.sync(g)
 	var shirt=equipped("top")
 	var pants=equipped("legs")
 	var feet=equipped("feet")
 	show_shoes(feet)
 	var hands=equipped("hands")
 	var c=g.looks.TOP[int(g.looks.profile().shirt)] if shirt=="shirt" else "b9afa2" if not shirt else ["395678","44664c","9b4532"][int(shirt.right(1))%3]
+	if shirt in g.riding.stock:c=g.riding.spec(shirt)[5]
 	if shirt in g.encounter.remains.wardrobe.catalog:c=g.encounter.remains.wardrobe.catalog[shirt].dye.to_html(false)
 	var colors={"Shirt":[c,shirt],"Jacket":[c,shirt],"Shorts":[g.looks.BOTTOM[int(g.looks.profile().shirt)] if pants else "54565c",pants]}
 	# The thigh and calf use the same lined material in dress_limbs().

@@ -7,6 +7,7 @@ const START=Vector3(2.045,.04,9.19)
 const GLOVE="glove"
 const MASK="mask"
 const BINS=["p0","p1","p2","p3","p4","p5","p6","p7","p8","p9","p10","p11","p12","p13","p14","p15","p16","p17","p18","p19","p20","p21","p22","p23"]
+var riding=preload("res://riding_kit.gd").new()
 var outfitter=preload("res://outfitter.gd").new()
 var supplies=preload("res://polar_stock.gd").new()
 var cooler=preload("res://cooler.gd").new()
@@ -218,6 +219,7 @@ func _ready():
 	signs.setup(self)
 	supplies.setup(self)
 	outfitter.setup(self)
+	riding.setup(self)
 	motor.setup(self)
 	encounter.remains.stock(self)
 	upkeep.setup(self)
@@ -264,6 +266,7 @@ func item(id,parent,p,h):
 func item_body(id,parent,p,h):
 	var closet=encounter.remains.wardrobe
 	if id in closet.catalog and (closet.catalog[id].unit or closet.catalog[id].avenue>=0):return closet.object(id,parent,p,h)
+	if id in riding.stock:return riding.model(self,id,parent,p,h)
 	if id in outfitter.stock:return outfitter.model(self,id,parent,p,h)
 	if id in upkeep.kits.items:return upkeep.kits.model(self,id,parent,p,h)
 	if id in supplies.stock:return supplies.model(self,id,parent,p,h)
@@ -1411,6 +1414,7 @@ func store_game(file_path=""):
 	d.polar=supplies.record()
 	d.guard=outfitter.record()
 	d.symptoms=signs.illness.record()
+	d.roadwear=1
 	d.upkeep=upkeep.record()
 	d.wayside=preload("res://wayside.gd").POSTS.size()
 	d.quiet=guns.quiet.record()

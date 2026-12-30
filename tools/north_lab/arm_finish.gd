@@ -37,6 +37,7 @@ float trace_arm(float x,float radius,float aa){
 	return 1.-smoothstep(max(0.,radius-aa),radius+aa,abs(x));
 }
 
+"""+preload("res://riding_fabric.gd").ARM+"""
 vec3 dermis(vec3 c,vec3 limb,float aa){
 	vec3 mm=limb*1000.;
 	float span=mm.z;

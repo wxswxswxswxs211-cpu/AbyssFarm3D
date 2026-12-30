@@ -133,9 +133,10 @@ func prepare(g,display,fp,shoulder,box,transient):
 	lift=0.
 	if pair:
 		if key in TURN:rotation=Basis(UP,PI*.5)
+		var riding=key in preload("res://riding_kit.gd").KEY
 		var protection=key in preload("res://guard_shelf.gd").KEY
 		var vest=key in preload("res://guard_vest.gd").MODELS
-		if protection or key in preload("res://tailor_mesh.gd").STOCK:rotation=Basis(UP,PI)
+		if protection or riding or key in preload("res://tailor_mesh.gd").STOCK:rotation=Basis(UP,PI)
 		if key=="logpiece":rotation=Basis(FORWARD,-PI*.5)
 		size=(rotation*size).abs()
 		var half=clampf(size.x*.5,.066,.237)-float(CRADLE_INSET.get(key,.0))
@@ -152,19 +153,21 @@ func prepare(g,display,fp,shoulder,box,transient):
 		centre=shoulder+Vector3(.0,-.077 if fp else -.171,.387+minf(.096,footing*.53))
 		centre.y-=size.y*(.41 if fp else .21)
 		if low==2:centre.y=maxf(centre.y,.05+.5*size.y)
-		var pitch=-.54 if key=="chart" else -.325 if key.begins_with("fold_") else .296 if key in ["GasMask","watchcap","ruck"] else -.08 if key in ["boots","sneakers","wraps","mitts"] else 0.
+		var pitch=-.54 if key=="chart" else -.325 if riding or key.begins_with("fold_") else .296 if key in ["GasMask","watchcap","ruck"] else -.08 if key in ["boots","sneakers","wraps","mitts"] else 0.
 		if protection:
 			pitch=.232 if vest else .281
 			if fp:centre+=Vector3(.0,-.052 if vest else .014,.044)
 		pitch-=look*(.33 if size.y<.18 else .151)
-		var frame=Basis(RIGHT,pitch)*Basis(UP,roll*.62)
+		# Keep wide rigid objects outside the forearm through peak rotation.
+		# One smooth arc is shared by the camera and both mirrored arms.
+		var swivel=.285*look+.436*roll if protection else roll*.62
+		var frame=Basis(RIGHT,pitch)*Basis(UP,swivel)
 		centre+=Vector3(.0,.048,.024)*look
-		if fp and key in preload("res://tailor_mesh.gd").STOCK:
+		if fp and (riding or key in preload("res://tailor_mesh.gd").STOCK):
 			centre.y+=look*(.114 if key=="ruck" else .063 if size.y>.13 else .036)
 		if key=="logpiece":frame=frame*Basis(UP,.309*look)
 		if protection:
 			if fp:centre.y+=look*(.061 if vest else .091)
-			frame=frame*Basis(UP,.365*look)
 		rotation=frame*rotation
 		var rest=Vector3(half-.001,-size.y*.144,-maxf(0.,footing-.028))
 		# The mask has a narrow filter below the face seal. Cup the
@@ -305,12 +308,7 @@ func prepare(g,display,fp,shoulder,box,transient):
 			elif key=="Flashlight":along=-rotation.y
 			elif key=="gauze" or spine:along=rotation.z
 			centre+=Vector3(.064,.044,.023)*look
-		if key in ["sewing_case","cleaning_case"]:
-			# Present the working face. Turning the case puts the wrist
-			# between the player and the case, clear of its lower edge.
-			rotation=rotation*Basis(UP,PI)
-			along=rotation.y
-		elif key.begins_with("nw_"):
+		if key.begins_with("nw_"):
 			# Face printing toward the player. The needle turns in its own
 			# pivot plane, independent from the animation of the wrist.
 			var small=key in ["nw_meter","nw_compass","nw_char","nw_pad","nw_iodine","nw_vita","nw_tabs","nw_boost"]
@@ -342,6 +340,13 @@ func prepare(g,display,fp,shoulder,box,transient):
 					depth=.082
 			rotation=rotation*Basis(UP,PI)
 			along=rotation.y
+		elif key in ["sewing_case","cleaning_case"]:
+			# Show the tools and thread, keeping the hinge below the item.
+			rotation=rotation*Basis(UP,PI)
+			along=rotation.y
+			if fp:
+				centre+=Vector3(.021,-.013,-.021)
+				centre+=Vector3(-.015,-.019,-.096)*look
 		if is_tin and not is_open:
 			plane.y-=.011
 			depth+=.0045
@@ -390,6 +395,39 @@ func serve(rig,sk,pose,shoulder,key,centre):
 	rig.last_left=sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
 	return nudge
 
+func hold_folded(rig,sk,pose,centre,size,thin):
+	# Express the two grips in the same horizontal frame as the
+	# parcel. Mirroring operates on the completed pose, as with tools.
+	var sideways=-pose.basis.x
+	var up=pose.basis.y
+	var forward=-pose.basis.z
+	# The same wrist-space sections drive the player's skin in all
+	# three views. Extend the fingers under the load, arc the thumb
+	# round the near corner and keep the distal joints slightly bent.
+	var brace=[Vector3(17.,5.,74.),Vector3(81.,62.,17.) if thin else Vector3(99.,79.,39.),Vector3(9.,4.,-1.),
+		Vector3(3.,6.,3.),Vector3(4.,4.,3.),Vector3(6.,5.,2.),Vector3(9.,6.,4.)]
+	for hand in [-1,1]:rig.digits.select(hand,brace)
+	# A single fold of leather flattens more readily than the padded
+	# knee or shoulder. Ease the wrists in on the narrower section.
+	var padding=smoothstep(.086,.103,size.y)
+	var under=centre-up*(size.y*.464+(.0205 if thin else lerpf(.017,.0205,padding)))-forward*(size.z*(.207 if thin else .262))
+	var reach=size.x*.5+(.040 if thin else lerpf(.044,.049,padding))
+	var a=under-sideways*reach
+	var b=under+sideways*reach
+	var shift=Vector3.ZERO
+	for i in 3:
+		shift+=rig.reach_shift(sk,-1,a+shift)
+		shift+=rig.reach_shift(sk,1,b+shift)
+	a+=shift
+	b+=shift
+	rig.primary_error=rig.wrist(sk,-1,a).origin.distance_to(a)
+	rig.support_error=rig.wrist(sk,1,b).origin.distance_to(b)
+	Cradle.orient(sk,-1,Cradle.aim_axes(forward,sideways))
+	Cradle.orient(sk,1,Cradle.aim_axes(forward,-sideways))
+	rig.last_right=a+sideways*.069
+	rig.last_left=b-sideways*.069
+	return shift
+
 func solve(rig,sk,prop,transient):
 	if not prop.has_meta("hand_box"):return
 	var fp=rig.first_person
@@ -400,8 +438,9 @@ func solve(rig,sk,prop,transient):
 	if not rig.display and not transient and g.toss.bearing():centre+=g.toss.gesture()*(.61 if pair else 1.)
 	var id=g.carry if transient else g.active
 	var key=g.WORLD[id][1]
-	if key in Cradle.TYPE:
-		var delta=serve(rig,sk,pose,shoulder,key,centre)
+	var folded=key in preload("res://riding_kit.gd").KEY
+	if key in Cradle.TYPE or folded:
+		var delta=hold_folded(rig,sk,pose,centre,prop.get_meta("hand_box").size,g.WORLD[id][3]<.08) if folded else serve(rig,sk,pose,shoulder,key,centre)
 		rig.last_model=Transform3D(pose.basis,centre+delta-pose.basis*anchor)
 		reach_error=rig.primary_error
 		var grip=sk.get_bone_global_pose(sk.find_bone("hand_r"))

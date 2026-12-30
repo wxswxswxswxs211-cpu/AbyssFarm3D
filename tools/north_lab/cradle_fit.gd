@@ -27,9 +27,11 @@ static func seat(key,plane,size,box):
 	# The grip point stays inside the label edge during a read or sip.
 	match key:
 		"sewing_case","cleaning_case":
-			# Pinch the far lip instead of closing the palm through the tools.
+			# Grip the end of the open case between thumb and index finger.
+			# The palm datum sits behind the hinge so the tray clears the
+			# turning cuff even when crouched or inspecting it close up.
 			plane.x=box.end.x-.007
-			plane.y=box.position.y+size.y*.239
+			plane.y=box.position.y-.018
 		"nw_compass":plane.x=box.end.x-.0035;plane.y=box.position.y+size.y*.225
 		"nw_char","nw_tabs","nw_pad":
 			plane.x=box.end.x-.011

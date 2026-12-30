@@ -82,6 +82,9 @@ func run(suite):
 		old.items.erase(id);old.scene.drops.erase(id);old.opened.erase(id)
 	# A genuine ten-stove save predates the 27 instrument/aid items.
 	# Do not loosen the 126-item discriminator in the production loader.
+	old.erase("roadwear")
+	for id in g.riding.stock:
+		old.items.erase(id);old.scene.drops.erase(id);old.clothes.wet.erase(id)
 	old.erase("guard")
 	for id in g.outfitter.stock:
 		old.items.erase(id);old.scene.drops.erase(id);old.clothes.wet.erase(id)

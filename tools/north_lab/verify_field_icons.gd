@@ -6,6 +6,7 @@ const Tailor=preload("res://tailor_mesh.gd")
 func _initialize():call_deferred("bake")
 
 func pose(key):
+	if key.begins_with("nr_"):return Vector3(1.047,-.179,-.131)
 	if key.begins_with("fold_") or key in ["mitts","mitt_linen"]:return Vector3(1.034,-.211,-.137)
 	if key in ["boots","sneakers","wraps"]:return Vector3(.49,.61,-.135)
 	if key in Tailor.STOCK:return Vector3(.17,.324,-.024)
@@ -25,7 +26,8 @@ func bake():
 	var z=preload("res://district.gd").new()
 	root.add_child(z)
 	var starter=OS.get_cmdline_user_args().has("--starter")
-	var kit=Tailor if starter or OS.get_cmdline_user_args().has("--sewn") else Set
+	var riders=OS.get_cmdline_user_args().has("--riders")
+	var kit=Tailor if riders or starter or OS.get_cmdline_user_args().has("--sewn") else Set
 	kit.new().build(z)
 	var view=SubViewport.new()
 	view.size=Vector2i(416,416)
@@ -50,6 +52,7 @@ func bake():
 	view.add_child(stage)
 	var n=0
 	var items=Tailor.GOODS if kit==Tailor else Set.STOCK
+	if riders:items=preload("res://riding_kit.gd").KEY
 	var plate=Image.create_empty(432,576,false,Image.FORMAT_RGBA8) if starter else null
 	var who=preload("res://survivor.gd").new() if starter else null
 	if starter:

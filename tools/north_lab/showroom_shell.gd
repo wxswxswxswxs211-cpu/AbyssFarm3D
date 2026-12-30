@@ -46,6 +46,7 @@ func install(g,parent,manager,origin,n):
 	masthead()
 	for i in 4:stand(X[i],i)
 	sales_desk()
+	if moto:riding_island()
 	back_wall()
 	p.finish()
 
@@ -260,6 +261,44 @@ func parts_wall(x):
 			wheel.position=Vector3(at,1.228+j*.794,-9.946)
 			wheel.visibility_range_end=58.
 			if moto:wheel.scale=Vector3(.986,.986,.64)
+
+func riding_island():
+	# Leave the centre aisle and the wheel display accessible from both ends.
+	var x=-8.826
+	var d=-7.156
+	box(x,.079,d,3.943,.158,.792,ink)
+	box(x,.429,d,4.04,.589,.921,wood,"wood")
+	box(x,.73,d,4.06,.059,.955,rubber)
+	box(x,.804,d,4.225,.10,1.041,cream,"wood")
+	for s in [-1.,1.]:
+		box(x,.475,d+s*.473,3.94,.43,.034,pitch)
+		box(x,.299,d+s*.496,3.94,.022,.018,brass)
+		p.sign_text("ЭКИПИРОВКА",Vector3(x,.496,d+s*.497),.21,"ede3cd",0. if s>0 else PI)
+		for ix in [-1.,1.]:
+			box(x+ix*1.536,.503,d+s*.493,.671,.044,.019,zinc)
+	# A suspended two-piece light over the island. Its short local falloff
+	# keeps the street dark and does not depend on exterior lighting.
+	var felt=z.coating("8f8c82","perforated")
+	var card_frame=Basis(Vector3.RIGHT,-.913)
+	var names=["КОСУХА","КОЖА","ТРЕК","ЭНДУРО","ПЕРЧАТКИ"]
+	for s in [-1.,1.]:
+		box(x+s*1.453,4.028,d-.733,.074,.056,1.557,iron)
+		box(x+s*1.453,3.41,d,.017,1.224,.017,ink)
+	box(x,2.782,d,3.637,.078,.264,iron)
+	for s in [-1.,1.]:
+		box(x+s*.918,2.735,d,1.751,.018,.208,glow)
+		p.lamp(Vector3(x+s*.918,2.524,d+.038),"fff2db",2.958,1.693,.76)
+	for i in 5:
+		var at=x+(i-2)*.772
+		box(at,.855,d,.654,.002,.609,felt)
+		for s in [-1.,1.]:
+			box(at,.856,d+s*.306,.656,.004,.009,pitch)
+		box(at,.864,d+.416,.251,.017,.102,ink)
+		var c=Vector3(at,.889,d+.408)
+		p.bucket(iron).append(Transform3D(card_frame.scaled_local(Vector3(.256,.067,.012)),c))
+		p.bucket(cream).append(Transform3D(card_frame.scaled_local(Vector3(.245,.058,.002)),c+card_frame.z*.0067))
+		p.sign_text(names[i],c+card_frame.z*.0089,.027,"47231b")
+		p.get_child(-1).basis=card_frame
 
 func waiting_area(x,dir):
 	p.prop("couch_green",Vector3(x,.0,-9.854),.929,.0,true)

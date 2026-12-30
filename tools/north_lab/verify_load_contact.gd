@@ -162,6 +162,12 @@ func fabrics():
 
 func run():
 	var options=OS.get_cmdline_user_args()
+	# Sample the turn into the inspection pose as well as the plateau.
+	# A helmet peak may miss the arm at rest and catch it mid-rotation.
+	var picks=[]
+	if options.has("--rider-sweep"):
+		picks=preload("res://guard_shelf.gd").KEY+preload("res://riding_kit.gd").KEY+preload("res://needle_cases.gd").KEY
+	var phases=[.29,.47,.68] if picks.is_empty() else [.04,.12,.19,.24,.27,.29,.33,.39,.47,.58,.68,.76,.84,.91,.97]
 	if not options.has("--range") or FileAccess.file_exists("user://tishina_auto.json"):
 		quit(2);return
 	directions()
@@ -191,6 +197,7 @@ func run():
 		var count=0
 		for id in g.WORLD:
 			var key=g.WORLD[id][1]
+			if not picks.is_empty() and key not in picks:continue
 			if known.has(key) or g.guns.is_gun(id):continue
 			known[key]=id
 			if gender and id!="glove":g.slots.glove="hands"
@@ -212,7 +219,7 @@ func run():
 			g.preview(id)
 			t.check(g.held!=null and g.lock=="present","preview "+id)
 			if g.held:
-				for step in [.29,.47,.68]:
+				for step in phases:
 					g.elapsed=g.anim.get_animation("present").length*step
 					await sample()
 					inspect_surface(id,"look %.2f"%step)
@@ -232,7 +239,8 @@ func run():
 					g.wild.color_fruit(id)
 					await hold(id)
 					inspect_surface(id,"age "+str(age))
-		t.check(count>=57,"ordinary shapes "+str(count))
+		if picks.is_empty():t.check(count>=57,"ordinary shapes "+str(count))
+		else:t.check(count==picks.size(),"full inspection set "+str(count))
 	print("Closest wrist ",arm_id," ",closest_arm," deepest ",finger_id," ",deepest," gap ",air_id," ",largest_gap)
 	print("RESULT ",t.count," checks, ",t.errors," failures")
 	await t.finish()

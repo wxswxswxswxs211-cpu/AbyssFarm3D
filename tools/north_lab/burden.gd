@@ -79,6 +79,7 @@ func weigh(g,id):
 		var row=g.encounter.remains.wardrobe.catalog[id]
 		var absorb=.142 if row.slot=="vest" else .063 if row.slot=="head" else .275
 		return row.weight*(1.+absorb*g.kit.wet.get(id,.0)*.01)
+	if id in g.riding.stock:return g.riding.mass(g,id)
 	if id in g.outfitter.stock:return g.outfitter.mass(g,id)
 	if id in g.upkeep.kits.items:return .63 if g.upkeep.kits.compatible(id,true) else .154
 	if id in g.supplies.stock:return g.supplies.mass(g,id)

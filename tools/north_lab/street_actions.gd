@@ -301,7 +301,8 @@ func valid(d):
 	if not preload("res://wayside.gd").adapt(d):return false
 	if not g.guns.rack.adapt(d):return false
 	if not g.guns.line.adapt(d) or not g.guns.quiet.adapt(g,d):return false
-	if not g.cooler.adapt(d) or not g.supplies.adapt(g,d) or not g.outfitter.adapt(g,d) or not g.placing.placed.valid(g,d):return false
+	if not g.cooler.adapt(d) or not g.supplies.adapt(g,d) or not g.outfitter.adapt(g,d):return false
+	if not g.riding.adapt(g,d) or not g.placing.placed.valid(g,d):return false
 	# Prior versions didn't contain the nine new items. Only patch the parsed copy.
 	if not d.has("street"):
 		for id in cabin_loot:

@@ -135,6 +135,10 @@ func setup(game):
 			}else if(limb_kind==2){
 				ALBEDO=work_cuff(ALBEDO,limb,aa);
 				if(duty==8)ALBEDO=forest_print(limb,hue,0.)*.85;
+				if(road_cut>0){
+					vec3 cloth_arm=hand_plane(vec3(abs(UV2.x),UV2.y,rest.z));
+					road_cuff(base.rgb,cloth_arm,aa,VERTEX,NORMAL,ALBEDO,ROUGHNESS,SPECULAR);
+				}
 			}else{
 				ALBEDO=handwear(base.rgb,limb,aa,limb_kind==4);
 				// Use material coordinates in the closed hand's bind
@@ -158,6 +162,7 @@ func setup(game):
 					dorsal_plane(pattern,UV,soften,ALBEDO,ROUGHNESS,SPECULAR,AO);
 				}else{
 					riding_glove(pattern,UV,soften,ALBEDO,ROUGHNESS,AO);
+					if(road_mitts && limb_kind==3){ALBEDO=road_grip(ALBEDO,pattern,soften);ROUGHNESS=.513;}
 				}
 			}
 		}
@@ -269,7 +274,8 @@ func paint(mesh,i,base,skin_only=false,winter_piece=0):
 	sh.set_shader_parameter("alpha_cut",base.transparency!=0)
 	var pigment=base.albedo_color
 	if not skin_only and part in ["Shirt","Jacket","Forearm","Shorts","Shin"]:
-		if g.kit.equipped("legs" if part in ["Shorts","Shin"] else "top") not in g.encounter.remains.wardrobe.catalog:
+		var worn_id=g.kit.equipped("legs" if part in ["Shorts","Shin"] else "top")
+		if worn_id not in g.encounter.remains.wardrobe.catalog and worn_id not in g.riding.stock:
 			pigment=cloth_tint(pigment,part in ["Shorts","Shin"])
 	sh.set_shader_parameter("base",pigment)
 	sh.set_shader_parameter("uniform_skin",skin_only)

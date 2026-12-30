@@ -59,7 +59,13 @@ func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 	if world and item and item.avenue>=0 and item.avenue!=preload("res://fever_mirth.gd").BANDLEADER:skirt=preload("res://city_thread.gd").LOOKS[item.avenue][3]
 	var shirt=g.encounter.remains.wardrobe.catalog.get(g.kit.equipped("top"))
 	var design=preload("res://city_thread.gd").cut(shirt.avenue) if shirt and world else -1
-	var suit_id=Vector4i(int(g.female)+origin*2,int(lined)+2*(skirt+1),int(outer)+2*(design+1),int(world))
+	var cut=g.riding.kind(g.kit.equipped("top")) if world else 0
+	var knee=world and g.riding.kind(g.kit.equipped("legs"))==5
+	# Use separate negative codes for riding silhouettes. Street and
+	# ordinary designs keep their original cache keys.
+	var bottom=-1 if knee else int(lined)+2*(skirt+1)
+	var blouson=-cut if cut else int(outer)+2*(design+1)
+	var suit_id=Vector4i(int(g.female)+origin*2,bottom,blouson,int(world))
 	if not patterns.has(src):patterns[src]={}
 	if patterns[src].has(suit_id):return patterns[src][suit_id]
 	var copy=ArrayMesh.new()
@@ -81,7 +87,7 @@ func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 			preload("res://city_thread.gd").mount_lower(copy,j,mat,panels.parts["citylegs"+str(skirt)+"0"])
 			continue
 		if world and part in Apparel.CUTS:
-			Apparel.mount(copy,j,mat,g.female,outer,lined,design)
+			Apparel.mount(copy,j,mat,g.female,outer,lined,design,cut if part=="Shirt" else 5 if knee and part=="Shorts" else 0)
 			continue
 		if part=="Forearm":
 			Body.refine(a,shapes,part)
@@ -90,7 +96,7 @@ func workwear(src:ArrayMesh,summer:int,world:bool)->ArrayMesh:
 		if part in ["Shin","Shoes"]:Body.ankle(a,shapes)
 		if part=="Gloves":Body.join_pad(a,shapes)
 		if part in ["Gloves","Forearm"]:
-			Body.wrist(a,shapes)
+			Body.wrist(a,shapes,not world and part=="Forearm")
 		if summer>=0:
 			var neutral=shapes[summer].duplicate()
 			for channel in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TANGENT]:

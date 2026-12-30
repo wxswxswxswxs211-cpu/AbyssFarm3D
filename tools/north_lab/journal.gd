@@ -594,6 +594,7 @@ func icon_for(id):
 		var r=game.encounter.remains.wardrobe.catalog[id]
 		if r.avenue>=0:return tex(preload("res://street_rack.gd").title(r.avenue,r.slot))
 		return original_card("item_issued_"+r.unit if r.unit else "item_"+("fold_winter" if r.slot=="legs" else r.form))
+	if id in game.riding.stock:return tex("item_"+game.riding.stock[id])
 	if id in game.outfitter.stock:return tex("item_"+game.outfitter.stock[id])
 	if id in game.upkeep.kits.items:return tex("item_"+game.upkeep.kits.items[id])
 	if id in game.supplies.stock:return tex("item_"+game.supplies.stock[id])
@@ -899,6 +900,7 @@ func item_hint(id):
 	if in_car(id):return hint+"\n车格间可拖动交换，双击取回背包。"
 	if game.motor.seat>=0:return hint+"\n拖动整理物品。下车后可使用或查看。"
 	if storage_on:return hint+"\n拖到左侧空格即可存入车内。"
+	if id in game.riding.stock:return hint+"\n"+game.riding.hint(id)
 	if id in game.outfitter.stock or id in game.encounter.remains.wardrobe.shells:return hint+"\n"+game.outfitter.hint(game,id)
 	if game.upkeep.tracked(id) or id in game.upkeep.kits.items:
 		return hint+"\n"+game.upkeep.hint(id)

@@ -108,6 +108,58 @@ void fragment(){
 		rough=.821;
 		sheen=.263;
 		bump*=.76;
+	}else if(catalogue>=10 && catalogue<=17 && f!=1.){
+		// Millimetre space shared by both display windows and inventory.
+		int cut=catalogue-9;
+		float fibre=position_mm.x*3.24+position_mm.z*1.452;
+		float cord=position_mm.x*1.574-position_mm.z*.037;
+		float ret=sin(fibre)*clarity(fibre)*.098;
+		float edge=length(cloth.rg-.5);
+		bool leather=f==33.||((cut==1||cut==6||cut==8)&&f!=32.&&f!=14.);
+		float dark=1.-float(wet_stage)*.109;
+		if(f==31.){
+			float tooth=(position_mm.z-position_mm.x*(cut==1?.61:.0))*2.01;
+			float chain=sin(tooth)*clarity(tooth);
+			col*=.71+chain*.29;
+			col+=sky*(.041+.174*glint);
+			metal=.687;
+			rough=.372;
+			sheen=.518;
+			bump+=vec2(.03,.18*chain);
+		}else if(leather){
+			float worn=clamp(.21+stain*.76+edge*.644,.0,1.);
+			col*=dark*(.88+.405*stain+edge*.16);
+			col+=sky*(.003+.021*rim+.015*glint)*(.45+worn);
+			rough=.342+.186*worn-.034*float(wet_stage);
+			sheen=.382;
+			bump=(cloth.gr-.5)*.226+(chips.rg-.5)*.117;
+		}else{
+			float row=sin(cord)*clarity(cord);
+			if(f==32.||f==14.)ret=row*.24;
+			col*=dark*max(.56,.957+.411*stain+ret+.084*(chips.r-.5));
+			if(cut==7)col+=vec3(.047,.071,.088)*max(.0,.17+stain);
+			rough=(cut==4?.556:.757)+stain*.113-float(wet_stage)*.056;
+			bump+=vec2(ret*.29,ret*.114);
+			sheen=cut==4?.339:.248;
+		}
+		// Friction shines at turns, with quieter, softer cloth across
+		// the middle. The wider creases follow the shoulder return.
+		float s=position_mm.x;
+		float t=position_mm.z;
+		float side=smoothstep(41.,141.,abs(s));
+		float wrinkle=t*.114+abs(s)*.095+float(cut)+.87*sin(.042*s+.023*t);
+		float inside=sin(wrinkle)*side;
+		float pressure=sin(wrinkle*.51+.27*sin(t*.086))*.49+inside*.54;
+		float hem=.5+.5*sin(.176*t+.053*s);
+		float binding=1.-smoothstep(6.,18.,abs(abs(s)+abs(t)*.23-149.));
+		float wearing=clamp(.19*hem+.22*pressure+edge,.0,1.);
+		if(f!=31.){
+			col*=1.+.142*pressure-.288*binding;
+			col+=sky*(.0051+.007*wearing+.009*rim);
+			rough+=.042*pressure-.077*binding;
+			bump+=vec2(.043*pressure,.096*inside);
+		}
+		col*=.689+.311*smoothstep(4.,54.,position_mm.y);
 	}else if(catalogue>=4 && catalogue<=8 && f!=1. && f!=7.){
 		// Low-frequency diagonal compression and angled nap sit beneath the
 		// weave. Filter individual ribs when the yarn becomes sub-pixel.

@@ -184,7 +184,7 @@ static func append_shapes(a:Array,shapes:Array,part:String,female:bool):
 # The outer wrist ring crosses two material islands. Taper both sets of
 # coincident vertices about the radius/ulna axis, conserving their weights
 # and the skinning deltas of every authored pose. Leave the fingertips alone.
-static func wrist(a:Array,shapes:Array):
+static func wrist(a:Array,shapes:Array,near_arm:=false):
 	var hinge=Vector3(.539898,1.118635,-.040203)
 	var axis=Vector3(-.683,.583,-.374).normalized()
 	var up=Vector3(.649,.761,0.).normalized()
@@ -201,8 +201,18 @@ static func wrist(a:Array,shapes:Array):
 		shift.x*=signf(v.x)
 		offsets.append(shift)
 		var normal=(up*d*1.13+side*w).normalized()
+		var weight=.47*t+.20*smoothstep(.024,.079,h)*(1.-smoothstep(.12,.215,h))
+		if near_arm:
+			# The camera mesh has split normals on either side of its old
+			# UV seams. Continue the elliptical cuff towards the elbow using
+			# the rest position shared by both sides. Do not alter the grip.
+			var sleeve=smoothstep(.072,.118,h)*(1.-smoothstep(.23,.305,h))
+			var radial_dir=(up*d*1.14+side*(w+.007)).normalized()
+			var slope=.11*(1.-smoothstep(.157,.229,h))
+			normal=normal.lerp((radial_dir-axis*slope).normalized(),sleeve).normalized()
+			weight=lerpf(weight,.978,sleeve)
 		normal.x*=signf(v.x)
-		radial.append(normal*(.47*t+.20*smoothstep(.024,.079,h)*(1.-smoothstep(.12,.215,h))))
+		radial.append(normal*weight)
 	for surface in [a]+shapes:
 		var points:PackedVector3Array=surface[Mesh.ARRAY_VERTEX].duplicate()
 		var normals:PackedVector3Array=surface[Mesh.ARRAY_NORMAL].duplicate()

@@ -37,8 +37,8 @@ static func bind_actor(body:MeshInstance3D,sk:Skeleton3D,female:bool):
 	sk.reset_bone_poses()
 	body.skin=table.skin
 
-static func mount(out,surface,mat,female,outer,long_legs,design=-1):
-	var cut=pattern(out,mat.resource_name,female,outer,long_legs,design)
+static func mount(out,surface,mat,female,outer,long_legs,design=-1,id=0):
+	var cut=preload("res://riding_pattern.gd").make(out,panels(female),female,id) if id else pattern(out,mat.resource_name,female,outer,long_legs,design)
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,cut[0],cut[1])
 	out.surface_set_material(surface,mat)
 
@@ -81,6 +81,8 @@ static func dress(g,mesh,part,material):
 		material.set_shader_parameter("duty",row.job)
 		material.set_shader_parameter("hue",row.hue)
 		material.set_shader_parameter("long_coat",g.kit.coat_worn())
+	material.set_shader_parameter("road_cut",g.riding.kind(source) if part in ["Shirt","Forearm","Shorts","Shin"] else 0)
+	material.set_shader_parameter("road_mitts",g.riding.kind(g.kit.equipped("hands"))==8)
 	if mesh!=g.skin:return
 	var outer=g.kit.coat_worn()
 	material.set_shader_parameter("outside",outer)
@@ -93,7 +95,7 @@ static func dress(g,mesh,part,material):
 		material.set_shader_parameter("under_legs",g.kit.long_pants())
 		material.set_shader_parameter("skin_dye",Color(g.identity.SKINS[g.identity.style.skin]) if g.identity.fitted else Color.WHITE)
 	if part not in ["Shirt","Shorts"]:return
-	var file="denim" if part=="Shorts" else "outer" if outer else "cotton"
+	var file="denim" if part=="Shorts" else "outer" if outer and source not in g.riding.stock else "cotton"
 	material.set_shader_parameter("mill",cloth(file))
 	material.set_shader_parameter("cut_normal",cloth(file+"_na"))
 	var weave="field_linen" if file=="cotton" else "field_twill"
@@ -145,7 +147,7 @@ float binding(vec3 local,float seam,float px,bool shell,bool top){
 	cord+=edge_fade*(.057*welt-.235*line+.084*sewn(seam-.0019,.00119,px));
 	return cord+.326*light;
 }
-"""
+"""+preload("res://riding_fabric.gd").COAT
 const LIGHT="""
 	if(anatomical==1){
 		vec3 part=hand_plane(rest);
@@ -177,9 +179,17 @@ const LIGHT="""
 		bool shell=anatomical==6;
 		vec2 st=UV;
 		if(anatomical==4)st.y=(st.y*2048.-864.)/1184.;
-		if(anatomical==5)st.y*=2.;
+		if(anatomical==5 || (top&&road_cut>0))st.y*=2.;
 		vec3 n=texture(cut_normal,st).rgb;
 		vec3 pigment=texture(mill,st).rgb;
+		if(top && road_cut>0){
+			// Fade the original short sleeve map out before the new
+			// rings, including interpolated triangles crossing the UV seam.
+			float sleeve=smoothstep(.178,.222,abs(UV2.x));
+			float band=max(sleeve,smoothstep(1.437,1.488,UV2.y));
+			n=mix(n,vec3(.5,.5,.989),band);
+			pigment=mix(pigment,vec3(.31),band);
+		}
 		// Aligned fabric grain with a second, coarser frequency for the
 		// dye. Both use mipmaps and the same unwrap as the normal map.
 		vec2 loom=st*(shell?vec2(7.43,7.43):(top?vec2(5.33,2.665):vec2(6.84,3.91)));
@@ -188,6 +198,13 @@ const LIGHT="""
 		if(top && !shell)nap=pow(max(nap,vec2(.001)),vec2(2.2));
 		vec2 macro=mat2(vec2(.79,.61),vec2(-.61,.79))*loom*.273+vec2(.25,.616);
 		vec3 finish=texture(weft,macro).rgb;
+		if(top && road_cut>0){
+			float ease=smoothstep(.166,.213,abs(UV2.x));
+			vec2 cut_uv=vec2(UV2.x-.17*rest.z,UV2.y+.68*rest.z);
+			fibre=mix(fibre,texture(weft,cut_uv*8.63).rgb,ease);
+			nap=mix(nap,texture(fibre_normal,cut_uv*8.63).rg,ease);
+			finish=mix(finish,texture(weft,cut_uv*1.711).rgb,ease);
+		}
 		float weave=clamp(1.+(fibre.r-.534)*1.18+(finish.r-.534)*.356,.74,1.24);
 		float ao=clamp(n.b,.24,1.)*clamp(.923+.119*(fibre.b-.274),.84,1.);
 		float rough=.83;
@@ -252,9 +269,21 @@ const LIGHT="""
 				ao=1.;
 			}
 		}
+		if(road_cut>0){
+			float hardware=0.;
+			if(top){
+				cloth=road_top(local,base.rgb,pigment,aa,rough,hardware);
+				vec3 ripple=road_relief(local,aa);
+				n.rg+=ripple.rg;
+				cloth*=ripple.b;
+			}
+			else cloth=road_legs(local,base.rgb,pigment,aa,rough,hardware);
+			METALLIC=hardware;
+		}
 		float tape=(anatomical==5 && garment==1 && outfit==4)?road_tape(local):0.;
 		float trim=COLOR.a*.052;
-		float turned_edge=!top&&avenue>=0?1.:binding(local,trim,aa,shell,top);
+		float turned_edge=!top&&avenue>=0?1.:binding(local,trim,aa,shell&&road_cut==0,top);
+		if(top && road_cut>0)turned_edge=mix(turned_edge,1.,smoothstep(.175,.221,abs(local.x)));
 		float water=clamp(cloth_water*(1.+(finish.r-.534)*2.3+.25*(1.-ao)),0.,1.);
 		ALBEDO=cloth*weave*mix(.39,1.,ao)*turned_edge*(1.-water*.092);
 		AO=ao;
@@ -266,6 +295,31 @@ const LIGHT="""
 		vec2 threads=(nap-.5)*(1.-tape*.618)*(shell?.724:(top?.564:.659));
 		NORMAL_MAP=vec3(clamp(n.rg+threads,vec2(.046),vec2(.954)),1.);
 		NORMAL_MAP_DEPTH=shell?1.045:.969;
+		if(road_cut>0 && top && UV.x>1.5){
+			// The upper half of the UV range carries our hardware ID.
+			float crossway=abs(UV.y-.5);
+			float edge=sewn(crossway-.39,.028,.011);
+			float fall=smoothstep(.37,.49,crossway);
+			float glint=cos(UV2.y*1324.)*(1.-smoothstep(.001,.006,aa));
+			vec3 dye=base.rgb*(road_cut==4?1.52:1.08);
+			float backing=.0;
+			if(UV.x>4.5){
+				dye=vec3(.014,.013,.014);
+			}else if(UV.x>3.5){
+				dye=vec3(.011,.0098,.0089);
+				backing=1.-smoothstep(.136,.212,crossway);
+			}else if(UV.x>2.5){
+				dye=vec3(.037,.033,.029);
+				backing=smoothstep(.11,.48,UV.y);
+			}
+			float relief=1.14+.206*cos(crossway*6.8)-.566*fall+.396*edge*(1.+glint*.4);
+			ALBEDO=mix(dye*relief*weave,vec3(.374,.328,.271)*(.91+.094*glint),backing)*(1.-water*.01);
+			METALLIC=.697*backing;
+			SPECULAR=.398+.138*backing;
+			ROUGHNESS=mix(.544-.16*water,.302,backing);
+			NORMAL_MAP=vec3(.5+threads*.31,1.);
+			AO=.973;
+		}
 	}
 """
 

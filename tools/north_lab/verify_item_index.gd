@@ -13,7 +13,7 @@ func run():
 	var register={}
 	var shapes={}
 	var counts={}
-	var goods=[Rack.KEY]+Studio.BENCH+Studio.OUTFIT+Studio.LARDER+Studio.PARTS+preload("res://polar_goods.gd").KEY+preload("res://guard_shelf.gd").KEY+preload("res://needle_cases.gd").KEY
+	var goods=[Rack.KEY]+Studio.BENCH+Studio.OUTFIT+Studio.LARDER+Studio.PARTS+preload("res://polar_goods.gd").KEY+preload("res://guard_shelf.gd").KEY+preload("res://needle_cases.gd").KEY+preload("res://riding_kit.gd").KEY
 	for id in g.WORLD:
 		var info=g.WORLD[id]
 		var key=id if id==preload("res://port_layout.gd").DISPATCH else Studio.Tailor.artwork(id,info[1])
