@@ -8,6 +8,25 @@ static var weave:Shader
 static var silk:Shader
 const DEPTHS=[.00142,.00428]
 static var atlas:Dictionary={}
+static var shadows:Array=[]
+static var masks:Dictionary={}
+
+# The two channels correspond to the short and fully grown guide positions.
+# Only the chosen cut and head frame need texture memory.
+static func shadow_for(cut:int,woman:bool,second:int)->Texture2D:
+	var key=cut*4+int(woman)+2*second
+	if masks.has(key):return masks[key]
+	if not shadows:
+		var packet=JSON.parse_string(FileAccess.get_file_as_string("res://hair_penumbra.json"))
+		assert(packet.width==160 and packet.height==80 and packet.fields.size()==40)
+		shadows=packet.fields
+	var encoded=Marshalls.base64_to_raw(shadows[key])
+	var raw=encoded.decompress(160*80*2,FileAccess.COMPRESSION_DEFLATE)
+	assert(raw.size()==160*80*2)
+	var image=Image.create_from_data(160,80,false,Image.FORMAT_RG8,raw)
+	image.generate_mipmaps()
+	masks[key]=ImageTexture.create_from_image(image)
+	return masks[key]
 
 static func tone(cut:int,dye:int=0)->Color:
 	return Color(PIGMENTS[dye] if dye else SHADES[cut])

@@ -13,12 +13,17 @@ uniform float whiskers=0.;
 uniform vec3 iris_tone : source_color=vec3(0.);
 uniform sampler2D groom_map:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float hair_shadow=0.;
+uniform sampler2D forelock : filter_linear_mipmap,repeat_disable;
+uniform float grow_out=0.;
+uniform bool visor=false;
+uniform float shade_detail=1.;
 uniform sampler2D hair_line : filter_linear,repeat_enable;
 uniform vec3 sideburn : source_color=vec3(.214,.135,.076);
 #endif
 uniform float fever=0.;
 uniform float strain=0.;
 uniform float perspiration=0.;
+uniform float rainfall=0.;
 uniform bool mira;
 uniform bool east=false;
 uniform bool under_hood=false;
@@ -131,9 +136,12 @@ vec3 skin_colour(vec3 base,vec2 at,float front,float neck){
 	// Broad contact from the roots in bind coordinates. Use the actual
 	// fringe length, with the temporal region falling lower on each side.
 	float recess=6.3*smoothstep(1.,29.,at.x)-27.*smoothstep(34.,71.,at.x);
-	float edge=smoothstep(42.+recess-hair_shadow*15.,70.+recess-hair_shadow*5.,at.y);
+	float overhang=visor?0.:hair_shadow;
+	float edge=smoothstep(42.+recess-overhang*15.,70.+recess-overhang*5.,at.y);
 	skin*=1.-.16*smoothstep(39.,68.,at.y)-.167*temple-.2*(rim+tear)*front;
-	skin*=1.-(.152+.207*hair_shadow)*edge*front;
+	// Retain the broad ambient falloff. Calculate the closer penumbra
+	// separately on the actual skull, not on a symmetric face mask.
+	skin*=1.-(.152+.207*overhang)*edge*front*mix(1.,.29,shade_detail);
 	skin*=mix(vec3(1.),vec3(.878,.637,.664),front*(rouge*.201+mouth*(mira?.45:.15)+.25*below));
 	skin=mix(skin,vec3(.509,.25,.156),neck*.93);
 	return skin;
@@ -323,6 +331,19 @@ void fragment(){
 		float contour=textureLod(hair_line,vec2(.5+azimuth/6.2831853,.5),0.).r;
 		float distance_in=contour-acos(clamp(skull.y,-1.,1.));
 		float angle=abs(azimuth);
+		// Skin and hair share a single angular rest frame per model.
+		float phi=acos(clamp(skull.y,-1.,1.));
+		vec2 polar=vec2(.5+azimuth/4.16,(phi-.468)/1.70);
+		vec2 field=texture(forelock,polar).rg;
+		float close_mask=mix(field.r,field.g,grow_out);
+		close_mask*=smoothstep(.343,.512,phi)*(1.-smoothstep(1.929,2.161,phi));
+		close_mask*=1.-smoothstep(1.75,2.057,angle);
+		close_mask*=smoothstep(-13.,23.,y+.58*max(x-36.,0.));
+		close_mask*=1.-.94*lid_margin;
+		float hat_band=smoothstep(7.,35.,y+.21*x)*front;
+		float cast=(visor?.238*hat_band:.273*close_mask)*shade_detail;
+		albedo*=1.-cast*vec3(1.,.947,.878);
+		shine*=1.-cast*.79;
 		float temples=smoothstep(.57,.96,angle)*(1.-smoothstep(1.72,2.18,angle));
 		// Do not colour the helix of the ear as if it were the scalp.
 		float ears=smoothstep(1.22,1.47,angle)*(1.-smoothstep(1.67,1.91,angle));
@@ -364,6 +385,40 @@ void fragment(){
 			albedo*=mix(vec3(1.),vec3(1.135,.799,.836),wind*malar);
 			albedo*=mix(vec3(1.),vec3(.912,.983,1.178),wind*lip);
 			rough=min(.901,rough+.043*wind*malar);
+		}
+		if(rainfall>.002){
+			// Beads gather along a few paths off the temples and nose.
+			// Signed bind coordinates keep them attached during head turns.
+			float windward=clamp(.24+.72*front+.20*ears,0.,1.);
+			float barrier=clamp(.91*lid_margin+.64*lip+.75*nap+.38*neck,.0,.98);
+			float coat=rainfall*windward*(1.-barrier);
+			float slope=.11*sin(.059*y+axis.x*.18)-.24*smoothstep(7.,25.,x)*sign(axis.x);
+			float lane=axis.x+1.49*sin(.042*y+.151*axis.x)+slope*y*.27;
+			float track=.0;
+			float lens=.0;
+			if(gentle>.001){
+				vec2 tile=vec2(lane*.105,(y-2.*sin(lane*.214))*.047)+vec2(.027,.332);
+				vec2 id=floor(tile);
+				vec3 hash=fract(vec3(id.yxy)*vec3(.163,.131,.271));
+				hash+=dot(hash,hash.zyx+24.791);
+				hash=fract((hash.xyz+hash.yxz)*hash.yzx);
+				vec2 d=(fract(tile)-(.2+.6*hash.xy))*vec2(9.52,21.277);
+				float r=.441+.884*hash.z;
+				float feather=.15+.36*pixels;
+				float core=length(d*vec2(1.,.691));
+				float found=gentle*smoothstep(.425,.79,hash.z)*smoothstep(.09,.85,rainfall);
+				lens=found*(1.-smoothstep(r*.47,r+feather,core));
+				track=found*(1.-smoothstep(.09,.27+feather,abs(d.x)))*smoothstep(-.55,.77,d.y)*(1.-smoothstep(.6,r*5.34,d.y));
+				// No new highlight across lashes, lips or the hairline.
+				if(length(TANGENT)>.4 && length(BINORMAL)>.4){
+					vec2 tilt=d*vec2(.35,.221)/r;
+					NORMAL=normalize(NORMAL+(TANGENT*tilt.x+BINORMAL*tilt.y)*lens*coat);
+				}
+			}
+			float shine_band=clamp((.25+.14*gland+.15*cheek+.06*forehead+.19*track+.64*lens),0.,1.);
+			albedo*=1.-coat*(.078+.079*lens+.044*track+.029*patch);
+			rough=mix(rough,min(rough,.516-.303*shine_band),coat);
+			shine=min(.685,shine+coat*(.079+.203*shine_band));
 		}
 		albedo*=complexion;
 	}else if(part<1.5){

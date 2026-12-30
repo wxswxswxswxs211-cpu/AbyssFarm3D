@@ -156,6 +156,7 @@ func grow(dt):
 	for part in hair.get_children():
 		if part.visible:HairStyles.apply_to(part,"maturity",factor)
 	if hem.visible:HairStyles.apply_to(hem,"maturity",factor)
+	face_mat.set_shader_parameter("grow_out",factor)
 	var preset=g.identity.style.beard if g.identity.fitted else 0
 	beard.visible=not g.female and (preset>0 or p.trim>STUBBLE_AT) and not g.kit.equipped("face")
 	var sprout=clampf((p.trim-STUBBLE_AT)/117000.,0.,1.)
@@ -181,6 +182,9 @@ func cover():
 	knit.scale=Vector3(1.192,1.024,1.245) if hood else Vector3.ONE
 	knit.position=around-around*knit.scale+Vector3(.0,.018,-.001) if hood else Vector3.ZERO
 	hair.visible=not covered and not g.mask.visible
+	face_mat.set_shader_parameter("visor",not hair.visible)
+	face_mat.set_shader_parameter("forelock",HairStyles.shadow_for(cut,g.female,g.identity.portrait_key()))
+	face_mat.set_shader_parameter("grow_out",clampf(profile().age/172800.,.0,1.))
 	under.visible=not g.mask.visible
 	HairStyles.apply_to(under,"covered",covered)
 	hem.visible=false

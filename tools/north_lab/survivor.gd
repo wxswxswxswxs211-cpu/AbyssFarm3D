@@ -45,6 +45,9 @@ func setup(game):
 	uniform bool ankle_rib;
 	uniform bool bare_foot;
 	uniform bool open_collar;
+	instance uniform vec4 bare_film=vec4(0.);
+	instance uniform vec2 wrist_film=vec2(0.);
+	uniform bool on_hand=false;
 	uniform int limb_kind=0;
 	uniform sampler2D palm_fiber:filter_linear_mipmap_anisotropic,repeat_enable;
 	uniform bool wrapped_palm=false;
@@ -159,6 +162,23 @@ func setup(game):
 			}
 		}
 	"""+Apparel.LIGHT+Marks.FINISH+"""
+		// Garments read the saturation of their own item. Exposed skin
+		// reads the same film for the field and near-camera skeletons.
+		if(limb_kind==1 || anatomical==2 || anatomical==3 || bare_foot){
+			float water=bare_foot?bare_film.w:(anatomical==3?bare_film.z:(on_hand?bare_film.y:bare_film.x));
+			if(water>.002){
+				vec3 flow=wrapped_palm?vec3(UV2,(COLOR.a-.5)*160.):rest*1000.;
+				float strand=.5+.5*sin(.267*flow.y+.087*flow.z+.533*sin(.196*flow.x));
+				float film=water*(.639+.29*strand);
+				ALBEDO*=1.-.074*film;
+				ROUGHNESS=mix(ROUGHNESS,min(.408,ROUGHNESS),film);
+				SPECULAR=min(.637,SPECULAR+film*.142);
+			}
+		}else if(limb_kind>=2){
+			float water=(limb_kind==2?wrist_film.y:wrist_film.x);
+			ALBEDO*=1.-water*(limb_kind==3?.172:.236);
+			ROUGHNESS=mix(ROUGHNESS,min(ROUGHNESS,limb_kind==3?.362:.638),water);
+		}
 	}"""
 func display_name(index,origin=-1):
 	if origin<0:origin=style.get("origin",0) if index==style.id else int(index==1)
@@ -274,6 +294,7 @@ func paint(mesh,i,base,skin_only=false,winter_piece=0):
 	if part in ["Forearm","Gloves"]:
 		var kind=1 if skin_only else 2 if part=="Forearm" else 3 if g.kit.protective_hands(g.kit.equipped("hands")) else 4
 		sh.set_shader_parameter("limb_kind",kind)
+		sh.set_shader_parameter("on_hand",part=="Gloves")
 		if kind>=3:
 			sh.set_shader_parameter("palm_fiber",g.zone.materials.pigments["field_saddle" if kind==3 else "field_linen"])
 		sh.set_shader_parameter("wrapped_palm",part=="Gloves" and mesh.mesh.resource_name=="ArticulatedHand")
@@ -300,6 +321,7 @@ func dress_limbs():
 	var gloves=g.kit.equipped("hands")
 	var coat=g.kit.coat_worn()
 	var pants=g.kit.long_pants()
+	var shod=g.kit.equipped("feet")
 	var hands=g.hand_view.get_child(0).find_children("*","MeshInstance3D",true,false)[0]
 	for m in [g.skin,hands]:
 		var shape=m.find_blend_shape_by_name("Summer")
@@ -309,7 +331,6 @@ func dress_limbs():
 		for i in m.mesh.get_surface_count():
 			var part=m.mesh.surface_get_material(i).resource_name
 			if m==g.skin and part=="Shoes":
-				var shod=g.kit.equipped("feet")
 				var yarn="392e28" if shod and g.WORLD[shod][1]=="boots" else "786b51" if shod.begins_with("wrap") else "767567"
 				paint(m,i,g.zone.surf(yarn) if shod else base,shod.is_empty())
 				continue
@@ -324,6 +345,7 @@ func dress_limbs():
 			if (part=="Shin" and m==g.skin) or (part=="Jacket" and not coat and m==g.skin):
 				if fitted:paint(m,i,base,true)
 				else:m.set_surface_override_material(i,base)
+	g.signs.runoff.dress(g,gloves,coat,pants,shod)
 func update():
 	dress_limbs()
 	g.guns.arms_palette.update(g)

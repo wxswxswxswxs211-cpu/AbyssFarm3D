@@ -13,7 +13,9 @@ uniform sampler2D sheen : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 fibre : source_color = vec3(.081,.036,.024);
 uniform bool inside=false;
 uniform bool covered=false;
+uniform vec3 rain_coat=vec3(0.);
 uniform float maturity=0.;
+uniform float comb_detail=1.;
 uniform float head_fit=0.;
 varying float height_at_bind;
 varying vec3 bind_pos;
@@ -67,6 +69,33 @@ void vertex(){
 	// Hair grows from the root. Keep the hairline and socket stationary.
 	if(!inside)VERTEX.y-=.010*maturity*COLOR.g*COLOR.g;
 }
+// Irregular snow pockets in the unmoving coordinates of the crown.
+// Use neighbouring lock positions so patches continue over card seams.
+float flurry(vec2 p){
+	vec3 z=fract(p.xyx*vec3(.3972,.1813,.2797));
+	z+=dot(z,z.zyx+17.835);
+	return fract((z.x+z.y)*z.z);
+}
+float settled(vec2 p){
+	vec2 lo=floor(p);
+	vec2 u=fract(p);
+	u=u*u*(3.-2.*u);
+	float a=mix(flurry(lo),flurry(lo+vec2(1.,0.)),u.x);
+	float b=mix(flurry(lo+vec2(0.,1.)),flurry(lo+vec2(1.)),u.x);
+	return mix(a,b,u.y);
+}
+// Optical detail is reconstructed in each lock's unwrapped coordinates.
+// Band-limit the harmonics before they reach a one-pixel footprint.
+vec2 floss(vec2 strand,float seed,float along,float width){
+	float bend=seed*72.043+along*4.36;
+	float course=strand.x*(7.093+seed*4.531)+.103*sin(bend)+.075*sin(strand.x*9.7+along*6.6);
+	float ripple=course*2.318+.063*sin(2.89*bend+strand.x*5.4);
+	float resolvable=1.-smoothstep(.144,.474,width);
+	float fine=1.-smoothstep(.057,.19,width);
+	float bias=sin(course*6.2832)*resolvable;
+	float strandlet=sin(ripple*6.2832)*fine;
+	return vec2(.127*bias+.103*strandlet,.87*resolvable*cos(course*6.2832)+.74*fine*cos(ripple*6.2832));
+}
 void fragment(){
 	if(covered && height_at_bind>.0115)discard;
 	vec4 ca=texture(strands,UV);
@@ -89,6 +118,11 @@ void fragment(){
 	float outside=smoothstep(.04,.337,along);
 	float crooked=.033*sin(UV.x*538.+seed*2.67+along*2.94)+.027*sin(UV.x*229.+along*11.);
 	float stretch=detail.r-.52;
+	float width=fwidth(COLOR.r)*(7.093+seed*4.531);
+	vec2 combed=vec2(.0);
+	if(!inside && width<.474){
+		combed=floss(COLOR.rg,seed,along,width)*comb_detail;
+	}
 	float shift=detail.b-.52;
 	#ifdef EDGE_FIBRES
 		float alpha=detail.a*(.848+.145*outside);
@@ -131,6 +165,11 @@ void fragment(){
 	float shine=.886+.113*crown+.112*limit-.118*down;
 	float response=broadband*root*shoulder*(.799+.494*comb);
 	response*=1.+.91*stretch+.217*shift;
+	// Warm fibre interiors, cool cross-sections at the cut ends.
+	float layer=mix(.83,1.08,smoothstep(.035,.634,along));
+	float tip_wash=.085*tip*(1.-.51*seed);
+	float nap=inside?0.:comb_detail*(.11*shift+.66*stretch+layer-.989+tip_wash);
+	response*=clamp(1.+nap+combed.x,.47,1.57);
 	ALBEDO=fibre*(value*response*mix(.77,1.,rim));
 	ALBEDO*=mix(vec3(.919,.954,1.),vec3(1.061,1.032,.991),clump);
 	// Highlight along the actual card tangent, including the scalp layer.
@@ -138,11 +177,46 @@ void fragment(){
 	#ifndef EDGE_FIBRES
 		if(inside)normal_offset=0.;
 	#endif
-	tilt.x+=.187*normal_offset;
+	tilt.x+=.187*normal_offset+.033*combed.y;
+	tilt.y+=.021*combed.x;
 	NORMAL_MAP=tilt;
 	NORMAL_MAP_DEPTH=inside?.585:.866;
 	ROUGHNESS=clamp(.692-.193*spec-.028*crown+.087*shift,.432,.789);
 	SPECULAR=shine*(inside?.084:.113+.124*spec);
+	if(!inside){
+		float glaze=clamp(.446*spec+.27*crown+.26*clump+combed.x,.0,1.);
+		SPECULAR*=1.+comb_detail*(.144*glaze+.058*outside);
+		ROUGHNESS=clamp(ROUGHNESS-.041*glaze*comb_detail,.426,.818);
+	}
 	ANISOTROPY=.608;
 	ANISOTROPY_FLOW=normalize(vec2(.056*shift,1.));
+	// Retain coverage and tangents for both card passes. The ends outside
+	// a cap can soak through even though the roots remain sheltered.
+	float water=mix(rain_coat.x,rain_coat.y,smoothstep(.27,.85,along));
+	if(water>.002){
+		float group=clamp(.64*clump+.36*comb,.0,1.);
+		ALBEDO*=1.-water*(.384-.157*group);
+		ROUGHNESS=mix(ROUGHNESS,max(.374,ROUGHNESS-.094-.028*group),water);
+		SPECULAR*=1.+(.137+.151*group)*water;
+		ANISOTROPY+=water*.094;
+	}
+	if(rain_coat.z>.002 && !covered){
+		float high=smoothstep(1.688,1.769,bind_pos.y);
+		vec2 rest=vec2(bind_pos.x+.14*bind_pos.z,bind_pos.z-.66*(bind_pos.y-1.695))*1000.;
+		float mm=length(fwidth(rest));
+		float fade=1.-smoothstep(.79,4.,mm);
+		float turn=settled(rest*.091+vec2(.11,14.63));
+		float ice=settled(mat2(vec2(.21,-.17),vec2(.17,.21))*rest+3.05);
+		float crumb=settled(rest*.784);
+		float fleck=.54*turn+.324*ice+.136*crumb;
+		float hold=rain_coat.z*high*(inside?.37:1.)*smoothstep(.02,.19,along);
+		float bite=.797-.162*hold+.115*(.55-clump)-.051*stretch;
+		float fuzz=.039+.052*clamp(mm,.0,1.);
+		float patch=smoothstep(bite-fuzz,bite+fuzz,fleck);
+		float floor_tint=.022+.032*turn;
+		float dust=hold*mix(floor_tint,.128*patch+.017*ice,fade);
+		ALBEDO=mix(ALBEDO,vec3(.534,.589,.66)*(.869+.20*crumb),dust);
+		ROUGHNESS=mix(ROUGHNESS,.824,dust);
+		SPECULAR*=1.-.38*dust;
+	}
 }

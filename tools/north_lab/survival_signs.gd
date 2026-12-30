@@ -6,6 +6,7 @@ var g
 var illness=Health.new()
 var eyes=preload("res://focal_response.gd").new()
 var mist=preload("res://exhale_mist.gd").new()
+var runoff=preload("res://runoff.gd").new()
 var voice:AudioStreamPlayer
 var samples={}
 var previous={}
@@ -54,6 +55,7 @@ func setup(host):
 	voice.tree_exiting.connect(shutdown,CONNECT_ONE_SHOT)
 
 func install(grip,sk,near:bool):
+	runoff.forget()
 	if not near:
 		mist.bind(sk)
 		eyes.dirty=true
@@ -229,6 +231,7 @@ func tick(dt):
 		elif before==Health.WELL:g.notify("开始咳嗽    找干燥暖和的地方休息",3.5)
 		else:g.notify("烧退了，仍有些咳嗽",2.8)
 	clock+=dt
+	runoff.tick(g,self,dt)
 	# Feet and weapon alignment always have priority. A moving character
 	# can cough without losing aim or interrupting the selected action.
 	var open=g.lock=="" and not g.focus and not g.play.guarding and g.play.knife_guard<=0. and not g.guns.ads and g.guns.r_time<0.
@@ -283,6 +286,7 @@ func show(dt):
 		g.hand_view.show()
 
 func restore(d):
+	runoff.reset()
 	illness.restore(d)
 	finish()
 	hold(false)
@@ -291,6 +295,7 @@ func restore(d):
 	moisture=-1.;last_flush=-1.;recover=-1.;washed=0.
 	glance_only=true
 	idle=0.;body_mix=0.;shiver=0.
+	if is_instance_valid(near_skin):runoff.publish(g,self)
 	clock=0.;scan_at=3.;scan_span=0.;scan_target=0.;scan=0.
 	eyes.reset(int(g.female)+2*g.identity.portrait_key())
 	eyes.suspend(g.looks)

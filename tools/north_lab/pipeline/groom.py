@@ -424,6 +424,8 @@ class Groom:
         self.c = []
         self.ribbons = []
         self.frayed = set()
+        self.combed = set()
+        self.foundation = set()
 
     def guide(self, points, normals, w, shade, delta=0.0, feather=0.0):
         self.ribbons.append((w, delta, normals))
@@ -439,6 +441,13 @@ class Groom:
         if len(self.ribbons) - 1 in self.frayed:
             # A rounded root as each strand leaves the forehead.
             shape *= 0.28 + 0.72 * ease(t * 3.6)
+        if len(self.ribbons) - 1 in self.combed:
+            # Root widths of 13-20 mm made a dark sawtooth at the temple.
+            # Each guide now emerges as a point and reaches full width only
+            # after it has swept back into the denser mass of hair.
+            shape *= .072 + .928 * ease(t * 5.14)
+        if len(self.ribbons) - 1 in self.foundation:
+            shape *= (1.0 - .931 * ease((t - .658) / .342))
         if self.cut in (1, 2, 5, 9) and count > 8:
             shape = shape * (1.0 - (0.344 if w > 23 else 0.524) * t**5)
         for j, (sp, n) in enumerate(zip(points, normals)):
@@ -556,6 +565,19 @@ class Groom:
                 h += self.r(1.0, 2.0) + 0.86 * layer * t
                 if cut == 0:
                     h *= 0.78
+                if cut in (3, 7, 8):
+                    # Recess the mass that runs from the crown toward the
+                    # face behind the strands pulled in the other direction.
+                    h *= .676 - .354 * ease(t)
+                    th -= (.052 + .061 * (abs(air)<1.46)) * ease(t)
+                    # Anchor each sample to its own azimuth, including both
+                    # edges of the lock. A chord from the recessed forehead
+                    # to the lower temple previously strayed onto bare skin.
+                    half = .123 * (1.0 - layer * .22)
+                    border = np.minimum.reduce([polarhair(yaw + k * half) for k in (-1., 0., 1.)]) - .074
+                    over = th - border
+                    th -= .5 * (over + np.hypot(over, .034))
+                    self.foundation.add(len(self.ribbons))
                 self.follow(
                     dir3(yaw, th),
                     h,
@@ -839,7 +861,8 @@ class Groom:
             layer = i % 3
             s = i / 166 * math.tau - pi
             t = np.linspace(0.0, 1.0, 13)
-            origin = dir3(s, polarhair(s) + self.r(-0.116, 0.06))
+            origin = dir3(s, polarhair(s) + self.r(-0.092, -0.026))
+            self.combed.add(len(self.ribbons))
             side = 1.0 if s >= 0 else -1.0
             ctrl = normalize(
                 dir3(side * (0.49 + abs(s) * 0.832), (0.27 + abs(s) * 0.336) if cut != 7 else 0.77)
@@ -852,7 +875,11 @@ class Groom:
                 + 2.0 * ((1.0 - t) * t)[:, None] * ctrl
                 + t[:, None] ** 2 * goal
             )
-            h = 1.0 + self.r(6.0, 13.0) * (1.0 - (1.0 - t) ** 3) + 1.19 * layer * np.sin(3.0 * t)
+            # Follow the bend of the actual skull. Fill the near-vertical
+            # sections of the gathering curve at roughly even arc lengths.
+            chords = np.concatenate(([0.],np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))))
+            p = normalize(np.stack([np.interp(t*chords[-1],chords,u) for u in p.T],axis=-1))
+            h = .36 + self.r(5.4, 11.5) * (1.0 - (1.0 - t) ** 2.62) + .91 * layer * np.sin(3.0 * t)
             self.follow(
                 p,
                 h,
@@ -1181,6 +1208,36 @@ class Groom:
                 h = 1.7 + self.r(12.8, 24.3) * np.sin(pi * t * 0.909) ** 0.824 + self.r(3.2, 9.7) * t
                 self.follow(d, h, self.r(1.13, 5.23), self.r(0.397, 0.789), self.r(-0.21, 0.36), 1.0)
 
+    def pinned(self):
+        # Fine staggered arcs are carried by the actual head morphs. Keep the
+        # direction at the two sides of the part and at the ear notch. A few
+        # tiny strands sit on skin, then slip under the adjacent broad locks.
+        for side in (-1., 1.):
+            for j in range(92):
+                q = (j + self.r(.03,.97))/92.
+                if j % 3 == 0:
+                    a = side * (1.34 * q)
+                else:
+                    a = side * (.70 + .842 * q)
+                anchor = polarhair(a)
+                t = np.linspace(0., 1., 8)
+                length = self.r(.19, .68)
+                lean = self.r(.076, .387) * side
+                if self.cut != 7:
+                    lean *= 1.42
+                n = ease((abs(a)-1.152) * 4.14)
+                yaw = a + lean*(t*.863+.137*t**2) + self.r(-.037, .059)*side*np.sin(t*pi)
+                theta = anchor + self.r(-.054,.051) - t*length*(1.-n*.29)
+                theta -= (.031+n*.067) * np.sin(t*pi)
+                if abs(a)<.81:
+                    theta -= .245 * t
+                # Eliminate the small detached wedges over the outer brow.
+                theta = np.minimum(theta,np.array([polarhair(x) for x in yaw])+.071)
+                lift = .31 + self.r(2.53,6.72)*t + self.r(.71,2.87)*np.sin(t*pi)
+                w = self.r(.47,1.701) if j%4 else self.r(1.9,3.93)
+                self.combed.add(len(self.ribbons))
+                self.follow(dir3(yaw,theta),lift,w,self.r(.294,.662),self.r(-.19,.21),1.)
+
     def breaks(self):
         # Taper out of the scalp at the temples, sideburns and nape instead
         # of ending the whole circumference in one dark cut.
@@ -1349,6 +1406,8 @@ class Groom:
                 self.part_breaks()
             if self.cut in (2, 6, 9):
                 self.parting()
+            if self.cut in (3,7,8):
+                self.pinned()
         key = "visage_cut" + str(self.cut) if self.cut >= 0 else "visage_under"
         self.pack(key)
 
