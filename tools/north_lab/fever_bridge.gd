@@ -75,8 +75,9 @@ static func pose(b,state:String,p:float,speed:float,dt:float):
 		b.two_bones("thigh"+s,"calf"+s,"foot"+s,goal,Vector3(side*(.43+fall*.43),1.,.39))
 		g.place("foot"+s,rotation);g.place("ball"+s,rotation)
 		var shoulder=g.pose("upperarm"+s).origin
-		var wrist=Vector3(side*(.262+.029*palm.y),.058+.104*palm.y,-.473+palm.x)
-		wrist=wrist.lerp(Vector3(side*.405,.055,-.122+side*.126),fall)
+		var support=preload("res://fever_hands.gd").support(b,side)
+		var wrist=Vector3(side*(.262+.029*palm.y),support+.121*palm.y,-.473+palm.x)
+		wrist=wrist.lerp(Vector3(side*.405,.054,-.122+side*.126),fall)
 		var pole=Vector3(side*.86,-.04,-1.)
 		b.two_bones("upperarm"+s,"lowerarm"+s,"hand"+s,wrist,pole)
 		b.palm(s,side,-.34*palm.y,side*(.24+.095*swing+.48*fall))

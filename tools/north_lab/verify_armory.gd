@@ -169,7 +169,7 @@ func locking_slide():
 		f.tick(1.)
 		f.stop()
 		f.reload(false)
-		t.check(f.slide_phase(.4)<.02 and f.slide_phase(.684)>.95 and f.slide_phase(.83)<.02,"closed then chamber "+id)
+		t.check(f.slide_phase(.4)<.02 and f.slide_phase(.689)<.02 and f.slide_phase(.75)>.99 and f.slide_phase(.83)<.02,"closed then chamber "+id)
 		f.tick(5.)
 		var a=f.supply.state(g,f.ammo,2)
 		t.check(a.rounds>1 and f.slide_phase(.684)==0.,"loaded slide "+id)

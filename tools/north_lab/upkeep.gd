@@ -10,6 +10,7 @@ const WORN_OUT=3
 const SERIOUS=2
 var g
 var kits=Cases.new()
+var bench=preload("res://repair_foley.gd").new()
 var fabric={}
 var weapons={}
 var health={}
@@ -40,6 +41,7 @@ func setup(game):
 # F6/F7 starts a fresh equipment set in the isolated training course.
 # Rewinding the inventory alone could equip the previous run's torn shirt.
 func reset_drill():
+	bench.stop()
 	health=initial.duplicate()
 	kits.charges=kits.capacity.duplicate()
 	g.kit.soles=g.play.defaults.kit.soles.duplicate()
@@ -94,7 +96,10 @@ func caption(id):
 	return "%s  %d%%"%[quality(id),maxi(1,floori(value(id))) if value(id)>0. else 0]
 
 func hint(id):
-	if id in kits.items:return kits.hint(id)
+	if id in kits.items:
+		var target=preferred(id) if g.owns(id) else ""
+		if target:return "双击修补"+g.WORLD[target][0]+"至 %d%%。拖放可另选。"%int(restored(target))
+		return kits.hint(id)
 	if not tracked(id):return ""
 	if dead(id):
 		var part=recoverable(id)
@@ -274,49 +279,68 @@ func combine(a,b):
 	return true
 
 func pair(tool,id):
-	if tool not in kits.items: return false
-	return tracked(id) and kits.compatible(tool,id in weapons) and grade(id) in [1,2] and g.owns(tool) and g.owns(id)
+	if tool not in kits.items or not tracked(id):return false
+	return refusal(tool,id).is_empty()
+
+func preferred(tool):
+	# Preview and double click resolve the very same physical item.
+	if pair(tool,g.active):return g.active
+	var target=""
+	for where in g.kit.WORN:
+		var id=g.kit.equipped(where)
+		if pair(tool,id) and (not target or value(id)<value(target)):target=id
+	return target
 
 func use_case(tool):
-	# The user may choose an exact target by dragging. Double-click also
-	# works for the held item, or the most worn compatible equipped piece.
 	if tool not in kits.items:return false
-	var target=""
-	if pair(tool,g.active):target=g.active
-	if not target:
-		for where in g.kit.WORN:
-			var id=g.kit.equipped(where)
-			if pair(tool,id):
-				if not target or value(id)<value(target):target=id
+	var target=preferred(tool)
 	if not target:
 		tell("在背包中将"+g.WORLD[tool][0]+"拖到需要修复的装备上")
 		return true
 	service(tool,target)
 	return true
 
-func service(tool,id):
+func refusal(tool,id):
 	if tool not in kits.items or not tracked(id) or not g.owns(tool) or not g.owns(id):
-		tell("请先把工具和装备收进背包")
-		return false
+		return "请先把工具和装备收进背包"
 	if g.lock!="" or g.motor.seat>=0 or g.guns.mode not in ["","draw"] or g.guns.ads or g.toss.bearing() or g.placing.pending() or g.hp<=0:
-		tell("请先下车并结束手中动作")
-		return false
+		return "请先下车并结束手中动作"
 	if not kits.compatible(tool,id in weapons):
-		tell(g.WORLD[id][0]+"需要"+Cases.label(id in weapons))
-		return false
-	if refused(id):return false
-	if grade(id)==0:
-		tell("装备仍是全新状态，无需修理")
-		return false
-	if kits.charges[tool]<=0:
-		tell("工具已用尽")
+		return g.WORLD[id][0]+"需要"+Cases.label(id in weapons)
+	if dead(id):return g.WORLD[id][0]+"已损毁，无法使用或修理"
+	if grade(id)==0:return "装备仍是全新状态，无需修理"
+	if kits.charges[tool]<=0:return "工具已用尽"
+	return ""
+
+func restored(id):
+	return 60. if grade(id)==SERIOUS else 100.
+
+func preview(a,b):
+	if a==b or not a or not b:return ""
+	var tool=a if a in kits.items else b if b in kits.items else ""
+	if not tool:return ""
+	var id=b if tool==a else a
+	if not tracked(id):return ""
+	var why=refusal(tool,id)
+	if why:return why+"\n工具不会消耗"
+	var next=restored(id)
+	var after=GRADE[1] if next<80. else GRADE[0]
+	var left=int(kits.charges[tool])-1
+	var cost=("用完" if not left else "剩 %d 次"%left)
+	return "%s    %s  →  %s %d%%\n松开修补    %s%s"%[g.WORLD[id][0],caption(id),after,int(next),Cases.label(id in weapons),cost]
+
+func service(tool,id):
+	var why=refusal(tool,id)
+	if why:
+		tell(why)
 		return false
 	var before=quality(id)
-	set_value(id,60. if grade(id)==SERIOUS else 100.)
+	set_value(id,restored(id))
 	kits.charges[tool]-=1
 	if kits.charges[tool]==0:g.consume(tool)
 	else:g.refresh()
 	if g.inspection:g.ui.redraw_bag()
+	bench.strike(g,id in weapons)
 	tell("%s   %s → %s   ·   %s剩 %d 次"%[g.WORLD[id][0],before,quality(id),g.WORLD[tool][0],kits.charges[tool]])
 	return true
 
@@ -378,6 +402,7 @@ func valid(d):
 	return old.points.size()==expected
 
 func restore(d):
+	bench.stop()
 	health=d.upkeep.points.duplicate()
 	for id in kits.capacity:kits.charges[id]=int(d.upkeep.charges[id])
 	tears=int(d.upkeep.hits)

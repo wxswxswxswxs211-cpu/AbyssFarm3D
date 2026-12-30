@@ -13,7 +13,7 @@ func anatomy(b,layer):
 		if actor_part.visible:count+=actor_part.mesh.surface_get_array_index_len(0)/3
 	print("SURFACES ",layer," ",count)
 	t.check(count<[13000,5900,2450][b.fit.tier],"budget "+layer)
-	t.check(frame.mesh.get_blend_shape_count()==1 and frame.mesh.get_blend_shape_name(0)=="Grip","fist shape "+layer)
+	t.check(frame.mesh.get_blend_shape_count()==0 and frame.mesh.surface_get_arrays(0)[Mesh.ARRAY_BONES].has(b.gait.bones.ring_03_l),"skinned fist "+layer)
 	var girths=[]
 	for side in ["_l","_r"]:
 		var radius=[]
@@ -39,12 +39,21 @@ func anatomy(b,layer):
 		t.check(absf(l.x+r.x)<.022,"original joint "+part)
 	t.check(frame.skin==b.fit.book.skin and b.fit.book.skin.get_bind_count()==60,"skeleton "+layer)
 
+# The last joint is offset from the tip, especially on the enlarged side.
+# Use a bound point on the middle fingertip for the closure measurement.
+func tip(b):
+	var w=b.gait.rest.hand_l.origin
+	var m=w+Vector3(.835,-.508,.211).normalized()*.168*1.342
+	var point=b.gait.pose("ring_03_l")*b.gait.rest.ring_03_l.affine_inverse()*m
+	return b.gait.pose("hand_l").origin.distance_to(point)
+
 func observe_strike(b,attack,tag):
 	b.combat.hand=1.
 	b.attack=attack
 	b.blend=.0
 	var low=5.;var high=-5.;var top=.0;var left=.0;var right=.0
 	var wrist=b.joint("hand_l")
+	var open=tip(b)
 	var step=.0;var slide=.0;var rise=.0;var rear=.0;var plant=.0
 	var base=b.joint("foot_r")
 	for i in 61:
@@ -57,7 +66,7 @@ func observe_strike(b,attack,tag):
 		rear=maxf(rear,s.feet[0])
 		if i in [36,37]:
 			plant=maxf(plant,s.feet[1])
-			t.check(b.fit.frames[0].get_blend_shape_value(0)>.98,"full fist")
+			t.check(tip(b)<open*.831,"full fist")
 		var next=b.joint("hand_l")
 		top=maxf(top,next.y);left=minf(left,next.z);right=minf(right,b.joint("hand_r").z)
 		step=maxf(step,wrist.distance_to(next))
@@ -65,11 +74,11 @@ func observe_strike(b,attack,tag):
 		if i in [21,36]:await view(tag+"fist"+str(i),wrist, wrist+Vector3(-.634,.321,-.381),35.)
 		if i in [15,24,32,36,42,51]:await view(tag+"profile"+str(i),Vector3(0.,1.08,-.22),Vector3(-4.268,1.131,.132),32.4)
 		if i in [1,21,31,36,47,59]:
-			print(tag,i," wrist ",wrist," fist ",b.joint("ring_01_l"))
+			print(tag,i," curled ",tip(b)," open ",open," wrist ",wrist," fist ",b.joint("ring_01_l"))
 			await view(tag+str(i),Vector3(.0,1.08,-.22),Vector3(-2.876,1.437,-3.524),32.4)
 	print("SOLE ",tag," ",[slide,rise,rear,plant])
 	t.check(slide<.03 and rise>.057 and rear<.03 and plant<.03,"planted rear, leading step, stable landing "+tag)
-	t.check(b.fit.frames[0].get_blend_shape_value(0)<.41,"release "+tag)
+	t.check(tip(b)>open*.86,"release "+tag)
 	print("MARK ",tag," ",[low,high,top,left,right,step])
 	t.check(low>-.036 and high<.062,"boots "+tag)
 	t.check(step<.273 and left<right-.25,"dominant side "+tag)
@@ -100,7 +109,7 @@ func run():
 	await observe_strike(b,Weight.DRIVE,"arc")
 	await observe_strike(b,Weight.DROP,"down")
 	b.pose("dead",1.,.0,.0)
-	t.check(b.fit.frames[0].get_blend_shape_value(0)==0.,"relax on death")
+	t.check(tip(b)>.103,"relax on death")
 	clear();stage.free();await process_frame
 	print("RESULT ",t.count," checks, ",t.errors," failures")
 	quit(0 if t.errors==0 else 1)

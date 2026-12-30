@@ -1,6 +1,7 @@
 extends RefCounted
 # Rig numbers describe hand poses only. Each physical gun owns its own
 # chamber, magazine reference, sound and compatible accessory.
+const Exchange=preload("res://magazine_route.gd")
 const Terrain=preload("res://coast_plan.gd")
 const ART=preload("res://hangar_mesh.gd")
 const RIG={"eagle":2,"awm":0,"barrett":0}
@@ -92,17 +93,47 @@ func adapt(d):
 			if k not in PACKS and d.items[k]=="used" and k==key:return false
 	return true
 
-func latch(k,i,db,pitch):
+func latch(k,i,db,pitch,lead=.0):
 	action.stream=sounds[k][i]
 	action.volume_db=db
 	action.pitch_scale=pitch
-	action.play()
+	action.play(lead)
+
+# The mechanical recordings have differently sized lead-ins. Start near
+# the metal stroke; keep the transient on the same beat as the moving part.
+func magazine(f,u,speed):
+	var state=f.supply.state(f.g,f.ammo,f.equipped)
+	var present=Exchange.fitted(state)
+	var loading=f.mode=="reload"
+	if step==0 and u>=Exchange.REMOVE-.012:
+		if present:latch("boltA",1,-16.5,speed*1.15,.094)
+		step=1
+	if not loading:return
+	var latch_rate=speed*1.12
+	if step==1 and u>=Exchange.SEAT-.079/(latch_rate*f.duration):
+		latch("boltA",2,-15.,latch_rate,.489)
+		step=2
+	# The live chamber stays closed on a tactical change.
+	if step!=2 or state.rounds>0:return
+	var key=Exchange.gun(f.weapon_id)
+	if key not in Exchange.Fit.ACTION:return
+	if f.equipped==2 or key=="sling1":
+		var release=.725 if key=="sling1" else Exchange.DRAWN if present else Exchange.CLOSED
+		if u<release-.05/(speed*f.duration):return
+		latch("awmS",1,-15.5,speed*1.13)
+	elif u>=.746:
+		latch("boltA",1,-16.,clampf(.194/(f.duration*.09),.72,1.36),.105)
+	else:return
+	step=3
 
 func animate(f):
 	var key=f.weapon_id
 	var catalog=key in f.Book.GUNS
+	var speed=clampf(1.29-f.Book.GUNS[key][f.Book.KG]*.104,.83,1.29) if catalog else PITCH.get(Exchange.gun(key),1.)
+	if f.mode in ["reload","unload"] and Exchange.gun(key) in Exchange.Fit.LAYOUT:
+		magazine(f,f.load_phase(),speed)
+		return
 	if key not in RIG and not catalog:return
-	var speed=clampf(1.29-f.Book.GUNS[key][f.Book.KG]*.104,.83,1.29) if catalog else PITCH[key]
 	if f.mode in ["reload","unload"]:
 		var u=f.load_phase()
 		if step==0 and u>.18:
@@ -115,7 +146,7 @@ func animate(f):
 			if f.mode=="reload":latch("awmS",1,-16.,speed*1.24)
 			step=3
 	elif f.mode=="fire" and (key=="awm" or catalog and f.Book.action(key) in ["pump","bolt","lever","bow"]) and f.progress()>.17 and step==0:
-		latch("boltA",0,-15.,1.388)
+		latch("boltA",0,-15.,1.388,1.057)
 		step=1
 	elif f.mode=="fire" and key=="barrett" and f.progress()>.08 and step==0:
 		latch("boltA",1,-16.,.89)

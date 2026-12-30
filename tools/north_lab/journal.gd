@@ -35,6 +35,9 @@ var storage_title:Label
 var storage_footer:Control
 var storage_hint:Label
 var storage_site=-2
+var drag_tip=""
+var repair_fill:ColorRect
+var repair_bed:ColorRect
 var drag_site=-2
 var storage_icons=[]
 var storage_on=false
@@ -302,6 +305,12 @@ func setup(g):
 	summary_panel=preload("res://status_band.gd").new()
 	bag.add_child(summary_panel)
 	summary_panel.setup(game,true)
+	# These two flat strips are shared by every valid repair hover.
+	repair_fill=rect(bag,0,0,1,3,"e6eaee")
+	repair_fill.hide()
+	repair_bed=rect(bag,0,0,164,28,"12191ff2")
+	repair_bed.hide()
+	rect(repair_bed,0,26,164,1,"858d94")
 	ghost=txt(bag,"",0,0,164,36,Pixel.BODY,AMBER,true);outline(ghost);ghost.hide()
 	pause=surface(self);pause.hide()
 	rect(pause,0,0,1366,768,"05080bb0")
@@ -834,9 +843,42 @@ func at(point):
 		if cells[key].is_visible_in_tree() and cells[key].get_global_rect().has_point(point):return key
 	return ""
 func clear_drag():
-	dragging="";rotating=false;drag_site=-2
+	dragging="";rotating=false;drag_site=-2;drag_tip=""
 	drag_fits.clear()
 	ghost.hide()
+	repair_bed.hide();repair_fill.hide()
+
+func predicted_drop(point:Vector2,hover):
+	# Never let the cursor hint run beyond the equipment column or
+	# leave a marker behind after moving to a different slot.
+	repair_bed.hide();repair_fill.hide()
+	var dest=uid(hover) if hover else ""
+	var care=game.upkeep
+	var prediction=""
+	if dest and game.motor.seat<0 and not in_car(dragging) and not in_car(dest) and not (pockets_on and game.encounter.remains.contains(dragging)):
+		prediction=care.preview(dragging,dest)
+	tips.text=prediction if prediction!="" else drag_tip
+	var offset=Vector2(12 if point.x+ghost.size.x+16<bag.size.x else -ghost.size.x-12,-44 if point.y>50. else 14.)
+	ghost.position=(point+offset).clamp(Vector2.ZERO,bag.size-ghost.size)
+	ghost.text=game.label(dragging)
+	ghost.show()
+	if not prediction:return
+	var direct=dragging in care.kits.items
+	var tool=dragging if direct else dest
+	var item=dest if direct else dragging
+	var slot=hover if direct else source
+	if not care.pair(tool,item):return
+	var after=care.restored(item)
+	var strip=condition_strips[slot]
+	var rail=strip[0]
+	ghost.text="修补   %d%%  →  %d%%"%[maxi(1,floori(care.value(item))),int(after)]
+	repair_bed.position=ghost.position+Vector2(0,4)
+	repair_bed.show()
+	if not rail.is_visible_in_tree():return
+	var since=strip[1].size.x
+	repair_fill.position=bag.get_global_transform().affine_inverse()*rail.global_position+Vector2(since,0)
+	repair_fill.size.x=maxf(0.,roundf(rail.size.x*after*.01)-since)
+	repair_fill.visible=repair_fill.size.x>0.
 
 func in_car(id):
 	return id in game.slots and game.motor.storage.is_bin(game.slots[id])
@@ -915,7 +957,7 @@ func _input(e):
 			spin+=e.relative.x*.012;mannequin.rotation.y=spin;return
 		var hover=at(e.position)
 		if dragging:
-			ghost.position=e.position+Vector2(8,-40);ghost.show()
+			predicted_drop(e.position,hover)
 			for key in cells:
 				if not cells[key].is_visible_in_tree():continue
 				# Freeze highlights for this drag. The actual drop rechecks access.
@@ -983,7 +1025,7 @@ func _input(e):
 			return
 		if game.motor.seat>=0 and (to=="grip" or to.begins_with("q")):
 			tips.text="请从背包或装备栏拖动物品，下车后可切换手持。";return
-		source=to;drag_site=storage_site;dragging=uid(to);ghost.text=game.label(dragging);start_at=e.position
+		source=to;drag_site=storage_site;drag_tip=tips.text;dragging=uid(to);ghost.text=game.label(dragging);start_at=e.position
 	else:
 		rotating=false
 		if dragging:

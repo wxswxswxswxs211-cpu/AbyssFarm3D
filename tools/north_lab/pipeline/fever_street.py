@@ -6,7 +6,7 @@ derive from the North Shore fittings. No files from other games are used.
 """
 import numpy as np
 from fever_mesh import (Source, edit, pack, norm, binary, combine, ramp, hair,
-                        wardrobe, smooth_normals, partition, Reduce)
+                        wardrobe, palms, smooth_normals, partition, Reduce)
 
 def powered(v, power):
     return np.sign(v)*abs(v)**power
@@ -145,7 +145,7 @@ def assemble(female):
             body=[]
             for n in range(3):
                 pieces=[jacket(parts[0][n],tag),tights[n]]+[p[n] for p in parts[2:]]
-                body.append(partition(combine(pieces)))
+                body.append(combine([partition(combine(pieces)),palms(m,female,n)]))
             garments['city'+tag]=body
         for cut,parts in haircuts.items():garments['hair'+str(cut)]=parts
     for k,levels in garments.items():

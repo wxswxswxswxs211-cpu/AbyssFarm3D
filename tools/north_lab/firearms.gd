@@ -167,12 +167,24 @@ func stop():
 
 # A camera hidden during a reload does not run its grip modifier. Reset
 # both copies now, including the one that still has a magazine in flight.
+func mount_part(core,label,tr):
+	# Only the asymmetric operating pieces change sides. Keep engraved
+	# receivers, ejection ports, sights and sight textures readable.
+	if g.left_hand and label in ["Bolt","BoltCatch"]:
+		tr=Transform3D(Line.Exchange.FLIP,Vector3.ZERO)*tr
+	return core.transform.affine_inverse()*tr
+
 func seat_parts():
 	if equipped<0 or weapon_id!=g.active:return
 	for prop in [g.hand_prop,g.pov_prop]:
 		if not is_instance_valid(prop) or not prop.get_child_count():continue
 		for part in prop.get_child(0).get_children():
-			if part.has_meta("seated"):part.transform=part.get_meta("seated")
+			if part.has_meta("seated"):
+				var core=prop.get_child(0)
+				var tr=core.transform*part.get_meta("seated")
+				if part.name=="Slide":tr.origin.y-=.031*slide_phase(.0)
+				if part.name=="Bolt" and weapon_id=="sling1":tr.origin.y-=.062*carbine_bolt(.0)
+				part.transform=mount_part(core,part.name,tr)
 			if part.name=="Mag1":part.visible=part_visible()
 			elif "Shells" in part.name and equipped in [1,3]:
 				part.visible=shell_action(1 if part.name=="##Shells_1" else 0)!=Shell.ABSENT
@@ -310,9 +322,20 @@ func slide_phase(u):
 	var had=a.has("mag") and a.mag!=""
 	if mode=="fire" and had:return smoothstep(.0,.068,progress())
 	if mode=="reload":
-		return 1.-smoothstep(.67,.726,u) if had else smoothstep(.587,.685,u)-smoothstep(.687,.765,u)
+		if had:return 1.-smoothstep(.699,Line.Exchange.DRAWN,u)
+		return smoothstep(.691,Line.Exchange.DRAWN,u)-smoothstep(.759,Line.Exchange.CLOSED,u)
 	if mode=="unload":return 1.-smoothstep(.625,.75,u) if had else .0
 	return 1. if had else .0
+
+func carbine_bolt(u):
+	var locked=ammo[0].loaded and not ammo[0].rounds
+	if mode=="fire":
+		var t=progress()
+		return smoothstep(.0,.21,t)-(.0 if locked else smoothstep(.3,.91,t))
+	if mode=="reload" and not ammo[0].rounds:
+		return (1. if locked else smoothstep(.592,.665,u))-smoothstep(.675,.724,u)
+	if mode=="unload" and locked:return 1.-smoothstep(.65,.784,u)
+	return 1. if locked else .0
 
 func part_visible():
 	if equipped in [1,3]:return shell_action(0)!=Shell.ABSENT
@@ -344,7 +367,8 @@ func commit_reload():
 		rack.sync(g)
 		g.body_shadow.invalidate()
 		return
-	sound.stream=reports[2];sound.volume_db=-11.;sound.pitch_scale=1.;sound.play()
+	if equipped in [1,3]:
+		sound.stream=reports[2];sound.volume_db=-11.;sound.pitch_scale=1.;sound.play()
 func load_wav(name):
 	return AudioStreamWAV.load_from_file("res://art/"+name+".wav")
 func fire():

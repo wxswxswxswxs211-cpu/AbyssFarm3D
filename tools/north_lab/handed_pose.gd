@@ -59,9 +59,9 @@ func place(solver,prop,transient):
 	var plane=THROUGH if cut or (item and g.WORLD[item][1] in ["opener","flip"]) else ACROSS
 	var aligned=ACROSS*previous.basis*plane
 	var centre=reflect(previous.origin)
-	# A break-action grip is deliberately off the bore. Mirroring
-	# its offset a second time pushes a left-hand sight sideways.
-	if not goods and g.guns.equipped not in [1,3]:
+	# A gun turns around its receiver even while the firing hand
+	# leaves the grip for the bolt. Only blades pivot at the palm.
+	if cut:
 		var grip=previous.affine_inverse()*right
 		centre=solver.last_left-aligned*grip
 	solver.last_model=Transform3D(aligned,centre)

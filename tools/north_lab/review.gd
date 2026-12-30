@@ -1355,6 +1355,7 @@ func _exit_tree():
 	region.close_surveys()
 
 func silence_for_exit():
+	upkeep.bench.stop()
 	signs.hold(true)
 	region.ash.hush()
 	region.works.hush()

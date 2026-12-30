@@ -75,12 +75,18 @@ func drive(rig,sk):
 				finger_clear=fx.mode!="bash"
 				aim=fx.sight_weight
 				if fx.mode=="fire":
-					trigger=1.-smoothstep(.23,.71,fx.progress())
-				if fx.mode in ["fire","reload"] and fx.Book.bolt(fx.weapon_id):
+					var manual=fx.Book.bolt(fx.weapon_id) or fx.weapon_id=="awm"
+					trigger=1.-(smoothstep(.009,.095,fx.progress()) if manual else smoothstep(.23,.71,fx.progress()))
+				if rig.change.claw>0.:
+					finger_clear=choice_set.size()>=12
+					trigger*=1.-smoothstep(.0,.32,rig.change.claw)
+					release=rig.change.right_open
+				elif not rig.change.active and fx.mode in ["fire","reload"] and fx.Book.bolt(fx.weapon_id):
 					release=fx.bolt_lift(fx.progress())*.51 if fx.mode=="fire" else .41*(smoothstep(.54,.605,u)-smoothstep(.736,.85,u))
 			else:
 				release=rig.open_hand
-				if fx.equipped==2:
+				if rig.change.active:release=rig.change.relax
+				elif fx.equipped==2:
 					if choice_set.size()<9:opposition=.72
 					release=maxf(release,.54*(smoothstep(.02,.13,u)-smoothstep(.13,.22,u))+.67*(smoothstep(.54,.63,u)-smoothstep(.63,.79,u)))
 				elif fx.equipped==0:

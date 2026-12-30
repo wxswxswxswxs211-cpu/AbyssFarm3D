@@ -459,54 +459,87 @@ def hand_basis(s):
     width=np.cross(up,forward)*s
     return np.asarray([width,up,forward])
 
-def claw_base(shape,source,rest,female):
-    # Keep the character's wrist loop and thumb intact and bring the old
-    # mitten forward edge back to the folded knuckles.
-    p=shape["POSITION"].copy()
-    for key,s in [('l',1),('r',-1)]:
-        basis=hand_basis(s)
-        centre=rest[source.joints().index('hand_'+key)][:3,3]
-        mask=p[:,0]*s>0
-        scale=.905 if female else 1.
-        q=(p[mask]-centre)@basis.T/scale
-        u,h,f=q.T
-        fall=ramp(.057,.107,f)
-        thumb=(1.-ramp(-.049,-.032,u))*(1.-ramp(-.042,-.021,h))*(1.-ramp(.087,.119,f))
-        ease=fall*(1.-thumb)
-        q[:,1]+=ease*np.maximum(0.,-h-.021)*.69
-        q[:,2]-=ease*np.maximum(0.,f-.079)*.93
-        p[mask]=centre+q@basis*scale
-    return p
-
-def hooked_fingers(source,rest,female):
-    # Four hooked tips with different lengths. Use the same fold throughout
-    # the attack, allowing a tight polygon budget even on a whole street.
+def palms(m, female, level, large=False):
+    """Joined knuckle pads and two pairs of fingers on the existing rig.
+    Local units are millimetres, matching fever_hands.gd. Keep the skin
+    palettes and wrist sockets shared by clothing and detached arms.
+    """
     parts=[]
-    for key,s in [('l',1),('r',-1)]:
-        joint=source.joints().index('hand_'+key)
-        start=rest[joint][:3,3]
+    names=m.joints()
+    inv=m.arr(m.d['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
+    rest=np.linalg.inv(inv)
+    for side,s in [('l',1),('r',-1)]:
         b=hand_basis(s)
-        scale=.905 if female else 1.
-        for finger,(x,side,length) in enumerate([(-45,-9,55),(-26.5,-6,68),(-8.5,1,73),(10.,7,64)]):
-            points=[];normals=[];coords=[];idx=[];detail=[]
-            n=6
-            for i,(u,h,w,a,r) in enumerate([(0.,-18,0.,.15,11.7),(.32,-21,.44,.38,9.78),(.83,-33,.843,.96,8.02),(1.,-48.3,1.,1.19,6.91),(1.,-53.,1.02,1.36,4.65)]):
-                centre=np.array([x+side*u,h+.92*math.sin(finger*2.7),64.+length*w])
+        hand=names.index('hand_'+side)
+        wrist=rest[hand,:3,3]
+        big=large and s>0
+        scale=1.342 if big else .907 if female else 1.
+        def tube(rows,n,finger='',power=.88):
+            # Every row gives the four skin weights and an ellipse normal
+            # to the centreline. Back and nail pads are gently flattened.
+            points=[];axes=[];colors=[];uv=[];ix=[];weights=[]
+            chain=[hand]+([names.index(finger+'_0'+str(i)+'_'+side)
+                          for i in range(1,4)] if finger else [0,0,0])
+            ring=np.asarray([r[:3] for r in rows],float)
+            along=norm(np.gradient(ring,axis=0))
+            right=norm(np.cross([0.,1.,0.],along))
+            up=np.cross(along,right)
+            for i,(_,_,_,w,h,bind) in enumerate(rows):
                 for j in range(n):
-                    roll=j*2.*math.pi/n
-                    vec=np.array([math.sin(roll),math.cos(roll)*math.cos(a),math.cos(roll)*math.sin(a)])
-                    points.append(start+(centre+vec*r)@b*.001*scale)
-                    normals.append(vec@b)
-                    detail.append(ramp(.65,1.,u)*max(math.cos(roll),0.)**.8)
-                    coords.append([j/(n-1.),i*.25])
-                    k=i*n+j
-                    if i>0:
-                        end=i*n+(j+1)%n
-                        idx.extend([[k-n,k,end],[k-n,end,end-n]])
-            for j in range(1,n-1):idx.append([4*n,4*n+j,4*n+j+1])
-            idx=np.asarray(idx)
-            if s<0:idx=idx[:,::-1]
-            parts.append(pack(points,normals,coords,idx,16,joint,detail=np.asarray(detail)))
+                    a=math.tau*j/n
+                    c,l=math.cos(a),math.sin(a)
+                    d=right[i]*(math.copysign(abs(c)**power,c)*w)
+                    d+=up[i]*(math.copysign(abs(l)**power,l)*h)
+                    q=ring[i]+d
+                    points.append(wrist+q@b*(.001*scale))
+                    axes.append(norm(right[i]*c/w+up[i]*l/h)@b)
+                    progress=(ring[i,2]-ring[0,2])/(ring[-1,2]-ring[0,2])
+                    uv.append([(.75 if finger else .25)+.242*l,progress])
+                    color=ramp(.58,.91,i/(len(rows)-1))*max(l,0.)**.57 if finger else .0
+                    colors.append(color)
+                    weights.append(bind)
+                    if i:
+                        k=i*n+j;end=i*n+(j+1)%n
+                        ix.extend([[k-n,end-n,end],[k-n,end,k]])
+            last=n*(len(rows)-1)
+            for i in range(1,n-1):
+                ix.extend([[0,i+1,i],[last,last+i,last+i+1]])
+            ix=np.asarray(ix)
+            if s<0:ix=ix[:,::-1]
+            item=pack(points,axes,uv,ix,16,np.tile(chain,(len(points),1)),
+                      np.asarray(weights),np.asarray(colors))
+            item['COLOR_0'][:,2]=(2 if s>0 else 1)/16.
+            parts.append(item)
+
+        # A deep socket meets the radius and ulna even on a bent wrist.
+        # The palm has a broad heel, a thenar pad and a shallow arch.
+        joint=[1.,0.,0.,0.]
+        rear=(9.,5.,-34.,24.,20.) if not big else (13.,9.,-32.,28.,23.)
+        palm=[rear,(4,3,-14,31,23),(1,2,1,33,23),(-4,0,22,37,22),
+              (-5,-1,49,43,20),(-3,0,69,42,17),(-3,1,79,40,14),(-3,0,84,34,10)]
+        rows=[palm[i] for i in ([0,2,3,4,6,7],[0,2,4,7],[0,4,7])[level]]
+        tube([(*r,joint) for r in rows],[8,6,5][level],power=.743)
+        # Each adjacent pair uses three existing joints. The tips are
+        # rounded rather than ending in a disconnected flat hook.
+        for n,(x,start,tip,width) in enumerate([(-33.,80.,159.,11.),(-12.,82.,168.,11.45),
+                                                  (9.,80.,161.,10.92),(28.,76.,149.,9.32)]):
+            def row(z,y,r,w):
+                side_step=(x+3.)*.108*ramp(start,tip,z)
+                return (x+side_step,y,z,width*r,width*r*.942,w)
+            end=min(139.,tip-14.)
+            bands=[row(start-14.,-1.,1.066,joint), row(start,2.,1.087,[.45,.55,0,0]),
+                   row(start+9.,1.,.95,[0,1,0,0]),row(105.,0.,.834,[0,1,0,0]),
+                   row(116.,0.,.945,[0,.46,.54,0]),row((end+116.)*.5,-1.,.798,[0,0,1,0]),
+                   row(end,.0,.77,[0,0,.42,.58]),row(tip-5.,.25,.675,[0,0,0,1]),
+                   row(tip,.0,.332,[0,0,0,1])]
+            keep=([0,1,3,4,6,7,8],[0,1,4,6,8],[1,4,8])[level]
+            tube([bands[i] for i in keep],[6,4,3][level],'ring' if n<2 else 'pinky')
+        thumb=[(-19,1,8,14,15,joint),(-32,-6,24,17,16,[.6,.4,0,0]),
+               (-45,-12,38,15,15,[.08,.92,0,0]),(-55,-15,53,13,13,[0,.47,.53,0]),
+               (-61,-20,67,12,11,[0,0,1,0]),(-65,-23,78,11,10,[0,0,.5,.5]),
+               (-67,-25,91,10,9,[0,0,0,1]),(-66,-25,97,5,4,[0,0,0,1])]
+        keep=([0,1,2,3,5,6,7],[0,2,3,5,7],[1,3,7])[level]
+        tube([thumb[i] for i in keep],[6,4,3][level],'thumb')
     return combine(parts)
 
 def wardrobe(baker,m,female,look):
@@ -515,13 +548,10 @@ def wardrobe(baker,m,female,look):
     parts=[]
     rest=np.linalg.inv(m.arr(m.d['skins'][0]['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1))
     for key,group,targets in [('Shell' if outer else 'Cotton',11 if outer else 10,[1750,918,390]),
-                              ('Denim',12,[998,578,282]),('Palm',16,[512,240,106]),('Elbow',15,[572,296,114])]:
+                              ('Denim',12,[998,578,282]),('Elbow',15,[572,296,114])]:
         raw=m.part[key]
         p,n=edit(m,raw,[.18 if female else .0,.54 if heavy else .03 if outer else -.081,.23 if heavy else .0])
         tri=raw['I']
-        if key=='Palm':
-            p=claw_base({'POSITION':p},m,rest,female)
-            targets=[406,188,76]
         x,y,z=p.T
         if key=='Elbow' and outer:tri=tri[abs(x[tri]).min(1)>(.464 if female else .5)]
         if key=='Elbow' and outer:targets=[100,58,24]
@@ -554,8 +584,6 @@ def wardrobe(baker,m,female,look):
         if key in ['Cotton','Shell']:pin|=(y>1.486)&(abs(x)<.12)
         parts.append(baker.add(slim,targets,lock=pin))
     shoes=Source('field_lasts')
-    tips=hooked_fingers(m,rest,female)
-    parts.append(baker.add(tips,[448,218,98]))
     pair=[]
     for side,s in [('l',1),('r',-1)]:
         item='boots_'+('F' if female else 'M')+'_'+side.upper()
@@ -599,7 +627,8 @@ def bake(female):
         for i,mesh in enumerate(groups[name][0]):
             groups[name][0][i]=divide_lips(mesh,m.joints().index('head'),len(m.joints()))
     sections={k:[combine([p[l] for p in parts]) for l in range(3)] for k,parts in groups.items()}
-    for name in ['outer','summer','work']:sections[name]=[partition(s) for s in sections[name]]
+    for name in ['outer','summer','work']:
+        sections[name]=[combine([partition(s),palms(m,female,i)]) for i,s in enumerate(sections[name])]
     for k,level in sections.items():print(k,[len(p['I']) for p in level])
     binary('fever_'+('f' if female else 'm')+'.glb',m,sections)
 if __name__=='__main__':

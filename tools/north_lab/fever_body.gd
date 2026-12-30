@@ -136,8 +136,11 @@ func pose(state:String,phase:float,speed:float,dt:float):
 	if at_rest and state=="dead" and phase>=1.:return
 	sk.reset_bone_poses()
 	var p=clampf(phase,0.,1.)
+	support_pose(state,p,speed,dt)
+	preload("res://fever_hands.gd").pose(self,state,p)
+
+func support_pose(state,p,speed,dt):
 	fit.expression(self,state,p)
-	if fit.suit=="anvil":combat.Anvil.fist(self,state,p)
 	fit.gear.compress(smoothstep(.628,.838,p) if state=="dead" and not (low or kind==5) else .0)
 	if state in ["cling","rasp","leap"]:
 		combat.Span.pose(self,state,p,speed,dt)
@@ -370,9 +373,10 @@ func ground_gait(state:String,p:float,speed:float,dt:float):
 		var shoulder=gait.pose("upperarm"+s).origin
 		var rake=grab if combat and combat.hand==side else .0
 		var lead=(.134 if low else .044)-(.148 if low else .129)*swing
-		var wrist=Vector3(side*.237,.061+.103*lift,shoulder.z+lead)
+		var support=preload("res://fever_hands.gd").support(self,side)
+		var wrist=Vector3(side*.237,support+.11*lift,shoulder.z+lead)
 		wrist+=Vector3(-side*.137*rake,.074*rake+(.0 if low else .118*bite)+.197*launch,.262*rake+.126*launch+.045*bite)
-		wrist=wrist.lerp(Vector3(side*.394,.06,shoulder.z-.064+side*.119),drop)
+		wrist=wrist.lerp(Vector3(side*.394,support,shoulder.z-.064+side*.119),drop)
 		var pole=Vector3(side*(.62+.25*rake+.2*drop),-.183,-.94+.45*drop)
 		two_bones("upperarm"+s,"lowerarm"+s,"hand"+s,wrist,pole)
 		palm(s,side,.23*lift+.31*launch-.18*rake,side*(.061+.16*swing+.62*drop))

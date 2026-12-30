@@ -6,7 +6,7 @@ All anatomical measurements live in the undeformed skeleton's frame.
 Only vertices near the left arm change. Preserve rest-space cloth samples,
 wound rings, side masks, and bind indices. No skeleton scaling at runtime.
 """
-from fever_mesh import Source, norm, ramp, binary
+from fever_mesh import Source, norm, ramp, binary, combine, subset, palms
 import numpy as np
 
 
@@ -105,13 +105,12 @@ class Form:
         weight *= 1.-ramp(1.872,2.075,t)
         amount = bulk*weight/np.sqrt(r*r+.00085)
         scaled = p + v*amount[:,None]
-        # Keep fingernails and the palm together around the wrist socket.
-        palm = ramp(1.852,2.069,t)*(1.-ramp(.092,.164,r))
-        scaled += (p-self.c)*palm[:,None]*np.array([.265,.309,.374])
         return scaled, t, weight
 
     def mold(self,raw,coat,level):
-        data = {k:v.copy() for k,v in raw.items() if k!='targets'}
+        garment = {k:v for k,v in raw.items() if k!='targets'}
+        keep = np.rint(garment["COLOR_0"][:,0]*63)!=16
+        data = subset(garment,garment["I"][keep[garment["I"]].all(axis=1)])
         if not level:
             refine(data)
         p = data['POSITION'].astype(float)
@@ -143,7 +142,8 @@ def bake():
     form = Form(cloth)
     patterns = {}
     for name,base in [('anvil','work'), ('anvil_under','summer')]:
-        patterns[name] = [form.mold(cloth.part[base+str(i)],base=='work',i) for i in range(3)]
+        patterns[name] = [combine([form.mold(cloth.part[base+str(i)],base=='work',i),
+                                   palms(bones,False,i,large=True)]) for i in range(3)]
     binary('anvil_m.glb',bones,patterns)
 
 

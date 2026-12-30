@@ -187,6 +187,10 @@ func sidearm():
 
 
 func iron_notch(rear,front,top,narrow=false):
+	rear_iron(rear,top,narrow)
+	front_iron(front,top,narrow)
+
+func rear_iron(rear,top,narrow):
 	var tint="27292b"
 	var pad=1.7 if narrow else .0
 	rail(rear-7.57,rear+11.,top+9.71,26.17-pad,8.7,1.78,tint)
@@ -194,6 +198,10 @@ func iron_notch(rear,front,top,narrow=false):
 		cheek([[rear-8.41,top+6.9],[rear-7.64,top+.37],[rear-6.31,top],[rear+1.8,top],
 			[rear+9.08,top+8.91],[rear-7.66,top+8.94]],8.82-pad,tint,METAL,s*(7.54-pad*.58),.74)
 		shaft(Vector3((7.42-pad*.61)*s,rear-8.66,top+3.82),Vector3((7.42-pad*.61)*s,rear-7.31,top+3.82),1.41,"e1d5b3",PAINT,11)
+
+func front_iron(front,top,narrow):
+	var pad=1.7 if narrow else .0
+	var tint="27292b"
 	cheek([[front-8.37,top+14.],[front-5.11,top+.17],[front+1.14,top],[front+7.74,top+14.]],
 		4.86-pad,tint,METAL,.0,.56)
 	block(Vector3(.0,front-5.83,top+3.3),Vector3(1.68,1.91,2.95),"ded1b0")
@@ -405,6 +413,42 @@ func duet(span,steel,shadow,top):
 	iron_notch(20.,span-14.67,top,true)
 	close_piece("Main")
 
+func silent_receiver(pb,steel,shade,top):
+	# Keep the sound moderator, barrel and front sight on the frame.
+	# The short cover and the scalloped bolt have different rear grips.
+	var length=71.4 if pb else 9.93
+	var centre=Vector3(0.,0.,-55.)
+	var start=69. if pb else 11.8
+	shaft(centre+Y*5.7,centre+Y*108.3,12.1,VOID,METAL,16)
+	turned(centre,Y,[[start,16.07,shade],[start+1.1,17.14,steel],
+		[100.7,17.14,steel],[101.34,17.74,shade],[104.8,17.74,steel],[106.3,16.81,shade]],20)
+	for s in [-1.,1.]:
+		rail(start+1.72,99.7,-52.42,1.61,15.34,2.44,steel,METAL,s*16.27)
+		if not pb:type_line(key,Vector3(17.21*s,62.,-51.52),s,46.12,4.61,steel)
+	if not pb:
+		rear_iron(24.17,top,true)
+		cheek([[53.,-67.],[82.,-67.],[85.,-61.],[83.,-52.],[53.,-52.]],1.24,shade,METAL,-15.94,.63)
+		cheek([[55.,-66.],[81.,-66.],[83.,-61.],[81.,-53.],[55.,-53.]],.58,SLATE,METAL,-16.74,.51)
+	close_piece("Main")
+	begin()
+	if pb:
+		wrought([slide_section(3.,14.28,-70.,-39.,4.12),slide_section(6.,16.94,-72.5,-37.8,3.6),
+			slide_section(length-1.42,16.94,-72.5,-37.8,3.6),slide_section(length,15.99,-71.31,-38.9,3.45)],steel,METAL,.28,false)
+		for s in [-1.,1.]:
+			type_line(key,Vector3(17.1*s,49.,-54.2),s,31.3,3.75,steel)
+			for j in 7:
+				rail(10.+j*2.73,11.49+j*2.73,-53.87,.64,22.27,.41,shade,METAL,s*17.07)
+			coin(Vector3(s*17.37,32.41,-49.11),s*X,1.73,shade,VOID)
+		rear_iron(24.17,top,true)
+	else:
+		turned(centre,Y,[[.15,11.92,shade],[1.5,15.4,SLATE],[length,15.4,steel],[length+.8,13.91,shade]],18)
+		for s in [-1.,1.]:
+			rail(1.24,10.76,-55.,10.34,24.1,2.46,steel,METAL,s*15.4)
+			for j in 4:
+				rail(2.2+j*2.,3.04+j*2.,-55.,.74,18.72,.39,shade,METAL,s*20.64)
+	shaft(centre+Y*(length-2.),centre+Y*(length+31.95),11.42,SLATE,METAL,18)
+	close_piece("Slide")
+
 func tube_gun(span,steel,shadow,top):
 	var is_signal=cut=="flare"
 	var broom=cut=="front"
@@ -420,12 +464,6 @@ func tube_gun(span,steel,shadow,top):
 		for s in [-1.,1.]:
 			coin(Vector3(finish*s,26.3,-51.),X*s,4.21,shade,VOID,-.46)
 			type_line(key,Vector3((finish+.14)*s,72.31,-54.4),s,56.14,4.39,tint)
-	else:
-		shaft(Vector3(0.,9.,-55.),Vector3(0.,111.,-55.),17.,steel,METAL,20)
-		turned(Vector3(0.,7.,-55.),-Y,[[-7.,16.7],[-1.,16.7,shade],[.0,14.3,SLATE],[.0,.0,shadow]],18)
-		for s in [-1.,1.]:
-			rail(29.,98.,-52.42,1.61,15.34,2.44,steel,METAL,s*16.27)
-			type_line(key,Vector3(17.21*s,62.,-51.52),s,46.12,4.61,steel)
 	if broom:
 		rail(span-29.34,span-10.23,-66.37,8.8,7.64,1.38,shade)
 		cheek([[82.,-61.],[151.,-63.3],[153.,-38.],[147.,1.42],[111.18,1.42],[104.,-32.6],[82.,-35.]],
@@ -456,6 +494,10 @@ func tube_gun(span,steel,shadow,top):
 	elif not broom:
 		shaft(origin+Y*108.,origin+Y*112.,h+1.67,shade,METAL,16)
 	crown(origin+Y*span,h*.99,h*.83 if is_signal else 4.11 if not broom else 5.13,tint,shade,7.9)
+	if hush or cut=="tube":
+		front_iron(span-19.23,top,true)
+		silent_receiver(hush,steel,shade,top)
+		return
 	if horn:glass(89.,-55.,.638)
 	else:iron_notch(24.17,span-19.23,top,true)
 	close_piece("Main")

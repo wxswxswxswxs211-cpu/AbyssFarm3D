@@ -68,46 +68,6 @@ static func contact(z,dir):
 		"巨臂者 · "+z.attack,"head" if low and z.g.play.stance!=2 else "chest",z.attack)
 	if before!=z.arena.incoming:z.combat.impact=.124
 
-# Bend only the enlarged hand around the knuckle row. All three
-# distances use the same palm frame and the same hand-l bind point.
-# The four hooked fingers are one smooth target. Keep the thumb outside.
-static func grip(a):
-	var f=Vector3(.835,-.508,.211).normalized()
-	var up=Vector3(.520,.854,-.002).normalized()
-	var axis=Basis(up.cross(f),up,f).orthonormalized()
-	var wrist=Vector3(.581,1.0412,.0011)
-	var pts:PackedVector3Array=a[Mesh.ARRAY_VERTEX].duplicate()
-	var ns:PackedVector3Array=a[Mesh.ARRAY_NORMAL].duplicate()
-	var color=a[Mesh.ARRAY_COLOR]
-	var hinge=Vector3(.0,-.028,.095)
-	for i in pts.size():
-		if pts[i].x<.47 or roundi(color[i].r*63.)!=16:continue
-		var q=axis.transposed()*(pts[i]-wrist)
-		var thumb=(1.-smoothstep(-.066,-.048,q.x))*(1.-smoothstep(.098,.123,q.z))
-		var u=smoothstep(.077,.141,q.z)*(1.-thumb)
-		var curl=Basis(Vector3.RIGHT,u*1.518)
-		var v=hinge+curl*(q-hinge)
-		v.x=lerpf(v.x,-.018,u*.143)
-		v.y+=u*.014
-		v+=Vector3(.024,-.018,.013)*thumb*smoothstep(.027,.084,q.z)
-		pts[i]=wrist+axis*v
-		ns[i]=axis*curl*axis.transposed()*ns[i]
-	var target=[]
-	target.resize(Mesh.ARRAY_MAX)
-	target[Mesh.ARRAY_VERTEX]=pts
-	target[Mesh.ARRAY_NORMAL]=ns
-	target[Mesh.ARRAY_TANGENT]=a[Mesh.ARRAY_TANGENT]
-	return target
-
-static func fist(b,state,p):
-	var weight=.0
-	if not b.low and not b.cuts&2:
-		weight=.28+.041*sin(b.clock*4.)
-		if state=="strike" and heavy(b.attack):
-			weight=lerpf(weight,1.,smoothstep(.03,.255,p)*(1.-smoothstep(.76,.995,p)))
-		elif state in ["dead","down","stagger"]:weight*=1.-smoothstep(.0,.31,p)
-	b.fit.frames[0].set_blend_shape_value(0,weight)
-
 # Load the trailing foot and plant the leading boot before the hand
 # arrives. The root shifts over the planted foot, not through the floor.
 static func feet(b,state,p,low):

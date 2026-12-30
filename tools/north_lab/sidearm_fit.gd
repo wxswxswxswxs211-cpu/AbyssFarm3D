@@ -104,12 +104,7 @@ func fit_mesh(node,basic,female):
 		var role=mat.resource_name
 		current=source.surface_get_arrays(j)
 		morph=source.surface_get_blend_shape_arrays(j)
-		if role=="Forearm" and upper.is_empty():
-			crop()
-			for s in [-1,1]:
-				begin(s)
-				lower()
-		elif role in ["Gloves","Forearm"]:
+		if role in ["Gloves","Forearm"]:
 			for c in Mesh.ARRAY_MAX:
 				if current[c]!=null:current[c].clear()
 			for layer in morph:
@@ -118,7 +113,8 @@ func fit_mesh(node,basic,female):
 			for s in [-1,1]:
 				begin(s)
 				if role=="Forearm":
-					shaped_lower(upper)
+					if upper.is_empty():camera_arm()
+					else:shaped_lower(upper)
 					continue
 				cuff()
 				Hand.append(self,female)
@@ -138,21 +134,6 @@ func begin(s):
 	origin=sk.get_bone_global_rest(sk.find_bone("hand"+suffix)).origin
 	frame=rest_frame(sk,s)
 	prev=[]
-
-func crop():
-	# Keep the upper elbow seam and its original clothing morphs intact.
-	var ids=current[Mesh.ARRAY_INDEX]
-	var v=current[Mesh.ARRAY_VERTEX]
-	var cut={}
-	for s in [-1,1]:
-		begin(s)
-		for k in v.size():
-			if v[k].x*s>0. and frame.z.dot(origin-v[k])<.081:cut[k]=true
-	var trimmed=PackedInt32Array()
-	for i in range(0,ids.size(),3):
-		if cut.has(ids[i]) or cut.has(ids[i+1]) or cut.has(ids[i+2]):continue
-		for j in 3:trimmed.append(ids[i+j])
-	compact(trimmed,v)
 
 func compact(trimmed,v):
 	current[Mesh.ARRAY_INDEX]=trimmed
@@ -295,13 +276,45 @@ func shape_rim(w,h):
 			data[Mesh.ARRAY_VERTEX][i]=p
 			data[Mesh.ARRAY_NORMAL][i]=n
 
-func lower():
-	prev=lip()
-	shape_rim(42.4,46.6)
+func camera_arm():
+	# The first-person mesh ends beyond the hinge, not in the middle of
+	# the forearm. During a slide rack the camera can see around an elbow.
+	var suffix="_l" if mirror else "_r"
+	var up="upperarm"+suffix
+	var low="lowerarm"+suffix
+	var hinge=sk.get_bone_global_rest(sk.find_bone(low)).origin
+	var shoulder=sk.get_bone_global_rest(sk.find_bone(up)).origin
+	var reach=(frame.inverse()*(shoulder-hinge))*1000.
+	if mirror:reach*=MIRROR
+	var length=origin.distance_to(hinge)*1000.
+	var pivot=-Z*length
+	# Upper sleeve, epicondyles, extensor mass and the radial ridge.
+	# The flexion weights are independent of the rolling wrist bone.
+	mark=-19.
+	for row in [[.81,56.,60.,1.],[.51,55.,56.,1.],[.26,48.,51.,1.],
+			[.144,44.,49.,.924],[.065,45.,48.,.796],[.0,46.,47.,.505]]:
+		var centre=pivot+reach*row[0]
+		var q=Quaternion(Z,-reach.normalized())
+		var form=Basis(Quaternion.IDENTITY.slerp(q,row[3]))
+		oval(centre,form.x,form.y,row[1],row[2],1.)
+		band_bind(bind[up],bind[low],row[3])
+	for row in [[.056,45.3,47.1,.205],[.129,45.,47.,.07],[.213,46.,48.,.0],
+			[.3,45.,47.3,-.125],[.412,41.,45.,-.41],[.53,36.,41.,-.71],[.648,32.8,37.9,-.924]]:
+		var centre=pivot*(1.-row[0])+Vector3(2.,1.,0.)*sin(PI*row[0])
+		oval(centre,X,U,row[1],row[2],1.)
+		if row[3]>0.:band_bind(bind[up],bind[low],row[3])
+		else:band_bind(elbow,bind[low],-row[3])
 	mark=-4.
-	oval(Vector3(1,1,-76),X,U,38.3,42.,.954)
-	oval(Vector3(0,1,-51),X,U,32.,37.9,.8)
-	joint_band(26.9,34.7)
+	oval(Vector3(1,1,-76),X,U,29.8,34.,.954)
+	oval(Vector3(0,1,-51),X,U,27.2,32.6,.8)
+	joint_band(25.,32.4)
+
+func band_bind(a,b,mix):
+	for j in prev:
+		current[Mesh.ARRAY_BONES][j*4]=a
+		current[Mesh.ARRAY_BONES][j*4+1]=b
+		current[Mesh.ARRAY_WEIGHTS][j*4]=mix
+		current[Mesh.ARRAY_WEIGHTS][j*4+1]=1.-mix
 
 func cuff():
 	mark=0.

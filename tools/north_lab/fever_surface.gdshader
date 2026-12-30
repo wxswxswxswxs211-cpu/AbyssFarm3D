@@ -30,6 +30,58 @@ uniform bool laid_out=false;
 uniform vec2 street_age=vec2(0.);
 // STREET_SURFACE
 
+// The hand uses wrist-space millimetres for tendons and staining.
+// UV.x separates palm from digits and measures the back of the finger.
+// UV.y is local length, independent of the number of rings at this LOD.
+vec3 fingers(vec3 p,vec2 uv,vec3 skin,float stain,float grain,float aa,inout float rough){
+	bool raised=anvil&&p.x>.0;
+	vec3 v=vec3(abs(p.x),p.yz)-(female?vec3(.5414,1.0411,.0052):vec3(.581,1.0412,.0011));
+	v*=1000./(raised?1.342:female?.907:1.);
+	float u=dot(v,vec3(.179,-.111,-.977));
+	float y=dot(v,vec3(.835,-.508,.211));
+	bool finger=uv.x>.5;
+	float top=smoothstep(.316,.79,finger?uv.x*2.-1.:uv.x*2.);
+	float s=uv.y;
+	float blur=max(.71,aa*744.);
+	float fade=1.-smoothstep(1.3,6.6,blur);
+	float ridges=cos((u+11.7-.049*(y-72.))*.295);
+	float bone=brush(vec2(u*.46,y-72.),vec2(28.,13.));
+	float fold=finger?strip(s-.266,.021,.014+blur*.008)+strip(s-.592,.018,.016+blur*.01):strip(y-55.+.18*u+.007*u*u+2.91*sin(.071*u),1.06,blur);
+	float seam=strip(y-2.7-.11*u,1.47,blur);
+	bool glove=(stripped&64)==0&&(duty==2||duty==3||duty==4||duty==8);
+	if(glove){
+		vec3 hide=duty==8?vec3(.056,.052,.033):duty==4?vec3(.064,.042,.026):vec3(.019,.021,.024);
+		vec3 panel=duty==4?vec3(.102,.078,.052):hide*1.41;
+		float plate=strip(y-62.,13.6,blur+1.5)*top;
+		float web=finger?.39:1.-smoothstep(1.,14.,y);
+		vec3 c=mix(hide,panel,max(plate,web));
+		c*=.72+.41*grain+.12*stain;
+		c*=1.+plate*ridges*.3-.29*seam-.236*fold*fade;
+		c+=hide*seam*fade*.56*step(.0,sin(u*1.33));
+		rough=.74-.26*plate-.094*top;
+		return c;
+	}
+	vec3 c=skin*vec3(.836,.763,.717);
+	float pulp=noise3(v*.029+vec3(4.26,3.85,.91)+hue*3.1);
+	float dried=noise3(v*.132+vec3(5.44,1.28,8.71));
+	c*=.476+.323*stain+.35*pulp+.156*grain+.17*dried;
+	float line=strip(y-41.+.74*u+.014*u*u-4.*sin(u*.064),.99,blur+1.);
+	c*=1.-line*.176*fade*(1.-top);
+	c*=1.+top*bone*(.083+.235*ridges)-.13*fold*fade;
+	c*=1.-.127*strip(y-3.8+.133*u+2.87*cos(.08*u),1.14,blur)*fade*(1.-top);
+	float trace=strip(u+11.+.28*y+2.45*sin(.148*y),.74,blur+.74);
+	c=mix(c,c*vec3(.57,.78,.937),.56*trace*top*fade);
+	float wear=stain*.26+grain*.136+.187*pulp+.122*dried+.112*bone+.525*smoothstep(-36.,119.,y);
+	float exposed=(avenue>=0?.63:.92)*clamp(.754+.41*fract(4.514*hue),.0,1.);
+	c=mix(c,vec3(.149,.058,.047)*(.62+.749*grain),smoothstep(.433,.74,wear)*exposed);
+	c=mix(c,vec3(.066,.018,.013)*(.51+.92*stain),smoothstep(.689,.928,wear)*exposed);
+	float nail=finger?smoothstep(.73,.851,s)*(1.-smoothstep(.959,1.,s))*smoothstep(.72,.955,top):0.;
+	vec3 bed=mix(vec3(.138,.102,.084),vec3(.251,.201,.164),smoothstep(.797,.948,s));
+	c=mix(c,bed*(.668+.41*grain),nail*.858);
+	rough=.724-.318*nail-.081*bone;
+	return c;
+}
+
 void fragment(){
 	vec3 p=vec3(UV2,COLOR.a-.5);
 	if(coverage<1. && hash3(floor(p*77.))>coverage) discard;
@@ -154,16 +206,12 @@ void fragment(){
 		c*=.73+.31*mottling+.266*speck-.258*elbow;
 		c=mix(c,vec3(.083,.029,.023),abrasion*smoothstep(.53,.693,speck*.319+mottling*.681));
 		c=mix(c,vec3(.078,.021,.017),stain*smoothstep(.533,.699,mottling+.2*speck)*.85);
-		if((stripped&64)==0&&(long_coat||(stripped&8)!=0)&&section==16&&(duty==2||duty==3||duty==4||duty==8)){
-			c=(duty==8?vec3(.047,.044,.027):vec3(.018,.017,.016))*(.59+fibre.r);
-			c*=1.-.58*strip(h-.997,.009,aa);
-		}
-		if(section==16){
-			float stain_edge=noise3(v*260.);
-			c*=.572+.592*stain_edge;
-			c=mix(c,vec3(.173,.129,.077),smoothstep(.38,.77,COLOR.g)*(long_coat?.36:.74));
-		}
 		rough=.697;
+		if(section==16){
+			vec3 palm=fingers(p,UV,skin,mottling,speck,aa,rough);
+			bool glove=(stripped&64)==0&&(duty==2||duty==3||duty==4||duty==8);
+			c=mix(c,palm,glove?1.:.704);
+		}
 	}
 	// Left sleeve only. The green channel stores distance along the
 	// shoulder/elbow/wrist curve before rigging. Preserve the wound mask.

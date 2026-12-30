@@ -44,10 +44,6 @@ static func shapes(cache,female,collection="issued"):
 			part.add_blend_shape("Ground")
 			part.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
 			targets.append(flatten(a,female,title.contains("wide")))
-		elif title.begins_with("anvil"):
-			part.add_blend_shape("Grip")
-			part.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
-			targets.append(preload("res://fever_anvil.gd").grip(a))
 		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,targets)
 		part.resource_name=key+"_"+title
 		asset.parts[title]=part

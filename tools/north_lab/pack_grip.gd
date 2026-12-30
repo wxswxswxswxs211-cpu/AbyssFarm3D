@@ -305,7 +305,12 @@ func prepare(g,display,fp,shoulder,box,transient):
 			elif key=="Flashlight":along=-rotation.y
 			elif key=="gauze" or spine:along=rotation.z
 			centre+=Vector3(.064,.044,.023)*look
-		if key.begins_with("nw_"):
+		if key in ["sewing_case","cleaning_case"]:
+			# Present the working face. Turning the case puts the wrist
+			# between the player and the case, clear of its lower edge.
+			rotation=rotation*Basis(UP,PI)
+			along=rotation.y
+		elif key.begins_with("nw_"):
 			# Face printing toward the player. The needle turns in its own
 			# pivot plane, independent from the animation of the wrist.
 			var small=key in ["nw_meter","nw_compass","nw_char","nw_pad","nw_iodine","nw_vita","nw_tabs","nw_boost"]

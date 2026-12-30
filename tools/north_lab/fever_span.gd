@@ -71,7 +71,7 @@ static func pose(b,state,p,speed,dt):
 		b.two_bones("thigh"+s,"calf"+s,"foot"+s,foot,Vector3(side*1.1,.688,.14))
 		var twist=Basis(Vector3.UP,side*1.17)*Basis(Vector3.RIGHT,-.18*heel+.68*open)
 		g.place("foot"+s,twist);g.place("ball"+s,twist)
-		var lead=drift*stride(a)+Vector3(side*(.411+.03*raise-.184*open-.02*press),.057+.115*raise+.216*coil+.128*open,.562+.197*open-.097*coil)
+		var lead=drift*stride(a)+Vector3(side*(.411+.03*raise-.184*open-.02*press),preload("res://fever_hands.gd").support(b,side)+.124*raise+.216*coil+.128*open,.562+.197*open-.097*coil)
 		b.two_bones("upperarm"+s,"lowerarm"+s,"hand"+s,lead,Vector3(side,.121,-.47))
 		b.palm(s,side,.18*raise-.268*open,side*(.31+wave*.11))
 

@@ -1,0 +1,9 @@
+TISHINA North Coast | Personal equipment care
+
+tailor0..2.ogg: jacket, canvas and thread pulls
+brushkit0..2.ogg: cloth and brush against metal, short lock clicks
+
+Original dry nonverbal game foley produced for this project using Sound.
+Individual close-mic gestures cut from two longer stems, high-pass filtered,
+noise-gated, faded, level-balanced and encoded as mono 48 kHz Vorbis.
+No third-party game sound or music samples. Uses the personal action bus.
